@@ -3,7 +3,8 @@
 const { execFile } = require('node:child_process');
 const { resolveFfprobePath } = require('./ffmpegBin');
 
-const MAX_STICKER_AUDIO_SECONDS = 90;
+// Dos minutos es el máximo práctico reportado en pruebas; WhatsApp no publica un tope oficial.
+const MAX_STICKER_AUDIO_SECONDS = 120;
 const MAX_STICKER_VIDEO_SECONDS = 20;
 const DEFAULT_STICKER_AUDIO_SECONDS = 12;
 

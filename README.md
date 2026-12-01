@@ -218,12 +218,13 @@ Manda `!s` o `!s+a` seguido del link de un video, por ejemplo
 negros y lo recorta en cuadrado. Si agregas `completo`, no lo recorta y el
 video sale entero. Con `!s+a` el sticker lleva el sonido del video.
 
-Con `!s+a`, el audio conserva la duración del video hasta un máximo de 90
-segundos; si el video es más largo, se recortan los primeros 90 segundos. La
+Con `!s+a`, el audio conserva la duración del video hasta un máximo práctico de
+120 segundos; si el video es más largo, se recortan los primeros 120 segundos. La
 animación visual del sticker usa como máximo los primeros 20 segundos. No hay
 límite de duración de origen: también puedes usar videos largos y el bot solo
 procesa esos primeros segmentos. Los videos admiten hasta 80 MB; los enlaces se
 recortan al segmento necesario antes de crear el sticker.
+Si `!s+a` no puede extraer audio, avisa y no envía un sticker silencioso.
 
 Solo acepta links de TikTok, Facebook, X (Twitter), YouTube, Instagram y Pinterest. Con
 cualquier otro sitio responde que no está permitido.
@@ -239,8 +240,9 @@ De Pinterest acepta pines de video y de imagen, también los links cortos
 `pin.it`. Los tableros completos no.
 
 El video puede pesar hasta 80MB y no tiene límite de duración de origen. El
-sticker usa los primeros 20 segundos de imagen; con `!s+a`, añade hasta 90
-segundos del audio inicial.
+sticker usa los primeros 20 segundos de imagen; con `!s+a`, añade hasta 120
+segundos del audio inicial. WhatsApp no publica un máximo oficial para el audio
+de este formato; la compatibilidad puede variar según la versión del cliente.
 
 **Links:** `!s <link>` necesita [yt-dlp](https://github.com/yt-dlp/yt-dlp) para TikTok,
 Facebook, X, YouTube y Pinterest, e [instaloader](https://instaloader.github.io/) para Instagram.

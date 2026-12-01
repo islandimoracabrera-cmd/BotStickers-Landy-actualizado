@@ -417,14 +417,17 @@ async function makeAndSendSticker({ sock, message, reply, input, isVideo, overla
     input, isVideo, overlayText, !withSound, preFilter,
   ).finally(() => audioJob);
   const sound = await audioJob;
+  if (withSound && !sound) {
+    throw Object.assign(new Error('No se pudo extraer audio del video.'), {
+      userMsg: '!s+a no pudo crear el sticker con audio. Verifica que el video tenga sonido y prueba otra vez.',
+    });
+  }
   const sticker = await addExifMetadata(webpBuffer, creatorName);
 
   if (sound) {
     await sendSoundSticker(sock, jid, { sticker, ...sound }, { quoted: message });
     return sendReaction(sock, message, '✅');
   }
-  if (withSound) await reply('El video no tiene audio, va como sticker normal.');
-
   await Promise.all([
     sock.sendMessage(jid, { sticker, secureMetaServiceLabel: true }, { quoted: message }),
     sendReaction(sock, message, '✅'),
