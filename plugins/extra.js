@@ -673,21 +673,19 @@ async function onGroupParticipantsUpdate(update, sock) {
   const jid = update?.id;
   const state = data.chat[jid] || {};
   const newWelcome = getSetting('newWelcomeGroups')?.[jid] === true;
-  if (!jid || !isChatAllowed(true, jid) || (!state.bienvenida && !state.despedida && !newWelcome)) return;
+  const profileWelcome = state.bienvenida === true || newWelcome;
+  if (!jid || !isChatAllowed(true, jid) || (!profileWelcome && !state.despedida)) return;
   const action = update.action;
-  if (action === 'add' && newWelcome) {
+  if (action === 'add' && profileWelcome) {
     for (const id of update.participants || []) {
       const identity = await resolveIdentity(sock, jid, id);
       const userMention = mention(identity.jid);
+      const greetingName = String(identity.name || '').replace(/[\r\n*]/g, ' ').trim() || userMention;
       await sendProfileCard(sock, jid, identity, {
-        heading: `*[BOT]* ¡Bienvenido/a ${userMention}!`,
+        heading: `*[BOT]* ¡Bienvenido ${greetingName}!`,
         footer: 'Escribe !cm1 para ver los comandos públicos.',
       });
     }
-  }
-  if (action === 'add' && state.bienvenida && !newWelcome) {
-    const ids = update.participants || [];
-    await sock.sendMessage(jid, { text: `¡Bienvenido${ids.length > 1 ? 's' : ''} ${ids.map(mention).join(', ')}! Escribe !menu para ver los comandos.`, mentions: ids });
   }
   if ((action === 'remove' || action === 'leave') && state.despedida) {
     const ids = update.participants || [];

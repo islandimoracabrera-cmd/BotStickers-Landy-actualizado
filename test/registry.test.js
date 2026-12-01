@@ -71,6 +71,7 @@ test('la carga alterna reacciones y edita el mismo mensaje con puntos hasta la r
 
 test('!bienvenida on publica el perfil completo del nuevo miembro y off la desactiva', async () => {
   const groupJid = '120363000000000001@g.us';
+  const otherGroupJid = '120363000000000002@g.us';
   const memberJid = '15551234567@s.whatsapp.net';
   const previousGroups = getSetting('newWelcomeGroups');
   const previousAllowed = getSetting('allowedGroups');
@@ -97,12 +98,18 @@ test('!bienvenida on publica el perfil completo del nuevo miembro y off la desac
     setSetting('allowedGroups', [...new Set([...(previousAllowed || []), groupJid])]);
     await extraPlugin.handler(message, sock, reply, true, '!bienvenida on');
     assert.equal(getSetting('newWelcomeGroups')[groupJid], true);
+    const legacySettings = { ...getSetting('newWelcomeGroups'), [groupJid]: false };
+    setSetting('newWelcomeGroups', legacySettings);
 
     await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [memberJid] }, sock);
     const welcome = sent.at(-1).content.text;
+    assert.ok(welcome.startsWith('*[BOT]* ¡Bienvenido Nuevo integrante!'));
     for (const field of ['Nombre: Nuevo integrante', 'Número: +15551234567', 'Usuario: @15551234567', 'Estado: Aquí estoy', 'XP: 0', 'Monedas: 0', 'Inventario: 0 items recolectados', 'Foto: no es pública']) {
       assert.ok(welcome.includes(field), `la bienvenida debe incluir: ${field}`);
     }
+    setSetting('allowedGroups', [...new Set([...(getSetting('allowedGroups') || []), otherGroupJid])]);
+    await extraPlugin.onGroupParticipantsUpdate({ id: otherGroupJid, action: 'add', participants: [memberJid] }, sock);
+    assert.equal(sent.length, 1, 'un grupo permitido pero sin !bienvenida on no debe publicar el perfil');
 
     const profileMessage = { key: { remoteJid: groupJid, participant: memberJid }, pushName: 'Nuevo integrante' };
     await extraPlugin.handler(profileMessage, sock, reply, true, '!perfil');
