@@ -375,6 +375,12 @@ async function connectToWhatsApp() {
         logger.warn(`Conexión cerrada. Código: ${code}. Detalle: ${error?.message || 'sin detalle'}.`);
         if (code === 403) logger.error('Código 403: WhatsApp suspendió este número.');
         if (code === 405) logger.error('Código 405: WhatsApp rechazó esta sesión o conexión. Detén el bot, elimina baileys_auth_info y vuelve a vincular si el error continúa.');
+        if (code === DisconnectReason.connectionReplaced) {
+          logger.error('Código 440 (connectionReplaced): WhatsApp reemplazó esta conexión porque otra instancia está usando la misma sesión.');
+          logger.error('Se pausa la reconexión automática para evitar que dos instancias sigan expulsándose. Detén todas las copias del bot y ejecuta npm start una sola vez. No borres baileys_auth_info por este error.');
+          if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+          return;
+        }
         if (loggedOut) {
           logger.error('Sesión cerrada por WhatsApp. Borra baileys_auth_info y vuelve a vincular.');
           return;

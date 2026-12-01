@@ -320,14 +320,15 @@ notification.
 ### Start the bot again
 
 ```bash
-cd ~/BotStickers-Landy-actualizado && bash start.sh
+cd ~/BotStickers-Landy-actualizado && npm start
 ```
 
 You don't need to link it again: the session stays saved in the
 `baileys_auth_info` folder.
 
-If the bot was still running in the background, `start.sh` closes that
-copy before starting. That way there are never two copies at once.
+On Termux/Linux, `npm start` uses `start.sh`. If the bot was still running
+from this same folder, the script closes that copy before starting, avoiding
+two connections with the same session.
 
 ### Update the bot
 
@@ -341,13 +342,28 @@ You don't lose the session or your settings: the `baileys_auth_info`
 folder, `config/owners.json` and `config/settings.json` aren't touched
 when updating.
 
-### Connection problems or linking again
+### Error 440 or connection problems
 
-If the bot doesn't connect, keeps disconnecting, or you logged out the
-session in WhatsApp, delete the session and link it again:
+Code 440 (`connectionReplaced`) means WhatsApp replaced this connection
+because another bot instance is using the same session. Do not delete
+`baileys_auth_info` or relink for a 440. Stop bot copies in every Termux
+session, folder, or server, then start only one copy from the correct folder:
 
 ```bash
-rm -rf ~/BotStickers-Landy-actualizado/baileys_auth_info && cd ~/BotStickers-Landy-actualizado && bash start.sh
+cd ~/BotStickers-Landy-actualizado && npm start
+```
+
+If 440 continues, check processes with `ps -A | grep -E 'node|bash'` and stop
+bot processes running from other folders.
+
+### Logged out or link again
+
+Only if WhatsApp says the session was logged out (for example, code 401) and
+the device is no longer linked, delete the session and link it again:
+
+```bash
+rm -rf ~/BotStickers-Landy-actualizado/baileys_auth_info
+cd ~/BotStickers-Landy-actualizado && npm start
 ```
 
 ### Remove the bot completely

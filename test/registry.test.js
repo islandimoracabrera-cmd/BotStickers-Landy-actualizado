@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { shouldRequestPairingCode, normalizePairingCode } = require('../utils/pairing');
 const { createLoadingController } = require('../utils/loadingAnimation');
+const { getLaunchCommand } = require('../start');
 const extraPlugin = require('../plugins/extra');
 const { getSetting, setSetting } = require('../config/settings');
 
@@ -45,6 +46,18 @@ test('el código solo se pide cuando Baileys ya entregó el evento QR', () => {
 test('normaliza el código de vinculación y rechaza longitudes incorrectas', () => {
   assert.equal(normalizePairingCode('abcd-1234'), 'ABCD1234');
   assert.throws(() => normalizePairingCode('12345'), /longitud inesperada/);
+});
+
+test('npm start usa start.sh en Termux/Linux y mantiene Node directo en Windows', () => {
+  const termux = getLaunchCommand('android');
+  const linux = getLaunchCommand('linux');
+  const windows = getLaunchCommand('win32');
+  assert.equal(termux.command, 'bash');
+  assert.match(termux.args[0], /start\.sh$/);
+  assert.equal(linux.command, 'bash');
+  assert.match(linux.args[0], /start\.sh$/);
+  assert.equal(windows.command, process.execPath);
+  assert.match(windows.args[0], /index\.js$/);
 });
 
 test('la carga alterna reacciones y edita el mismo mensaje con puntos hasta la respuesta final', async () => {

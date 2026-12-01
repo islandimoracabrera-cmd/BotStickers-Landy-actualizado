@@ -341,14 +341,15 @@ notificación de Termux.
 ### Volver a iniciar el bot
 
 ```bash
-cd ~/BotStickers-Landy-actualizado && bash start.sh
+cd ~/BotStickers-Landy-actualizado && npm start
 ```
 
 No hace falta vincularlo de nuevo: la sesión queda guardada en la carpeta
 `baileys_auth_info`.
 
-Si el bot seguía abierto en segundo plano, `start.sh` cierra esa copia
-antes de iniciar. Así nunca quedan dos copias a la vez.
+`npm start` usa `start.sh` en Termux/Linux. Si el bot seguía abierto en
+segundo plano desde esta misma carpeta, el script cierra esa copia antes de
+iniciar para evitar dos conexiones con la misma sesión.
 
 ### Actualizar el bot
 
@@ -361,10 +362,26 @@ cd ~/BotStickers-Landy-actualizado && git pull && npm install --omit=dev --no-au
 No pierdes la sesión ni tus ajustes: la carpeta `baileys_auth_info`,
 `config/owners.json` y `config/settings.json` no se tocan al actualizar.
 
-### Problemas de conexión o volver a vincular
+### Error 440 o problemas de conexión
 
-Si el bot no conecta, se desconecta todo el tiempo o cerraste la sesión
-en WhatsApp, borra la sesión y vuelve a vincularlo:
+El código 440 (`connectionReplaced`) significa que WhatsApp reemplazó esta
+conexión porque otra instancia está usando la misma sesión. No borres
+`baileys_auth_info` ni vuelvas a vincular por un 440. Detén las copias del bot
+en todas las sesiones de Termux, carpetas y servidores; luego inicia una sola
+vez desde la carpeta correcta:
+
+```bash
+cd ~/BotStickers-Landy-actualizado && npm start
+```
+
+El comando `npm start` ahora pasa por el supervisor que busca copias anteriores.
+Si el 440 continúa, revisa los procesos con `ps -A | grep -E 'node|bash'` y
+detén los procesos del bot que se estén ejecutando desde otras carpetas.
+
+### Cierre de sesión o volver a vincular
+
+Solo si WhatsApp indica que la sesión se cerró (por ejemplo, código 401) y ya
+no está vinculada, borra la sesión y vuelve a vincularlo:
 
 ```bash
 rm -rf ~/BotStickers-Landy-actualizado/baileys_auth_info
