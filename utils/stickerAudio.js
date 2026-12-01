@@ -4,6 +4,7 @@ const { execFile } = require('node:child_process');
 const { resolveFfprobePath } = require('./ffmpegBin');
 
 const MAX_STICKER_AUDIO_SECONDS = 90;
+const MAX_STICKER_VIDEO_SECONDS = 20;
 const DEFAULT_STICKER_AUDIO_SECONDS = 12;
 
 function resolveAudioDuration(measuredSeconds, hintedSeconds) {
@@ -48,6 +49,7 @@ function probeMediaInfo(input) {
 
 module.exports = {
   MAX_STICKER_AUDIO_SECONDS,
+  MAX_STICKER_VIDEO_SECONDS,
   DEFAULT_STICKER_AUDIO_SECONDS,
   resolveAudioDuration,
   probeMediaInfo,

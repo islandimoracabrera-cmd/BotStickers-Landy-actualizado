@@ -16,7 +16,8 @@ const { FfmpegBusyError, hasPriority, withQueueNotice, execFfmpeg } = require('.
 const {
   findLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG, SITES_TEXT,
 } = require('../utils/linkMedia');
-const { resolveAudioDuration, probeMediaInfo } = require('../utils/stickerAudio');
+const { resolveAudioDuration, probeMediaInfo, MAX_STICKER_VIDEO_SECONDS } = require('../utils/stickerAudio');
+const { MAX_VIDEO_DOWNLOAD_BYTES } = require('../utils/videoDownloadLimits');
 
 const { resolveFfmpegPath } = require('../utils/ffmpegBin');
 
@@ -25,9 +26,8 @@ ffmpeg.setFfmpegPath(resolveFfmpegPath());
 const MAX_STICKER_JOBS = 30;
 const FFMPEG_TIMEOUT = 2 * 60 * 1000;
 const DOWNLOAD_TIMEOUT = 2 * 60 * 1000;
-const MAX_VIDEO_DURATION = 12;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
-const MAX_SOUND_VIDEO_SIZE = 50 * 1024 * 1024;
+const MAX_STICKER_VIDEO_SIZE = MAX_VIDEO_DOWNLOAD_BYTES;
 const AUDIO_FFMPEG_TIMEOUT = 5 * 60 * 1000;
 const STICKER_SIZE = 512;
 const TARGET_ANIMATED = (Number(process.env.STICKER_MAX_KB) || 1000) * 1024;
@@ -118,7 +118,7 @@ function imageOpts(level) {
   ];
 }
 
-function videoOpts(level, seconds = MAX_VIDEO_DURATION) {
+function videoOpts(level, seconds = MAX_STICKER_VIDEO_SECONDS) {
   return [
     '-vcodec', 'libwebp', '-lossless', '0', '-compression_level', String(VIDEO_COMPRESSION),
     '-qscale', String(VIDEO_LEVELS[level].q), '-loop', '0', '-an', '-fps_mode', 'passthrough',
@@ -231,7 +231,7 @@ function firstVideoPass(input, filter, output, middle) {
     '-filter_complex', `[0:v]${filter},split=2[a][b];[a]fps=${VIDEO_LEVELS[0].fps}[w];[b]fps=${MIDDLE_FPS}[m]`,
     '-map', '[w]', ...videoOpts(0), '-f', 'webp', output,
     '-map', '[m]', '-c:v', 'ffv1', '-pix_fmt', 'yuva420p', '-an',
-    '-t', String(MAX_VIDEO_DURATION), '-f', 'matroska', middle,
+    '-t', String(MAX_STICKER_VIDEO_SECONDS), '-f', 'matroska', middle,
   ];
   return new Promise((resolve, reject) => {
     execFfmpeg(resolveFfmpegPath(), args, { timeout: FFMPEG_TIMEOUT, maxBuffer: 1024 * 1024 }, (err, _out, stderr) => {
@@ -447,9 +447,9 @@ async function stickerFromLink({ message, sock, reply, fail, link, body, withSou
     const { body: cleanBody, full } = parseLinkBody(body);
     const downloaded = await downloadLink(link, { withSound });
     input = downloaded.file;
-    if (withSound) {
+    if (downloaded.isVideo) {
       const { size } = await fs.stat(input);
-      if (size > MAX_SOUND_VIDEO_SIZE) return await fail(sizeText(size, MAX_SOUND_VIDEO_SIZE));
+      if (size > MAX_STICKER_VIDEO_SIZE) return await fail(sizeText(size, MAX_STICKER_VIDEO_SIZE));
     }
     if (withSound && !downloaded.isVideo) return await fail('!s+a es para videos con audio. Ese link es una imagen.');
 
@@ -502,7 +502,7 @@ const handler = async (message, sock, reply) => {
   if (media.unsupported) return fail('Formato no compatible. Envía JPG, PNG, GIF, WEBP, BMP, MP4, WEBM, MOV, AVI o 3GP.');
   if (withSound && !media.isVideo) return fail('!s+a es para videos con audio. Para imágenes usa !s.');
 
-  const maxFileSize = withSound ? MAX_SOUND_VIDEO_SIZE : MAX_FILE_SIZE;
+  const maxFileSize = media.isVideo ? MAX_STICKER_VIDEO_SIZE : MAX_FILE_SIZE;
   const declaredSize = Number(media.content.fileLength) || 0;
   if (declaredSize > maxFileSize) return fail(sizeText(declaredSize, maxFileSize));
 

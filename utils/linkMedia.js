@@ -11,15 +11,10 @@ const path = require('path');
 const { filepathTemp } = require('./common');
 const { resolveFfmpegPath } = require('./ffmpegBin');
 const { execFfmpeg } = require('./ffmpegQueue');
-const { MAX_STICKER_AUDIO_SECONDS } = require('./stickerAudio');
+const { MAX_STICKER_AUDIO_SECONDS, MAX_STICKER_VIDEO_SECONDS } = require('./stickerAudio');
 const { MAX_VIDEO_DOWNLOAD_BYTES, MAX_VIDEO_DOWNLOAD_SECONDS } = require('./videoDownloadLimits');
 
 const URL_RE = /https?:\/\/[^\s<>"“”]+/i;
-const MAX_DOWNLOAD = '50M';
-const MAX_LINK_SECONDS = 120;
-// De YouTube se bajan solo los primeros segundos (el sticker usa 12), así que
-// ahí no hay límite de duración.
-const YT_SECTION_SECONDS = 13;
 const DOWNLOAD_TIMEOUT_MS = 90 * 1000;
 const COMMAND_DOWNLOAD_TIMEOUT_MS = 15 * 60 * 1000;
 const CROPDETECT_TIMEOUT_MS = 30 * 1000;
@@ -146,18 +141,16 @@ function ffmpegLocationArgs() {
   return path.isAbsolute(bin) || bin.includes('/') || bin.includes('\\') ? ['--ffmpeg-location', bin] : [];
 }
 
-function downloadError(err, youtube = false) {
+function downloadError(err) {
   const msg = String(err.stderr || '').toLowerCase();
   const e = new Error(`yt-dlp: ${(err.stderr || err.message || '').trim().slice(-300)}`);
   if (err.code === 'ENOENT') {
     ytDlpMissing = true;
     e.userMsg = MISSING_MSG;
   }
-  else if (err.code === 101) {
-    e.userMsg = youtube ? 'No puedo hacer stickers de una transmisión en vivo.' : 'Ese video dura más de 2 minutos. Usa uno más corto.';
-  }
+  else if (err.code === 101) e.userMsg = 'No se pueden crear stickers desde transmisiones en vivo.';
   else if (err.killed) e.userMsg = 'El link tardó demasiado en bajar. Prueba con otro.';
-  else if (msg.includes('max-filesize') || msg.includes('larger than max')) e.userMsg = 'Ese video pesa más de 50MB.';
+  else if (msg.includes('max-filesize') || msg.includes('larger than max')) e.userMsg = 'El sitio impidió descargar ese video. Prueba con otro enlace.';
   else if (msg.includes('http error 429') || msg.includes('http error 403')) e.userMsg = 'El sitio está limitando las descargas. Prueba otra vez en unos minutos.';
   else if (msg.includes('private') || msg.includes('login') || msg.includes('cookies')) e.userMsg = 'Ese video es privado o pide iniciar sesión.';
   else if (msg.includes('unsupported url')) e.userMsg = `No reconozco ese link. Prueba con ${SITES_TEXT}.`;
@@ -174,7 +167,9 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
   if (!isAllowedLink(url)) {
     throw Object.assign(new Error(`sitio no permitido: ${url}`), { userMsg: `Ese sitio no está permitido. Usa ${SITES_TEXT}.` });
   }
-  if (isInstagramLink(url) && !forDownload) return downloadInstagram(url);
+  if (isInstagramLink(url) && !forDownload) {
+    return downloadInstagram(url, MAX_VIDEO_DOWNLOAD_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
+  }
   if (hostMatches(url, ['pin.it'])) url = await resolvePinShortLink(url);
   if (hostMatches(url, YOUTUBE_HOSTS) && !isYouTubeVideoLink(url)) {
     throw Object.assign(new Error(`youtube sin video: ${url}`), { userMsg: 'Ese link de YouTube no es de un video. Usa el link de un video o short.' });
@@ -182,17 +177,14 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
   if (isPinterestLink(url) && !PIN_PATH_RE.test(new URL(url).pathname)) {
     throw Object.assign(new Error(`pinterest sin pin: ${url}`), { userMsg: 'Ese link de Pinterest no es de un pin.' });
   }
-  const youtube = hostMatches(url, YOUTUBE_HOSTS);
   const base = filepathTemp('stk_link', '');
   const args = [
     '--no-playlist', '--no-warnings', '--no-progress',
     '-f', 'b/bv*+ba/bv*', '-S', forDownload ? 'res:360' : 'res:540', '--merge-output-format', 'mp4',
     '-N', '4',
-    ...(youtube
-      ? ['--download-sections', `*0-${forDownload ? MAX_VIDEO_DOWNLOAD_SECONDS : withSound ? MAX_STICKER_AUDIO_SECONDS : YT_SECTION_SECONDS}`, '--break-match-filters', '!is_live']
-      : forDownload
-        ? ['--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '--break-match-filters', '!is_live']
-        : ['--max-filesize', MAX_DOWNLOAD, '--break-match-filters', `duration <=? ${MAX_LINK_SECONDS}`]),
+    ...(forDownload
+      ? ['--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '--break-match-filters', '!is_live']
+      : ['--download-sections', `*0-${withSound ? MAX_STICKER_AUDIO_SECONDS : MAX_STICKER_VIDEO_SECONDS}`, '--break-match-filters', '!is_live']),
     ...ffmpegLocationArgs(),
     '-o', `${base}.%(ext)s`,
     ...(isPinterestLink(url) ? ['--ignore-no-formats-error', '--print', '%(thumbnails.-1.url)s'] : []),
@@ -203,7 +195,7 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
   try {
     let out;
     try {
-      out = await run(execFile, ytDlpPath(), args, forDownload ? COMMAND_DOWNLOAD_TIMEOUT_MS : DOWNLOAD_TIMEOUT_MS);
+      out = await run(execFile, ytDlpPath(), args, COMMAND_DOWNLOAD_TIMEOUT_MS);
     } catch (err) {
       if (isInstagramLink(url) && forDownload && !err.killed) {
         return await downloadInstagram(url, MAX_VIDEO_DOWNLOAD_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
@@ -213,13 +205,13 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
         result = await downloadPinterestImage(url, base, printed);
         return result;
       }
-      throw downloadError(err, youtube);
+      throw downloadError(err);
     }
     const file = out.stdout.trim().split('\n').pop()?.trim();
     if (!file) {
       if (isInstagramLink(url) && forDownload) return await downloadInstagram(url, MAX_VIDEO_DOWNLOAD_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
       throw Object.assign(new Error('yt-dlp no bajó el archivo'), {
-        userMsg: forDownload ? 'No pude descargar ese video. Prueba con otro enlace.' : 'Ese video pesa más de 50MB.',
+        userMsg: 'No pude descargar ese video. Prueba con otro enlace.',
       });
     }
     if (!existsSync(file)) {

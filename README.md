@@ -220,9 +220,10 @@ video sale entero. Con `!s+a` el sticker lleva el sonido del video.
 
 Con `!s+a`, el audio conserva la duración del video hasta un máximo de 90
 segundos; si el video es más largo, se recortan los primeros 90 segundos. La
-animación visual del sticker sigue limitada a 12 segundos. Los videos enviados
-como archivo admiten hasta 50 MB; los links conservan el límite de descarga
-propio de cada sitio.
+animación visual del sticker usa como máximo los primeros 20 segundos. No hay
+límite de duración de origen: también puedes usar videos largos y el bot solo
+procesa esos primeros segmentos. Los videos admiten hasta 80 MB; los enlaces se
+recortan al segmento necesario antes de crear el sticker.
 
 Solo acepta links de TikTok, Facebook, X (Twitter), YouTube, Instagram y Pinterest. Con
 cualquier otro sitio responde que no está permitido.
@@ -237,8 +238,9 @@ y las listas no.
 De Pinterest acepta pines de video y de imagen, también los links cortos
 `pin.it`. Los tableros completos no.
 
-El video puede pesar hasta 50MB y durar hasta 2 minutos (en Instagram no
-se revisa la duración). El sticker usa los primeros 12 segundos.
+El video puede pesar hasta 80MB y no tiene límite de duración de origen. El
+sticker usa los primeros 20 segundos de imagen; con `!s+a`, añade hasta 90
+segundos del audio inicial.
 
 **Links:** `!s <link>` necesita [yt-dlp](https://github.com/yt-dlp/yt-dlp) para TikTok,
 Facebook, X, YouTube y Pinterest, e [instaloader](https://instaloader.github.io/) para Instagram.
