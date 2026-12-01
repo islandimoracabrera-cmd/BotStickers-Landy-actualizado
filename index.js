@@ -7,6 +7,7 @@ const qrcode = require('qrcode-terminal');
 const logger = require('./utils/logger');
 require('./utils/quietSignal').installQuietSignal();
 const { getMessageContent, sendReaction } = require('./utils/common');
+const { shouldRequestPairingCode, normalizePairingCode } = require('./utils/pairing');
 const { checkRateLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = require('./utils/rateLimit');
 const { isOwner, isOwnerMessage, addOwner, OWNERS } = require('./config/owner');
 const { isChatAllowed, getSetting } = require('./config/settings');
@@ -291,6 +292,7 @@ async function connectToWhatsApp() {
   connectionInProgress = true;
 
   try {
+    const baileys = await import('@whiskeysockets/baileys');
     const {
       default: makeWASocket,
       useMultiFileAuthState,
@@ -299,7 +301,7 @@ async function connectToWhatsApp() {
       makeCacheableSignalKeyStore,
       Browsers,
       proto,
-    } = await import('@whiskeysockets/baileys');
+    } = baileys;
     installSoundStickerSupport(proto, logger);
 
     const baileysLogger = pino({ level: 'silent' });
@@ -314,7 +316,19 @@ async function connectToWhatsApp() {
       pairingNumber = await askPairingNumber();
       await askOwnerNumber();
     }
-    const { version } = await fetchLatestBaileysVersion();
+    let latest = null;
+    if (typeof baileys.fetchLatestWaWebVersion === 'function') {
+      try {
+        latest = await baileys.fetchLatestWaWebVersion({ signal: AbortSignal.timeout(15000) });
+      } catch {
+        latest = null;
+      }
+    }
+    if (!latest?.version || latest.isLatest === false) {
+      latest = await fetchLatestBaileysVersion();
+    }
+    if (!latest?.version) throw new Error('Baileys no pudo determinar la versión de WhatsApp Web.');
+    const { version } = latest;
 
     const currentSock = makeWASocket({
       version,
@@ -346,8 +360,7 @@ async function connectToWhatsApp() {
       pairingRequested = true;
       try {
         const rawCode = await currentSock.requestPairingCode(pairingNumber);
-        const code = String(rawCode || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
-        if (code.length !== 8) throw new Error(`WhatsApp devolvió un código de longitud inesperada (${code.length})`);
+        const code = normalizePairingCode(rawCode);
         console.log(`\nCódigo de vinculación (escríbelo sin guion): ${code}`);
         console.log('En el teléfono del bot: WhatsApp > Ajustes > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono.');
         console.log(`El número solicitado fue +${pairingNumber}. Si no corresponde al teléfono del bot, cierra el bot, elimina baileys_auth_info y vuelve a empezar.`);
@@ -366,7 +379,15 @@ async function connectToWhatsApp() {
         logger.info('QR nuevo listo para escanear (qr.txt).');
       }
 
-      if (!isLinked(state.creds) && pairingNumber && !pairingRequested && (connection === 'connecting' || qr)) {
+      // El evento connecting ocurre antes de que el WebSocket esté abierto. Pedir
+      // el código ahí puede fallar con Connection Closed; el QR llega tras el
+      // saludo del servidor y es el primer punto seguro para pedirlo.
+      if (shouldRequestPairingCode({
+        linked: isLinked(state.creds),
+        phoneNumber: pairingNumber,
+        requested: pairingRequested,
+        qr,
+      })) {
         void requestPairingCode();
       }
 

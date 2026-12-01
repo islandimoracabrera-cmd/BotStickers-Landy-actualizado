@@ -2,6 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { shouldRequestPairingCode, normalizePairingCode } = require('../utils/pairing');
 
 const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra'];
 
@@ -27,4 +28,18 @@ test('los aliases antiguos con # no están registrados', () => {
     for (const command of [plugin.command, ...(plugin.aliases || [])]) commands.add(command);
   }
   for (const command of commands) assert.equal(command.startsWith('#'), false, command);
+});
+
+test('el código solo se pide cuando Baileys ya entregó el evento QR', () => {
+  const state = { linked: false, phoneNumber: '50212345678', requested: false };
+  assert.equal(shouldRequestPairingCode({ ...state, qr: undefined }), false);
+  assert.equal(shouldRequestPairingCode({ ...state, qr: 'qr-payload' }), true);
+  assert.equal(shouldRequestPairingCode({ ...state, linked: true, qr: 'qr-payload' }), false);
+  assert.equal(shouldRequestPairingCode({ ...state, requested: true, qr: 'qr-payload' }), false);
+  assert.equal(shouldRequestPairingCode({ ...state, phoneNumber: '', qr: 'qr-payload' }), false);
+});
+
+test('normaliza el código de vinculación y rechaza longitudes incorrectas', () => {
+  assert.equal(normalizePairingCode('abcd-1234'), 'ABCD1234');
+  assert.throws(() => normalizePairingCode('12345'), /longitud inesperada/);
 });
