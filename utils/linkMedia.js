@@ -11,6 +11,7 @@ const path = require('path');
 const { filepathTemp } = require('./common');
 const { resolveFfmpegPath } = require('./ffmpegBin');
 const { execFfmpeg } = require('./ffmpegQueue');
+const { MAX_STICKER_AUDIO_SECONDS } = require('./stickerAudio');
 
 const URL_RE = /https?:\/\/[^\s<>"“”]+/i;
 const MAX_DOWNLOAD = '50M';
@@ -166,7 +167,7 @@ function downloadError(err, youtube = false) {
  * Descarga el link a un archivo temporal.
  * @returns {Promise<{ file: string, isVideo: boolean }>}
  */
-async function downloadLink(url) {
+async function downloadLink(url, { withSound = false } = {}) {
   if (!/^https?:\/\//i.test(url)) throw Object.assign(new Error('link inválido'), { userMsg: 'Ese link no es válido.' });
   if (!isAllowedLink(url)) {
     throw Object.assign(new Error(`sitio no permitido: ${url}`), { userMsg: `Ese sitio no está permitido. Usa ${SITES_TEXT}.` });
@@ -186,7 +187,7 @@ async function downloadLink(url) {
     '-f', 'b/bv*+ba/bv*', '-S', 'res:540', '--merge-output-format', 'mp4',
     '-N', '4',
     ...(youtube
-      ? ['--download-sections', `*0-${YT_SECTION_SECONDS}`, '--break-match-filters', '!is_live']
+      ? ['--download-sections', `*0-${withSound ? MAX_STICKER_AUDIO_SECONDS : YT_SECTION_SECONDS}`, '--break-match-filters', '!is_live']
       : ['--max-filesize', MAX_DOWNLOAD, '--break-match-filters', `duration <=? ${MAX_LINK_SECONDS}`]),
     ...ffmpegLocationArgs(),
     '-o', `${base}.%(ext)s`,

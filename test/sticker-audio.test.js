@@ -1,0 +1,27 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  MAX_STICKER_AUDIO_SECONDS,
+  DEFAULT_STICKER_AUDIO_SECONDS,
+  resolveAudioDuration,
+} = require('../utils/stickerAudio');
+
+test('usa la duración real del video y conserva duraciones menores de 90 segundos', () => {
+  assert.equal(resolveAudioDuration(42.75, 12), 42.75);
+  assert.equal(resolveAudioDuration(8, 90), 8);
+});
+
+test('recorta a 90 segundos sin importar que la fuente sea más larga', () => {
+  assert.equal(MAX_STICKER_AUDIO_SECONDS, 90);
+  assert.equal(resolveAudioDuration(90, 12), 90);
+  assert.equal(resolveAudioDuration(125, 12), 90);
+  assert.equal(resolveAudioDuration(0, 125), 90);
+});
+
+test('usa el metadato declarado cuando ffprobe no da duración y un fallback seguro si falta', () => {
+  assert.equal(resolveAudioDuration(0, 37), 37);
+  assert.equal(resolveAudioDuration(NaN, -5), DEFAULT_STICKER_AUDIO_SECONDS);
+  assert.equal(resolveAudioDuration('invalido', Infinity), DEFAULT_STICKER_AUDIO_SECONDS);
+});

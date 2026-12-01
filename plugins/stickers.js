@@ -1,7 +1,9 @@
 'use strict';
 
 const fs = require('fs').promises;
-const { existsSync } = require('fs');
+const { createWriteStream, existsSync } = require('fs');
+const { Transform } = require('node:stream');
+const { pipeline } = require('node:stream/promises');
 const crypto = require('crypto');
 const ffmpeg = require('fluent-ffmpeg');
 const webp = require('node-webpmux');
@@ -14,9 +16,9 @@ const { FfmpegBusyError, hasPriority, withQueueNotice, execFfmpeg } = require('.
 const {
   findLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG, SITES_TEXT,
 } = require('../utils/linkMedia');
+const { resolveAudioDuration, probeMediaInfo } = require('../utils/stickerAudio');
 
-const { execFile } = require('child_process');
-const { resolveFfmpegPath, resolveFfprobePath } = require('../utils/ffmpegBin');
+const { resolveFfmpegPath } = require('../utils/ffmpegBin');
 
 ffmpeg.setFfmpegPath(resolveFfmpegPath());
 
@@ -25,6 +27,8 @@ const FFMPEG_TIMEOUT = 2 * 60 * 1000;
 const DOWNLOAD_TIMEOUT = 2 * 60 * 1000;
 const MAX_VIDEO_DURATION = 12;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
+const MAX_SOUND_VIDEO_SIZE = 50 * 1024 * 1024;
+const AUDIO_FFMPEG_TIMEOUT = 5 * 60 * 1000;
 const STICKER_SIZE = 512;
 const TARGET_ANIMATED = (Number(process.env.STICKER_MAX_KB) || 1000) * 1024;
 const TARGET_STATIC = 280 * 1024;
@@ -86,7 +90,7 @@ const FONT_FILE = [
 let activeJobs = 0;
 const toldMissing = new Set();
 
-function runFfmpeg(input, outputOptions, output, format, filter) {
+function runFfmpeg(input, outputOptions, output, format, filter, timeout = FFMPEG_TIMEOUT) {
   return new Promise((resolve, reject) => {
     const cmd = ffmpeg(input).outputOptions(outputOptions);
     if (filter) cmd.videoFilters(filter);
@@ -98,10 +102,10 @@ function runFfmpeg(input, outputOptions, output, format, filter) {
     };
     cmd.on('start', () => {
       timer = setTimeout(() => {
-        logger.warn(`ffmpeg tardó más de ${FFMPEG_TIMEOUT / 1000} s y se canceló.`);
+        logger.warn(`ffmpeg tardó más de ${timeout / 1000} s y se canceló.`);
         reject(new Error('ffmpeg timeout'));
         cmd.kill('SIGKILL');
-      }, FFMPEG_TIMEOUT);
+      }, timeout);
     });
     cmd.on('end', done(resolve)).on('error', done(reject)).save(output);
   });
@@ -177,8 +181,9 @@ function getMedia(message) {
   return { invalid: true };
 }
 
-async function downloadMedia(content, type) {
+async function downloadMedia(content, type, destination, maxBytes) {
   let stream = null;
+  let output = null;
   let timedOut = false;
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -186,15 +191,29 @@ async function downloadMedia(content, type) {
       timedOut = true;
       logger.warn(`La descarga del archivo tardó más de ${DOWNLOAD_TIMEOUT / 1000} s y se canceló.`);
       stream?.destroy();
+      output?.destroy();
       reject(new Error('download timeout'));
     }, DOWNLOAD_TIMEOUT);
   });
   const read = (async () => {
     stream = await downloadContentFromMessage(content, type);
     if (timedOut) return stream.destroy();
-    const chunks = [];
-    for await (const chunk of stream) chunks.push(chunk);
-    return Buffer.concat(chunks);
+    let bytes = 0;
+    const limiter = new Transform({
+      transform(chunk, _encoding, callback) {
+        bytes += chunk.length;
+        if (bytes > maxBytes) {
+          const error = new Error('media file exceeds its size limit');
+          error.code = 'EMEDIA_TOO_LARGE';
+          error.actualBytes = bytes;
+          return callback(error);
+        }
+        callback(null, chunk);
+      },
+    });
+    output = createWriteStream(destination, { flags: 'w' });
+    await pipeline(stream, limiter, output);
+    return bytes;
   })();
   read.catch(() => {});
   try {
@@ -313,7 +332,7 @@ function oggOpusDuration(buf) {
 async function audioWaveform(oggPath) {
   const pcmPath = filepathTemp('stk_pcm', '.pcm');
   try {
-    await runFfmpeg(oggPath, ['-f', 's16le', '-ac', '1', '-ar', '8000'], pcmPath);
+    await runFfmpeg(oggPath, ['-f', 's16le', '-ac', '1', '-ar', '8000'], pcmPath, undefined, undefined, AUDIO_FFMPEG_TIMEOUT);
     const pcm = await fs.readFile(pcmPath);
     const samples = pcm.length >> 1;
     if (!samples) return null;
@@ -335,44 +354,25 @@ async function audioWaveform(oggPath) {
   }
 }
 
-function audioLeadSeconds(input) {
-  return new Promise((resolve) => {
-    execFile(resolveFfprobePath(), [
-      '-v', 'error', '-show_entries', 'format=start_time:stream=codec_type,start_time', '-of', 'json', input,
-    ], { timeout: 15 * 1000 }, (err, stdout) => {
-      if (err) return resolve(0);
-      try {
-        const { streams = [], format = {} } = JSON.parse(stdout);
-        const start = (type) => Number(streams.find((s) => s.codec_type === type)?.start_time);
-        const video = start('video');
-        const audio = start('audio');
-        const base = Number(format.start_time) || 0;
-        if (!Number.isFinite(video) || !Number.isFinite(audio) || video <= audio) return resolve(0);
-        const lead = video - base;
-        resolve(lead > 0.01 && lead < MAX_VIDEO_DURATION ? lead : 0);
-      } catch {
-        resolve(0);
-      }
-    });
-  });
-}
-
-async function extractAudio(input, seconds) {
+async function extractAudio(input, hintedSeconds) {
   const output = filepathTemp('stk_aud', '.ogg');
-  const duration = Math.min(seconds || MAX_VIDEO_DURATION, MAX_VIDEO_DURATION);
   try {
-    const lead = await audioLeadSeconds(input);
-    const trim = lead ? `atrim=start=${lead.toFixed(3)},asetpts=PTS-STARTPTS,` : '';
+    const { duration: measuredSeconds, audioLead: lead } = await probeMediaInfo(input);
+    const duration = resolveAudioDuration(measuredSeconds, hintedSeconds);
+    const validLead = lead > 0.01 && lead < duration ? lead : 0;
+    const trim = validLead ? `atrim=start=${validLead.toFixed(3)},asetpts=PTS-STARTPTS,` : '';
+    const audioDuration = Math.max(0.1, duration - validLead);
     await runFfmpeg(input, [
       '-vn', '-map', '0:a:0', '-af', `${trim}aresample=48000:async=1:first_pts=0`,
-      '-t', String(duration), '-c:a', 'libopus', '-b:a', '48k',
+      '-t', String(audioDuration), '-c:a', 'libopus', '-b:a', '48k',
       '-ac', '1', '-ar', '48000', '-application', 'audio', '-map_metadata', '-1',
-    ], output, 'ogg');
+    ], output, 'ogg', undefined, AUDIO_FFMPEG_TIMEOUT);
     const audio = await fs.readFile(output);
     const real = oggOpusDuration(audio);
-    if (audio.length <= 1024 || (real !== null && real < 0.3)) return null;
+    const encodedSeconds = real ?? (await probeMediaInfo(output)).duration;
+    if (audio.length <= 1024 || (encodedSeconds > 0 && encodedSeconds < 0.3)) return null;
     const waveform = await audioWaveform(output);
-    return { audio, seconds: Math.max(1, Math.round(real ?? duration)), waveform };
+    return { audio, seconds: Math.max(1, Math.round(resolveAudioDuration(encodedSeconds, duration))), waveform };
   } catch (e) {
     if (!/stream/i.test(e.message)) logger.warn(`[!s] No se pudo extraer el audio: ${e.message}`);
     return null;
@@ -445,8 +445,12 @@ async function stickerFromLink({ message, sock, reply, fail, link, body, withSou
   let input = null;
   try {
     const { body: cleanBody, full } = parseLinkBody(body);
-    const downloaded = await downloadLink(link);
+    const downloaded = await downloadLink(link, { withSound });
     input = downloaded.file;
+    if (withSound) {
+      const { size } = await fs.stat(input);
+      if (size > MAX_SOUND_VIDEO_SIZE) return await fail(sizeText(size, MAX_SOUND_VIDEO_SIZE));
+    }
     if (withSound && !downloaded.isVideo) return await fail('!s+a es para videos con audio. Ese link es una imagen.');
 
     await withQueueNotice(queueReply(reply), async () => {
@@ -471,7 +475,7 @@ const queueReply = (reply) => (ahead) => reply(
   `Hay ${ahead} ${ahead === 1 ? 'archivo' : 'archivos'} antes que el tuyo. Tu sticker sale en un momento.`,
 );
 
-const sizeText = (bytes) => `Pesa ${(bytes / 1048576).toFixed(1)}MB. Máximo ${MAX_FILE_SIZE / 1048576}MB.`;
+const sizeText = (bytes, maxBytes = MAX_FILE_SIZE) => `Pesa ${(bytes / 1048576).toFixed(1)}MB. Máximo ${maxBytes / 1048576}MB.`;
 
 const handler = async (message, sock, reply) => {
   const jid = message.key.remoteJid;
@@ -498,23 +502,23 @@ const handler = async (message, sock, reply) => {
   if (media.unsupported) return fail('Formato no compatible. Envía JPG, PNG, GIF, WEBP, BMP, MP4, WEBM, MOV, AVI o 3GP.');
   if (withSound && !media.isVideo) return fail('!s+a es para videos con audio. Para imágenes usa !s.');
 
+  const maxFileSize = withSound ? MAX_SOUND_VIDEO_SIZE : MAX_FILE_SIZE;
   const declaredSize = Number(media.content.fileLength) || 0;
-  if (declaredSize > MAX_FILE_SIZE) return fail(sizeText(declaredSize));
+  if (declaredSize > maxFileSize) return fail(sizeText(declaredSize, maxFileSize));
 
   if (activeJobs >= MAX_STICKER_JOBS && !hasPriority()) return sendReaction(sock, message, '🕘');
   activeJobs++;
 
   const input = filepathTemp('stk_in', `.${media.ext}`);
   try {
-    const buffer = await downloadMedia(media.content, media.type);
-    if (buffer.length > MAX_FILE_SIZE) return await fail(sizeText(buffer.length));
-    await fs.writeFile(input, buffer);
+    await downloadMedia(media.content, media.type, input, maxFileSize);
 
     await withQueueNotice(queueReply(reply), () => makeAndSendSticker({
       sock, message, reply, input, isVideo: media.isVideo, overlayText: parseOverlayText(body),
       withSound, creatorName, seconds: media.content.seconds,
     }));
   } catch (error) {
+    if (error.code === 'EMEDIA_TOO_LARGE') return await fail(sizeText(error.actualBytes || maxFileSize + 1, maxFileSize));
     if (error instanceof FfmpegBusyError) return sendReaction(sock, message, '🕘');
     logger.error(`Error en !sticker: ${error?.stack || error}`);
     await fail(getErrorMessage(error));

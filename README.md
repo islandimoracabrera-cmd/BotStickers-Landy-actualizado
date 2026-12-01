@@ -207,6 +207,12 @@ Manda `!s` o `!s+a` seguido del link de un video, por ejemplo
 negros y lo recorta en cuadrado. Si agregas `completo`, no lo recorta y el
 video sale entero. Con `!s+a` el sticker lleva el sonido del video.
 
+Con `!s+a`, el audio conserva la duración del video hasta un máximo de 90
+segundos; si el video es más largo, se recortan los primeros 90 segundos. La
+animación visual del sticker sigue limitada a 12 segundos. Los videos enviados
+como archivo admiten hasta 50 MB; los links conservan el límite de descarga
+propio de cada sitio.
+
 Solo acepta links de TikTok, Facebook, X (Twitter), YouTube, Instagram y Pinterest. Con
 cualquier otro sitio responde que no está permitido.
 
