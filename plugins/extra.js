@@ -1,0 +1,723 @@
+'use strict';
+const os = require('os');
+const crypto = require('crypto');
+const { getMessageContent, unwrapMessage, sendReaction } = require('../utils/common');
+const { getSetting, setSetting, isChatAllowed } = require('../config/settings');
+const { createStore } = require('../utils/jsonStore');
+const { findLink } = require('../utils/linkMedia');
+const { downloadForCommand, sendDownloaded, removeDownloaded } = require('../utils/downloadCommands');
+const { convertReplyToMp3 } = require('../utils/convertCommands');
+
+const store = createStore('bot-data.json', {
+  chat: {},
+  rpg: {},
+});
+const data = store.data;
+const lastLinkWarning = new Map();
+let greetingTimer = null;
+const carTimers = new Map();
+const messageReceipts = new Map();
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const jidNumber = (jid) => String(jid || '').split('@')[0].split(':')[0];
+const mention = (jid) => `@${jidNumber(jid)}`;
+const textOfQuoted = (message) => {
+  const m = unwrapMessage(message?.message);
+  for (const value of Object.values(m || {})) {
+    const q = value?.contextInfo?.quotedMessage;
+    if (q) return q.conversation || q.extendedTextMessage?.text || q.imageMessage?.caption || q.videoMessage?.caption || '';
+  }
+  return '';
+};
+const chatState = (jid) => (data.chat[jid] ||= {});
+const save = () => store.save();
+
+function ownerDisplayName(sock) {
+  const name = sock?.user?.name || sock?.user?.notify || sock?.user?.verifiedName;
+  if (name) return String(name).replace(/[\r\n*]/g, ' ').trim().slice(0, 50);
+  return jidNumber(sock?.user?.id) || 'la cuenta del bot';
+}
+
+const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━━━━━╮
+│      *BOT DE ${ownerName}*      │
+│       *MENÚ COMPLETO*    │
+╰━━━━━━━━━━━━━━━━━━━━╯
+
+❖ *Prefijo:* !
+❖ *Acceso:* dueño y cuenta del bot
+
+╭─❦ *INFORMACIÓN* ❦
+│ ✦ !cm1 — comandos públicos
+│ ✦ !ping — estado del bot
+│ ✦ !speedtest — memoria usada
+│ ✦ !creador — información del creador
+│ ✦ !info — información técnica
+╰──────────────❦
+
+╭─❦ *MENÚS ESPECIALES* ❦
+│ ✦ !menugrupo
+│ ✦ !menuaudio
+│ ✦ !menurpg
+│ ✦ !menuowner
+│ ✦ !menufree
+╰──────────────❦
+
+╭─❦ *COMANDOS DE GRUPO* ❦
+│ ✦ !grupo — datos del grupo
+│ ✦ !admins — ver administradores
+│ ✦ !tagall — mencionar integrantes
+│ ✦ !reglas — ver las reglas
+│ ✦ !bienvenida on/off
+│ ✦ !despedida on/off
+│ ✦ !antilink on/off
+╰──────────────❦
+
+╭─❦ *JUEGOS Y RPG* ❦
+│ ✦ !verdad
+│ ✦ !reto
+│ ✦ !personalidad
+│ ✦ !parejas
+│ ✦ !ship
+│ ✦ !kiss
+│ ✦ !slap
+│ ✦ !topkiss
+│ ✦ !topslap
+│ ✦ !car 1-5 — carrera de carros
+│ ✦ !perfil
+│ ✦ !aventura
+│ ✦ !trabajar
+│ ✦ !inventario
+╰──────────────❦
+
+╭─❦ *STICKERS* ❦
+│ ✦ !s
+│ ✦ !sticker
+│ ✦ !stiker
+│ ✦ !s+a
+│ ✦ !qc
+│ ✦ !qc2
+│ ✦ !texto
+│ ✦ !s-name — nombre del sticker
+╰──────────────❦
+
+╭─❦ *CONVERSIONES* ❦
+│ ✦ !toimg
+│ ✦ !stickertoimg
+│ ✦ !s2img
+│ ✦ !tomp4
+│ ✦ !stickertovideo
+│ ✦ !s2mp4
+│ ✦ !tovideo
+│ ✦ !gifvideo
+│ ✦ !recortar
+│ ✦ !1:1
+│ ✦ !1x1
+│ ✦ !square
+│ ✦ !tomp3
+│ ✦ !toaudio
+╰──────────────❦
+
+╭─❦ *DESCARGAS* ❦
+│ ✦ !play
+│ ✦ !play2
+│ ✦ !ytmp3
+│ ✦ !ytmp4
+│ ✦ !tiktok
+│ ✦ !fb
+│ ✦ !ig
+╰──────────────❦
+
+╭─❦ *ADMINISTRACIÓN DEL DUEÑO* ❦
+│ ✦ !limitesmensaje on/off
+│   Control seguro del límite antispam
+│ ✦ !activar
+│ ✦ !desactivar
+│ ✦ !grupos on/off
+│ ✦ !privado on/off
+│ ✦ !limite on/off
+│ ✦ !stickers
+│ ✦ !descargas
+│ ✦ !saludo on/off
+│ ✦ !newactivar
+│ ✦ !newdesactivar
+│ ✦ !listagrupos
+│ ✦ !permitir
+│ ✦ !quitar
+│ ✦ !sacar @usuario
+│ ✦ !paquete
+│ ✦ !dinamica norte|sur|us
+│ ✦ !cerrarchat
+│ ✦ !abrirchat
+│ ✦ !nombregp
+│ ✦ !promover @usuario
+│ ✦ !degradar @usuario
+│ ✦ !linkgrupo
+╰──────────────❦
+
+╭━━━━━━━━━━━━━━━━━━━━╮
+│ Usa *!cm1* para ver los comandos públicos. │
+╰━━━━━━━━━━━━━━━━━━━━╯`;
+const menus = {
+  '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n╰───────────',
+  '!menuaudio': '╭─❦ MENÚ AUDIO ❦\n│ !tomp3\n│ !toaudio\n╰───────────',
+  '!menurpg': '╭─❦ MENÚ RPG ❦\n│ !perfil\n│ !aventura\n│ !trabajar\n│ !inventario\n╰───────────',
+  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ stickers y descargas: siempre activos\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
+  '!menufree': '╭─❦ MENÚ FREE ❦\n│ !ping\n│ !info\n│ !s\n│ !toimg\n│ !tomp4\n│ !verdad / !reto\n╰───────────',
+};
+function publicCommandsMenu() {
+  const lines = [
+    '╭━━━━━━━━━━━━━━━━━━╮',
+    '   ❦ MENÚ PÚBLICO ❦',
+    '╰━━━━━━━━━━━━━━━━━━╯',
+    '',
+    '╭──❦ *INFORMACIÓN*',
+    '│ ✦ !cm1 — este menú (1 vez por hora)',
+    '│ ✦ !ping — comprobar que estoy activo',
+    '│ ✦ !speedtest — ver estado del bot',
+    '│ ✦ !creador — información del creador',
+    '│ ✦ !info — información técnica',
+    '╰───────────❦',
+    '',
+    '╭──❦ *GRUPO*',
+    '│ ✦ !grupo — datos del grupo',
+    '│ ✦ !admins — ver administradores',
+    '│ ✦ !tagall — mencionar integrantes',
+    '│ ✦ !reglas — ver las reglas',
+    '╰───────────❦',
+    '',
+    '╭──❦ *MINI JUEGOS*',
+    '│ ✦ !verdad / !reto',
+    '│ ✦ !personalidad',
+    '│ ✦ !parejas / !ship',
+    '│ ✦ !kiss / !slap',
+    '│ ✦ !topkiss / !topslap',
+    '│ ✦ !car 1-5 — carrera de carros',
+    '╰───────────❦',
+    '',
+    '╭──❦ *RPG Y PERFIL*',
+    '│ ✦ !perfil @usuario',
+    '│ ✦ !aventura',
+    '│ ✦ !trabajar',
+    '│ ✦ !inventario',
+    '╰───────────❦',
+    '',
+    '╭──❦ *CONVERTIDORES*',
+    '│ ✦ !toimg / !tomp4',
+    '│ ✦ !tomp3 / !toaudio',
+    '│ ✦ !tovideo / !gifvideo / !recortar',
+    '╰───────────❦',
+  ];
+  lines.push('', '╭──❦ *STICKERS SIEMPRE ACTIVOS*', '│ ✦ !s / !s+a / !sticker', '│ ✦ !texto / !qc / !qc2 / !s-name', '╰───────────❦');
+  lines.push('', '╭──❦ *DESCARGAS SIEMPRE ACTIVAS*', '│ ✦ !ytmp3 / !ytmp4', '│ ✦ !tiktok / !fb / !ig', '│ ✦ !play / !play2', '╰───────────❦');
+  lines.push('', '╭━━━━━━━━━━━━━━━━━━╮', '  ✨ Usa !cm1 una vez cada hora.', '  ✨ Disfruta el bot.', '╰━━━━━━━━━━━━━━━━━━╯');
+  return lines.join('\n');
+}
+
+const truths = [
+  '¿Cuál es el último mensaje que te hizo reír?', '¿Qué hábito te gustaría cambiar?', '¿Cuál es tu canción más escuchada?',
+  '¿Qué secreto inocente nunca has contado en el grupo?', '¿Qué talento oculto tienes?',
+];
+const dares = [
+  'Envía un sticker que describa tu estado actual.', 'Escribe una frase usando solo emojis.', 'Cambia tu foto de perfil durante 5 minutos.',
+  'Manda un audio diciendo una frase divertida.', 'Saluda a la última persona que escribió.',
+];
+const personalities = ['Líder', 'Creativo/a', 'Aventurero/a', 'Analítico/a', 'Pacificador/a', 'Comediante'];
+const CAR_EMOJIS = ['🚘', '🚗', '🏎️', '🚔', '🛒'];
+const text = (body, cmd) => body.trim().slice(cmd.length).trim();
+
+function mentionedJid(message) {
+  const own = unwrapMessage(message?.message);
+  for (const value of Object.values(own || {})) {
+    const ids = value?.contextInfo?.mentionedJid;
+    if (Array.isArray(ids) && ids[0]) return ids[0];
+  }
+  return null;
+}
+
+function profileTarget(message, body, cmd) {
+  const mentioned = mentionedJid(message);
+  if (mentioned) return mentioned.replace(/:\d+(?=@)/, '');
+  const raw = text(body, cmd).split(/\s+/)[0] || '';
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length >= 8 && digits.length <= 15) return `${digits}@s.whatsapp.net`;
+  return message.key.participant || message.key.remoteJid;
+}
+
+function profileFor(jid) {
+  const key = String(jid || '').replace(/:\d+(?=@)/, '');
+  const profile = (data.rpg[key] ||= { xp: 0, coins: 0, inventory: [], workCount: 0 });
+  if (!Array.isArray(profile.inventory)) profile.inventory = [];
+  profile.xp = Number(profile.xp) || 0;
+  profile.coins = Number(profile.coins) || 0;
+  profile.workCount = Number(profile.workCount) || 0;
+  return profile;
+}
+
+function cleanJid(jid) {
+  return String(jid || '').replace(/:\d+(?=@)/, '');
+}
+
+function participantMatches(participant, target) {
+  return cleanJid(participant?.id) === cleanJid(target)
+    || cleanJid(participant?.jid) === cleanJid(target)
+    || String(participant?.phoneNumber || '').replace(/\D/g, '') === String(target || '').split('@')[0].replace(/\D/g, '');
+}
+
+async function resolveIdentity(sock, groupJid, requested, fallbackName = '') {
+  const group = groupJid?.endsWith('@g.us') ? await groupMetadata(sock, groupJid) : null;
+  const member = group?.participants?.find((item) => participantMatches(item, requested));
+  const jid = cleanJid(member?.id || requested);
+  let number = String(member?.phoneNumber || (jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0] : '')).replace(/\D/g, '');
+  let name = member?.name || member?.notify || member?.verifiedName || member?.vname || fallbackName || '';
+  if (number) {
+    try {
+      const known = await sock.onWhatsApp(number);
+      const record = known?.find?.((item) => item?.jid && item.jid.split('@')[0] === number);
+      if (record?.notify) name ||= record.notify;
+      if (record?.jid?.endsWith('@s.whatsapp.net')) number = record.jid.split('@')[0];
+    } catch {}
+  }
+  let about = '';
+  if (typeof sock.fetchStatus === 'function') {
+    try {
+      const status = await sock.fetchStatus(jid);
+      about = String(status?.status || status?.[0]?.status || '').trim();
+    } catch {}
+  }
+  return { jid, number, name: name || 'Sin nombre disponible', about };
+}
+
+function recordMessage(message) {
+  const jid = message?.key?.remoteJid;
+  const sender = message?.key?.participant;
+  if (!jid?.endsWith('@g.us') || !sender || message.key.fromMe) return;
+  profileFor(sender).xp += 1;
+  save();
+}
+
+async function profileCommand(message, sock, reply, body, cmd) {
+  const requested = profileTarget(message, body, cmd);
+  const sender = cleanJid(message.key.participant || message.key.remoteJid);
+  const fallbackName = cleanJid(requested) === sender ? message.pushName || '' : '';
+  const identity = await resolveIdentity(sock, message.key.remoteJid, requested, fallbackName);
+  const target = identity.jid;
+  const profile = profileFor(target);
+  const phone = identity.number ? `+${identity.number}` : 'No disponible desde este grupo';
+  const userMention = mention(target);
+  const displayName = identity.name === 'Sin nombre disponible' ? userMention : identity.name;
+  const about = identity.about ? `\nEstado: ${identity.about}` : '';
+  const caption = `*[BOT]* Perfil\nNombre: ${displayName}\nNúmero: ${phone}\nUsuario: ${userMention}${about}\nXP: ${profile.xp}\nMonedas: ${profile.coins}\nInventario: ${profile.inventory.length} items recolectados`;
+  try {
+    const picture = await sock.profilePictureUrl(target, 'image');
+    const response = await fetch(picture, { signal: AbortSignal.timeout(30 * 1000) });
+    if (response.ok) {
+      return sock.sendMessage(message.key.remoteJid, {
+        image: Buffer.from(await response.arrayBuffer()),
+        mimetype: 'image/jpeg',
+        caption: `${caption}\nFoto: imagen de perfil adjunta`,
+        mentions: [target],
+      }, { quoted: message });
+    }
+  } catch {}
+  return sock.sendMessage(message.key.remoteJid, {
+    text: `${caption}\nFoto: no es pública o WhatsApp no permitió consultarla.`,
+    mentions: [target],
+  }, { quoted: message });
+}
+
+function carBoard(game) {
+  const picked = new Map(Object.entries(game.picks || {}));
+  return CAR_EMOJIS.map((emoji, index) => {
+    const number = index + 1;
+    const users = [...picked.entries()]
+      .filter(([, car]) => Number(car) === number)
+      .map(([jid]) => mention(jid));
+    return `carro ${number}: ${emoji}${users.length ? ` — elegido por ${users.join(', ')}` : ''}`;
+  }).join('\n');
+}
+
+function scheduleCarTimeout(jid, sock) {
+  clearTimeout(carTimers.get(jid));
+  carTimers.set(jid, setTimeout(async () => {
+    carTimers.delete(jid);
+    const state = data.chat[jid];
+    const game = state?.carGame;
+    if (!game?.active || Object.keys(game.picks || {}).length >= 5) return;
+    state.carGame = { active: false, picks: {}, cancelledAt: Date.now() };
+    save();
+    try {
+      const g = await groupMetadata(sock, jid);
+      const all = (g?.participants || []).map((p) => p.id).filter(Boolean);
+      await sock.sendMessage(jid, {
+        text: `🏁 La carrera de carros se canceló por falta de nuevos participantes.\n\nHabía ${Object.keys(game.picks || {}).length}/5 puestos ocupados.\nEscribe !car para iniciar una nueva carrera.`,
+        mentions: all,
+      });
+    } catch {}
+  }, 60 * 1000));
+}
+
+async function carGame(message, sock, reply, body, isGroup) {
+  if (!isGroup) return reply('!car solo funciona dentro de un grupo.');
+  const jid = message.key.remoteJid;
+  const user = cleanJid(message.key.participant || jid);
+  const state = chatState(jid);
+  const now = Date.now();
+  const nextAt = Number(state.carNextAt) || 0;
+  if (nextAt > now && !state.carGame?.active) {
+    const minutes = Math.ceil((nextAt - now) / 60000);
+    return reply(`Este minijuego ya terminó. Podrá jugarse de nuevo en aproximadamente ${minutes} minuto${minutes === 1 ? '' : 's'}.`);
+  }
+  if (!state.carGame || !state.carGame.active) {
+    state.carGame = { active: true, picks: {}, startedAt: now };
+    save();
+    scheduleCarTimeout(jid, sock);
+  }
+  const game = state.carGame;
+  const choice = text(body, '!car').trim();
+  if (!choice) {
+    const g = await groupMetadata(sock, jid);
+    const all = (g?.participants || []).map((p) => p.id).filter(Boolean);
+    return sock.sendMessage(jid, {
+      text: `🏁 *CARRERA DE CARROS* 🏁\n\n${carBoard(game)}\n\nPuestos libres: 5\nCada usuario puede elegir un carro una sola vez.\nUsa: !car <1, 2, 3, 4 o 5>\nSe necesitan 5 participantes distintos.`,
+      mentions: all,
+    }, { quoted: message });
+  }
+  if (!/^[1-5]$/.test(choice)) return reply('Elige un carro válido del 1 al 5. Ejemplo: !car 3');
+  if (Object.prototype.hasOwnProperty.call(game.picks, user)) {
+    return reply(`Ya elegiste el carro ${game.picks[user]}. Cada usuario solo puede elegir una vez en esta ronda.`);
+  }
+  if (Object.values(game.picks).includes(Number(choice))) {
+    return reply(`El carro ${choice} ya fue elegido por otro usuario. Elige otro carro disponible.`);
+  }
+  game.picks[user] = Number(choice);
+  save();
+  const participants = Object.keys(game.picks);
+  if (participants.length < 5) {
+    scheduleCarTimeout(jid, sock);
+    const g = await groupMetadata(sock, jid);
+    const all = (g?.participants || []).map((p) => p.id).filter(Boolean);
+    return sock.sendMessage(jid, {
+      text: `✅ ${mention(user)} eligió el carro ${choice}: ${CAR_EMOJIS[Number(choice) - 1]}\n\n${carBoard(game)}\n\nPuestos libres: ${5 - participants.length}\nFaltan ${5 - participants.length} participante${participants.length === 1 ? '' : 's'} para sortear.`,
+      mentions: all,
+    }, { quoted: message });
+  }
+
+  clearTimeout(carTimers.get(jid));
+  carTimers.delete(jid);
+  const winnerCar = Math.floor(Math.random() * CAR_EMOJIS.length) + 1;
+  const winnerUsers = participants.filter((id) => Number(game.picks[id]) === winnerCar);
+  let loading;
+  try {
+    loading = await sock.sendMessage(jid, {
+      text: `🏁 Los 5 carros ya fueron elegidos.\n\n${carBoard(game)}\n\n⏳ Cargando el ganador`,
+      mentions: participants,
+    }, { quoted: message });
+    for (let second = 1; second <= 60; second++) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      const dots = '.'.repeat((second % 3) + 1);
+      if (loading?.key) {
+        try {
+          await sock.sendMessage(jid, {
+            text: `🏁 Los 5 carros ya fueron elegidos.\n\n⏳ Cargando el ganador${dots}\nTiempo: ${second}/60 segundos`,
+            edit: loading.key,
+          });
+        } catch {}
+      }
+    }
+    state.carNextAt = Date.now() + 30 * 60 * 1000;
+    state.carGame = { active: false, picks: {}, finishedAt: Date.now() };
+    for (const winner of winnerUsers) profileFor(winner).coins += 20;
+    save();
+    const winnerText = winnerUsers.length
+      ? `${winnerUsers.map(mention).join(', ')} recibió${winnerUsers.length > 1 ? 'eron' : ''} 20 monedas.`
+      : 'Nadie eligió ese carro, así que no hubo ganador para entregar monedas.';
+    if (loading?.key) {
+      try {
+        return await sock.sendMessage(jid, {
+          text: `🏆 *¡GANADOR!*
+
+Ganó el carro ${winnerCar}: ${CAR_EMOJIS[winnerCar - 1]}
+${winnerText}
+
+El minijuego volverá a estar disponible en 30 minutos.`,
+          mentions: winnerUsers,
+          edit: loading.key,
+        });
+      } catch {}
+    }
+    return reply(`🏆 Ganó el carro ${winnerCar}: ${CAR_EMOJIS[winnerCar - 1]}\n${winnerText}`);
+  } catch (error) {
+    state.carNextAt = Date.now() + 30 * 60 * 1000;
+    state.carGame = { active: false, picks: {}, finishedAt: Date.now() };
+    save();
+    return reply('La carrera terminó, pero no pude actualizar el mensaje final. Intenta de nuevo más tarde.');
+  }
+}
+
+async function groupMetadata(sock, jid) {
+  try { return await sock.groupMetadata(jid); } catch { return null; }
+}
+
+function receiptKey(key) {
+  if (!key?.remoteJid || !key?.id) return null;
+  return `${key.remoteJid}:${key.id}`;
+}
+
+function rememberMessageReceipts(updates) {
+  for (const update of updates || []) {
+    const key = update?.key;
+    if (!key?.remoteJid?.endsWith('@g.us')) continue;
+    const user = update.receipt?.userJid || update.receipt?.userPn || update.receipt?.userLid;
+    const id = receiptKey(key);
+    if (!id || !user) continue;
+    const users = messageReceipts.get(id) || new Set();
+    users.add(cleanJid(user));
+    messageReceipts.set(id, users);
+  }
+}
+
+function rememberSentMessage(key) {
+  const id = receiptKey(key);
+  if (id && !messageReceipts.has(id)) messageReceipts.set(id, new Set());
+}
+
+function groupSummary(subject, members, admins, received) {
+  return `╭─❦ *INFORMACIÓN DEL GRUPO* ❦\n│ ✦ *${subject || 'Grupo'}*\n│ 👥 miembros: *${members}*\n│ 🟢 en línea: *${received}*\n│ 🛡️ admin: *${admins}*\n╰──────────────❦`;
+}
+
+async function groupCommand(message, sock, reply, body, cmd) {
+  const jid = message.key.remoteJid;
+  const g = await groupMetadata(sock, jid);
+  if (!g) return reply('Este comando solo funciona dentro de un grupo.');
+  if (cmd === '!grupo') {
+    const members = g.participants || [];
+    const admins = members.filter((member) => member.admin).length;
+    const sent = await reply(groupSummary(g.subject, members.length, admins, 'consultando...'));
+    if (sent?.key) {
+      rememberSentMessage(sent.key);
+      setTimeout(async () => {
+        const latest = await groupMetadata(sock, jid);
+        const latestMembers = latest?.participants || members;
+        const latestAdmins = latestMembers.filter((member) => member.admin).length;
+        const received = messageReceipts.get(receiptKey(sent.key))?.size || 0;
+        try {
+          await sock.sendMessage(jid, {
+            text: `*[bot]* ${groupSummary(latest?.subject || g.subject, latestMembers.length, latestAdmins, received)}`,
+            edit: sent.key,
+          });
+        } catch (error) {
+          logger.warn(`No se pudo actualizar !grupo: ${error?.message || error}`);
+        }
+      }, 5000).unref?.();
+    }
+    return sent;
+  }
+  if (cmd === '!admins') {
+    const adminMembers = (g.participants || []).filter((p) => p.admin);
+    const admins = adminMembers.map((p) => `• ${mention(p.id)}`).join('\n');
+    return sock.sendMessage(jid, {
+      text: `Administradores:\n${admins || 'No se encontraron administradores.'}`,
+      mentions: adminMembers.map((p) => p.id),
+    }, { quoted: message });
+  }
+  if (cmd === '!tagall') {
+    const members = g.participants || [];
+    if (!members.length) return reply('No pude leer los miembros del grupo.');
+    return sock.sendMessage(jid, { text: `${text(body, cmd) || 'Llamado general'}\n\n${members.map((p) => mention(p.id)).join(' ')}`, mentions: members.map((p) => p.id) }, { quoted: message });
+  }
+  if (cmd === '!reglas') return reply(chatState(jid).rules || 'No hay reglas configuradas en este grupo.');
+  if (cmd === '!bienvenida' || cmd === '!despedida' || cmd === '!antilink') {
+    const setting = cmd.slice(1);
+    const value = text(body, cmd).toLowerCase();
+    if (!['on', 'off'].includes(value)) return reply(`Uso: ${cmd} on o ${cmd} off`);
+    chatState(jid)[setting] = value === 'on'; save();
+    return reply(`${setting} ${value === 'on' ? 'activada' : 'desactivada'} en este grupo.`);
+  }
+}
+async function game(message, sock, reply, body, cmd) {
+  const jid = message.key.remoteJid;
+  const g = await groupMetadata(sock, jid);
+  const members = g?.participants || [{ id: message.key.participant || jid }];
+  if (cmd === '!verdad') return reply(`*Verdad:* ${pick(truths)}`);
+  if (cmd === '!reto') return reply(`*Reto:* ${pick(dares)}`);
+  if (cmd === '!personalidad') return reply(`Tu personalidad es: *${pick(personalities)}*`);
+  if (cmd === '!parejas' || cmd === '!ship') {
+    if (members.length < 2) return reply('Necesito al menos dos personas en el grupo.');
+    const a = pick(members);
+    const b = pick(members.filter((member) => member.id !== a.id));
+    const relation = pick(['amigos', 'novios']);
+    return sock.sendMessage(jid, {
+      text: `Pareja del día: ${mention(a.id)} + ${mention(b.id)}\nSon ${relation} con ${Math.floor(Math.random() * 101)}% de compatibilidad.`,
+      mentions: [a.id, b.id],
+    }, { quoted: message });
+  }
+  if (cmd === '!kiss' || cmd === '!slap') {
+    const actor = message.key.participant || jid;
+    const choices = members.filter((member) => member.id !== actor);
+    const target = pick(choices.length ? choices : members);
+    return sock.sendMessage(jid, {
+      text: `${mention(actor)} ${cmd === '!kiss' ? 'le da un beso a' : 'le da una palmada amistosa a'} ${mention(target.id)}.`,
+      mentions: [actor, target.id],
+    }, { quoted: message });
+  }
+  if (cmd === '!topkiss' || cmd === '!topslap') {
+    const top = members.slice(0, 10);
+    const list = top.map((p, i) => `${i + 1}. ${mention(p.id)}`).join('\n');
+    return sock.sendMessage(jid, {
+      text: `${cmd === '!topkiss' ? 'Top besos' : 'Top palmadas'}:\n${list}`,
+      mentions: top.map((p) => p.id),
+    }, { quoted: message });
+  }
+  const user = message.key.participant || jid;
+  const profile = profileFor(user);
+  if (cmd === '!aventura') {
+    profile.xp += 10;
+    profile.coins += 5;
+    save();
+    return sock.sendMessage(jid, { text: `Aventura completada. +10 XP y +5 monedas para ${mention(user)}.`, mentions: [user] }, { quoted: message });
+  }
+  if (cmd === '!trabajar') {
+    profile.coins += 10;
+    profile.workCount += 1;
+    let reward = '';
+    if (profile.workCount % 5 === 0) {
+      const item = pick(['🍎', '💎', '🪙', '🧪', '🎁', '🌟']);
+      profile.inventory.push(item);
+      reward = ` También recibiste ${item}.`;
+    }
+    save();
+    return sock.sendMessage(jid, { text: `Trabajo completado. +10 monedas para ${mention(user)}.${reward}`, mentions: [user] }, { quoted: message });
+  }
+  if (cmd === '!inventario') {
+    return sock.sendMessage(jid, {
+      text: `Inventario de ${mention(user)}: ${profile.inventory.length} items recolectados\n${profile.inventory.join(' ') || 'vacío'}`,
+      mentions: [user],
+    }, { quoted: message });
+  }
+}
+async function handler(message, sock, reply, isGroup, body) {
+  const cmd = body.trim().split(/\s+/, 1)[0].toLowerCase();
+  if (cmd === '!cm1') {
+    if (!isGroup) return reply('!cm1 solo funciona dentro de un grupo.');
+    const jid = message.key.remoteJid;
+    const user = message.key.participant || jid;
+    const state = chatState(jid);
+    if (!state.cm1Uses || typeof state.cm1Uses !== 'object') state.cm1Uses = {};
+    const last = Number(state.cm1Uses[user]) || 0;
+    const remaining = 60 * 60 * 1000 - (Date.now() - last);
+    if (remaining > 0) {
+      const minutes = Math.ceil(remaining / 60000);
+      return reply(`Ya usaste !cm1. Podrás volver a usarlo en aproximadamente ${minutes} minuto${minutes === 1 ? '' : 's'}.`);
+    }
+    state.cm1Uses[user] = Date.now();
+    save();
+    return reply(publicCommandsMenu());
+  }
+  if (cmd === '!menu' || cmd === '!ayuda' || cmd === '!help') return reply(menu(ownerDisplayName(sock)));
+  if (menus[cmd]) return reply(menus[cmd]);
+  if (cmd === '!ping') return reply('Pong. Bot activo.');
+  if (cmd === '!speedtest') return reply(`Bot activo. Memoria usada: ${(process.memoryUsage().rss / 1048576).toFixed(1)} MB.`);
+  if (cmd === '!creador') return reply('╭──❦ *BOT* ❦\n│ ✦ Creado para stickers, descargas, juegos y automatizaciones.\n│ ✦ Prefijo oficial: !\n╰───────────❦');
+  if (cmd === '!info') return reply(`Bot\nNode ${process.version}\nSistema: ${os.platform()} ${os.arch()}\nPrefijo general: ! (stickers: !s y !s+a)`);
+  if (cmd === '!car') return carGame(message, sock, reply, body, isGroup);
+  if (isGroup && ['!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink'].includes(cmd)) return groupCommand(message, sock, reply, body, cmd);
+  if (cmd === '!perfil') return profileCommand(message, sock, reply, body, cmd);
+  if (['!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!aventura', '!trabajar', '!inventario'].includes(cmd)) return game(message, sock, reply, body, cmd);
+  const downloadCommands = new Set(['!tiktok', '!ig', '!fb', '!ytmp3', '!ytmp4', '!play', '!play2']);
+  if (downloadCommands.has(cmd)) {
+    const url = findLink(body);
+    if (!url) return reply(`Uso: ${cmd} <link>`);
+    const actualCommand = cmd === '!play' || cmd === '!play2' ? '!ytmp4' : cmd;
+    let result;
+    try {
+        result = await downloadForCommand(url, actualCommand);
+      await sendDownloaded(sock, message.key.remoteJid, result, message);
+      await sendReaction(sock, message, '✅');
+    } catch (err) {
+      await sendReaction(sock, message, '❌');
+      return reply(err.message || 'No se pudo descargar el enlace.');
+    } finally {
+      await removeDownloaded(result);
+    }
+    return;
+  }
+  if (cmd === '!tomp3' || cmd === '!toaudio') return convertReplyToMp3(message, sock, reply);
+}
+async function onGroupParticipantsUpdate(update, sock) {
+  const jid = update?.id;
+  const state = data.chat[jid] || {};
+  const newWelcome = getSetting('newWelcomeGroups')?.[jid] === true;
+  if (!jid || !isChatAllowed(true, jid) || (!state.bienvenida && !state.despedida && !newWelcome)) return;
+  const action = update.action;
+  if (action === 'add' && newWelcome) {
+    for (const id of update.participants || []) {
+      const identity = await resolveIdentity(sock, jid, id);
+      const userMention = mention(identity.jid);
+      const caption = `*[BOT]* ¡Bienvenido/a ${userMention}!\nNombre: ${identity.name}\nNúmero: ${identity.number ? `+${identity.number}` : 'No disponible desde este grupo'}\nUsuario: ${userMention}\n\nEscribe !cm1 para ver los comandos públicos.`;
+      try {
+        const picture = await sock.profilePictureUrl(identity.jid, 'image');
+        const response = await fetch(picture, { signal: AbortSignal.timeout(30 * 1000) });
+        if (response.ok) {
+          await sock.sendMessage(jid, { image: Buffer.from(await response.arrayBuffer()), mimetype: 'image/jpeg', caption, mentions: [identity.jid] });
+          continue;
+        }
+      } catch {}
+      await sock.sendMessage(jid, { text: caption, mentions: [identity.jid] });
+    }
+  }
+  if (action === 'add' && state.bienvenida && !newWelcome) {
+    const ids = update.participants || [];
+    await sock.sendMessage(jid, { text: `¡Bienvenido${ids.length > 1 ? 's' : ''} ${ids.map(mention).join(', ')}! Escribe !menu para ver los comandos.`, mentions: ids });
+  }
+  if ((action === 'remove' || action === 'leave') && state.despedida) {
+    const ids = update.participants || [];
+    await sock.sendMessage(jid, { text: `${ids.map(mention).join(', ')} ha salido del grupo.`, mentions: ids });
+  }
+}
+async function onMessage(message, sock) {
+  const jid = message?.key?.remoteJid;
+  if (!jid?.endsWith('@g.us')) return;
+  recordMessage(message);
+  const state = data.chat[jid];
+  if (!state?.antilink || !message.message) return;
+  const body = getMessageContent(message);
+  if (!/https?:\/\//i.test(body)) return;
+  const now = Date.now();
+  if (now - (lastLinkWarning.get(jid) || 0) < 60 * 1000) return;
+  lastLinkWarning.set(jid, now);
+  try { await sock.sendMessage(jid, { text: 'Aviso: los enlaces están restringidos en este grupo.', mentions: [message.key.participant].filter(Boolean) }, { quoted: message }); } catch {}
+}
+
+function startDailyGreeting(sock) {
+  if (greetingTimer) clearInterval(greetingTimer);
+  greetingTimer = setInterval(async () => {
+    const now = new Date();
+    if (now.getHours() !== 8 || now.getMinutes() !== 0) return;
+    let groups = {};
+    try { groups = await sock.groupFetchAllParticipating(); } catch { return; }
+    const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+    for (const jid of Object.keys(groups || {})) {
+      const state = chatState(jid);
+      const greetings = getSetting('dailyGreetingGroups') || {};
+      if (greetings[jid] !== true || state.dailyGreetingSent === day) continue;
+      try {
+        await sock.sendMessage(jid, { text: '*[bot]* 8:00 AM: hola a todos' });
+        state.dailyGreetingSent = day;
+        save();
+      } catch {}
+    }
+  }, 30 * 1000);
+  greetingTimer.unref?.();
+}
+module.exports = {
+  command: '!menu',
+  aliases: [
+    '!ayuda', '!help', '!cm1', '!ping', '!speedtest', '!creador', '!info', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
+    '!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!perfil', '!aventura', '!trabajar', '!inventario',
+    '!car', '!play', '!play2', '!ytmp3', '!ytmp4', '!tiktok', '!fb', '!ig', '!tomp3', '!toaudio',
+  ],
+  handler,
+  onGroupParticipantsUpdate,
+  onMessageReceiptUpdate: rememberMessageReceipts,
+  onMessage,
+  startDailyGreeting,
+};

@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BotStickers-Landy — Instalación en Termux</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#0f172a; --card:#172033; --text:#e5e7eb; --muted:#aab4c5; --accent:#7dd3fc; --warn:#fbbf24; }
+    * { box-sizing: border-box; }
+    body { margin:0; font:16px/1.6 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--text); }
+    main { max-width:980px; margin:auto; padding:28px 18px 60px; }
+    h1,h2 { line-height:1.2; color:var(--accent); }
+    h1 { font-size:clamp(1.8rem,5vw,3rem); }
+    h2 { margin-top:2.2rem; }
+    .card { background:var(--card); border:1px solid #334155; border-radius:14px; padding:18px 20px; margin:16px 0; }
+    .warning { border-color:#92400e; }
+    .warning strong { color:var(--warn); }
+    code,pre { font-family:ui-monospace,SFMono-Regular,Consolas,monospace; }
+    pre { overflow:auto; background:#020617; border:1px solid #334155; border-radius:10px; padding:14px; color:#dbeafe; }
+    code { color:#bae6fd; }
+    li { margin:.45rem 0; }
+    a { color:var(--accent); }
+    .step { counter-increment:step; }
+    .steps { counter-reset:step; list-style:none; padding:0; }
+    .steps > li { position:relative; padding-left:42px; margin:22px 0; }
+    .steps > li::before { content:counter(step); position:absolute; left:0; top:0; width:28px; height:28px; border-radius:50%; background:#0369a1; color:#fff; text-align:center; line-height:28px; font-weight:700; }
+    footer { color:var(--muted); margin-top:35px; font-size:.92rem; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>BotStickers-Landy en Termux y WhatsApp</h1>
+  <p>Guía paso a paso para instalar, activar y conectar el bot en Android.</p>
+
+  <div class="card warning">
+    <strong>Importante:</strong> el bot usa Baileys como dispositivo vinculado. WhatsApp no ofrece una garantía de cero bloqueos para automatizaciones no oficiales. Usa preferiblemente un número secundario, no compartas la carpeta de sesión y no publiques el número del bot sin límites.
+  </div>
+
+  <h2>1. Instalar Termux</h2>
+  <p>Instala Termux desde una fuente confiable:</p>
+  <ul>
+    <li><a href="https://f-droid.org/packages/com.termux/">F-Droid</a></li>
+    <li><a href="https://github.com/termux/termux-app/releases">GitHub oficial de Termux</a></li>
+  </ul>
+  <p>Evita mezclar una instalación antigua de Play Store con la de F-Droid.</p>
+
+  <h2>2. Preparar Termux</h2>
+  <pre><code>pkg update -y && pkg upgrade -y
+pkg install -y git</code></pre>
+
+  <h2>3. Descargar e instalar el bot</h2>
+  <p>El repositorio está publicado en:</p>
+  <p><a href="https://github.com/islandimoracabrera-cmd/BotStickers-Landy">github.com/islandimoracabrera-cmd/BotStickers-Landy</a></p>
+  <pre><code>git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy ~/BotStickers-Landy
+cd ~/BotStickers-Landy
+bash start.sh</code></pre>
+  <p><code>start.sh</code> instalará Node.js LTS, FFmpeg, fuentes y las dependencias de npm. La primera instalación puede tardar varios minutos.</p>
+
+  <h2>4. Comprobar las descargas</h2>
+  <p><code>start.sh</code> intenta instalar automáticamente estas herramientas para que funcionen TikTok, YouTube, Facebook, X, Pinterest e Instagram. Si muestra que alguna falta, ejecuta:</p>
+  <pre><code>pkg install -y yt-dlp python
+python -m pip install --upgrade instaloader</code></pre>
+
+  <h2>5. Conectar la cuenta de WhatsApp</h2>
+  <ol class="steps">
+    <li class="step"><strong>Inicia el bot:</strong> ejecuta <code>cd ~/BotStickers-Landy && bash start.sh</code>.</li>
+    <li class="step"><strong>Elige el método:</strong> escribe <code>1</code> para código de vinculación o <code>2</code> para QR.</li>
+    <li class="step"><strong>Con código:</strong> escribe el número que usará el bot con código de país, todo junto y sin espacios. Ejemplo: <code>50212345678</code>.</li>
+    <li class="step"><strong>En el teléfono del número del bot:</strong> abre WhatsApp, entra en <em>Dispositivos vinculados</em>, selecciona <em>Vincular un dispositivo</em> y luego <em>Vincular con el número de teléfono</em>. Escribe el código que muestra Termux.</li>
+    <li class="step"><strong>Con QR:</strong> escanea el QR mostrado en Termux desde WhatsApp &gt; Dispositivos vinculados &gt; Vincular un dispositivo.</li>
+    <li class="step"><strong>Dueño:</strong> cuando lo pida, escribe tu número personal con código de país. Ese número podrá utilizar los comandos de dueño.</li>
+  </ol>
+  <p>La sesión se guardará localmente en <code>~/BotStickers-Landy/baileys_auth_info</code>. No la subas a GitHub ni la compartas.</p>
+
+  <h2>6. Primera activación segura</h2>
+  <p>En el chat del bot, prueba primero:</p>
+  <pre><code>!ping
+!cm1
+!info</code></pre>
+  <p>Para reducir el riesgo de spam, mantén inicialmente el bot restringido:</p>
+  <pre><code>!limite on
+!grupos off
+!privado off</code></pre>
+  <p>El dueño seguirá pudiendo utilizarlo aunque grupos y privados estén apagados.</p>
+
+  <h2>7. Activar chats privados o grupos</h2>
+  <p>Activa solo lo que realmente necesites:</p>
+  <pre><code>!privado on
+!grupos on</code></pre>
+  <p>Para limitarlo a grupos específicos:</p>
+  <pre><code>!listagrupos
+!permitir 1</code></pre>
+  <p>Reemplaza <code>1</code> por el número que aparezca en la lista.</p>
+
+  <h2>8. Automatizaciones de grupo</h2>
+  <p>Estas funciones están apagadas por defecto. Actívalas solo en grupos pequeños:</p>
+  <pre><code>!bienvenida on
+!despedida on
+!antilink on</code></pre>
+  <p>El anti-enlaces solo envía como máximo un aviso por grupo cada 60 segundos y no elimina mensajes automáticamente.</p>
+
+  <h2>9. Comandos útiles</h2>
+  <p>Si una acción tarda, el bot mostrará <code>🕛</code>, <code>🕒</code>, <code>🕕</code> y <code>🕘</code> cada 0,5 segundos, en ese orden. Al terminar mostrará <code>✅</code>; si falla, <code>❌</code>.</p>
+  <pre><code>!s                 Crear sticker desde imagen o video
+!s+a               Sticker de video con audio
+!toimg             Sticker a imagen
+!tomp4             Sticker animado a video
+!recortar           Video cuadrado
+!verdad             Minijuego
+!reto               Minijuego
+!perfil [@usuario]  Foto, nombre, número, XP, monedas e inventario
+!cm1                Comandos públicos; una vez por integrante cada hora
+!parejas            Dos integrantes aleatorios etiquetados
+!sacar @usuario     Expulsar (solo dueño y bot administrador)
+!car                Carrera de cinco carros
+!saludo on/off      Saludo diario a las 8:00 AM (solo dueño)</code></pre>
+
+  <h2>10. Detener y volver a iniciar</h2>
+  <p>Para detener el proceso:</p>
+  <pre><code>Ctrl+C</code></pre>
+  <p>Si sigue activo en segundo plano:</p>
+  <pre><code>pkill -f start.sh
+pkill -f "node index.js"</code></pre>
+  <p>Para iniciarlo de nuevo:</p>
+  <pre><code>cd ~/BotStickers-Landy
+bash start.sh</code></pre>
+
+  <h2>11. Actualizar</h2>
+  <pre><code>cd ~/BotStickers-Landy
+git pull
+npm install --omit=dev --no-audit --no-fund
+bash start.sh</code></pre>
+  <p>La actualización no debe borrar la sesión ni los archivos de configuración locales.</p>
+
+  <h2>12. Volver a vincular</h2>
+  <p>Usa esto solo si cerraste la sesión en WhatsApp o el bot quedó con una sesión inválida:</p>
+  <pre><code>rm -rf ~/BotStickers-Landy/baileys_auth_info
+cd ~/BotStickers-Landy
+bash start.sh</code></pre>
+
+  <h2>13. Mantener Termux activo</h2>
+  <p>En Android, configura Termux con batería <em>Sin restricciones</em>. Si está disponible:</p>
+  <pre><code>termux-wake-lock</code></pre>
+  <p>En teléfonos de poca potencia puedes reducir el uso de CPU:</p>
+  <pre><code>cd ~/BotStickers-Landy
+FFMPEG_MAX_CONCURRENT=1 bash start.sh</code></pre>
+
+  <h2>14. Eliminar el bot</h2>
+  <p>Primero cierra la sesión del dispositivo vinculado desde WhatsApp. Después:</p>
+  <pre><code>pkill -f start.sh
+pkill -f "node index.js"
+rm -rf ~/BotStickers-Landy</code></pre>
+
+  <footer>BotStickers-Landy · Guía generada para Termux en Android. Nunca publiques tokens, sesiones ni archivos de configuración privados.</footer>
+</main>
+</body>
+</html>
