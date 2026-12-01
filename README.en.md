@@ -55,7 +55,7 @@ the bot's folder, and it isn't uploaded anywhere.
 To delete it on Android, stop the bot and type this in Termux:
 
 ```bash
-rm -rf ~/BotStickers-Landy/baileys_auth_info
+rm -rf ~/BotStickers-Landy-actualizado/baileys_auth_info
 ```
 
 The folder is inside Termux's private storage, so it doesn't show up in
@@ -269,7 +269,7 @@ On Termux you can change how many it converts at a time when you start
 the bot. On a high-end phone you can raise it to 5:
 
 ```bash
-cd ~/BotStickers-Landy && FFMPEG_MAX_CONCURRENT=5 bash start.sh
+cd ~/BotStickers-Landy-actualizado && FFMPEG_MAX_CONCURRENT=5 bash start.sh
 ```
 
 If your phone is low-end and Termux closes by itself while making
@@ -295,7 +295,7 @@ Install Termux from [F-Droid](https://f-droid.org/packages/com.termux/),
 and type:
 
 ```bash
-pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy ~/BotStickers-Landy && cd ~/BotStickers-Landy && bash start.sh
+pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado ~/BotStickers-Landy-actualizado && cd ~/BotStickers-Landy-actualizado && bash start.sh
 ```
 
 The first time, it installs everything it needs and asks how to link the
@@ -320,7 +320,7 @@ notification.
 ### Start the bot again
 
 ```bash
-cd ~/BotStickers-Landy && bash start.sh
+cd ~/BotStickers-Landy-actualizado && bash start.sh
 ```
 
 You don't need to link it again: the session stays saved in the
@@ -334,7 +334,7 @@ copy before starting. That way there are never two copies at once.
 When there's a new version, stop the bot and type:
 
 ```bash
-cd ~/BotStickers-Landy && git pull && npm install --omit=dev --no-audit --no-fund && bash start.sh
+cd ~/BotStickers-Landy-actualizado && git pull && npm install --omit=dev --no-audit --no-fund && bash start.sh
 ```
 
 You don't lose the session or your settings: the `baileys_auth_info`
@@ -347,7 +347,7 @@ If the bot doesn't connect, keeps disconnecting, or you logged out the
 session in WhatsApp, delete the session and link it again:
 
 ```bash
-rm -rf ~/BotStickers-Landy/baileys_auth_info && cd ~/BotStickers-Landy && bash start.sh
+rm -rf ~/BotStickers-Landy-actualizado/baileys_auth_info && cd ~/BotStickers-Landy-actualizado && bash start.sh
 ```
 
 ### Remove the bot completely
@@ -358,7 +358,7 @@ rm -rf ~/BotStickers-Landy/baileys_auth_info && cd ~/BotStickers-Landy && bash s
 3. Delete the bot's folder:
 
    ```bash
-   rm -rf ~/BotStickers-Landy
+   rm -rf ~/BotStickers-Landy-actualizado
    ```
 
 4. Optional: if you don't use Node.js or ffmpeg for anything else, you

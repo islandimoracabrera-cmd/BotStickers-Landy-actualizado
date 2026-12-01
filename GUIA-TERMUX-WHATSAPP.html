@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BotStickers-Landy — Instalación en Termux</title>
+  <title>BotStickers-Landy-actualizado — Instalación en Termux</title>
   <style>
     :root { color-scheme: light dark; --bg:#0f172a; --card:#172033; --text:#e5e7eb; --muted:#aab4c5; --accent:#7dd3fc; --warn:#fbbf24; }
     * { box-sizing: border-box; }
@@ -29,7 +29,7 @@
 </head>
 <body>
 <main>
-  <h1>BotStickers-Landy en Termux y WhatsApp</h1>
+  <h1>BotStickers-Landy-actualizado en Termux y WhatsApp</h1>
   <p>Guía paso a paso para instalar, activar y conectar el bot en Android.</p>
 
   <div class="card warning">
@@ -50,9 +50,9 @@ pkg install -y git</code></pre>
 
   <h2>3. Descargar e instalar el bot</h2>
   <p>El repositorio está publicado en:</p>
-  <p><a href="https://github.com/islandimoracabrera-cmd/BotStickers-Landy">github.com/islandimoracabrera-cmd/BotStickers-Landy</a></p>
-  <pre><code>git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy ~/BotStickers-Landy
-cd ~/BotStickers-Landy
+  <p><a href="https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado">github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado</a></p>
+  <pre><code>git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado ~/BotStickers-Landy-actualizado
+cd ~/BotStickers-Landy-actualizado
 bash start.sh</code></pre>
   <p><code>start.sh</code> instalará Node.js LTS, FFmpeg, fuentes y las dependencias de npm. La primera instalación puede tardar varios minutos.</p>
 
@@ -63,14 +63,14 @@ python -m pip install --upgrade instaloader</code></pre>
 
   <h2>5. Conectar la cuenta de WhatsApp</h2>
   <ol class="steps">
-    <li class="step"><strong>Inicia el bot:</strong> ejecuta <code>cd ~/BotStickers-Landy && bash start.sh</code>.</li>
+    <li class="step"><strong>Inicia el bot:</strong> ejecuta <code>cd ~/BotStickers-Landy-actualizado && bash start.sh</code>.</li>
     <li class="step"><strong>Elige el método:</strong> escribe <code>1</code> para código de vinculación o <code>2</code> para QR.</li>
     <li class="step"><strong>Con código:</strong> escribe el número que usará el bot con código de país, todo junto y sin espacios. Ejemplo: <code>50212345678</code>.</li>
     <li class="step"><strong>En el teléfono del número del bot:</strong> abre WhatsApp, entra en <em>Dispositivos vinculados</em>, selecciona <em>Vincular un dispositivo</em> y luego <em>Vincular con el número de teléfono</em>. Escribe el código que muestra Termux.</li>
     <li class="step"><strong>Con QR:</strong> escanea el QR mostrado en Termux desde WhatsApp &gt; Dispositivos vinculados &gt; Vincular un dispositivo.</li>
     <li class="step"><strong>Dueño:</strong> cuando lo pida, escribe tu número personal con código de país. Ese número podrá utilizar los comandos de dueño.</li>
   </ol>
-  <p>La sesión se guardará localmente en <code>~/BotStickers-Landy/baileys_auth_info</code>. No la subas a GitHub ni la compartas.</p>
+  <p>La sesión se guardará localmente en <code>~/BotStickers-Landy-actualizado/baileys_auth_info</code>. No la subas a GitHub ni la compartas.</p>
 
   <h2>6. Primera activación segura</h2>
   <p>En el chat del bot, prueba primero:</p>
@@ -122,11 +122,11 @@ python -m pip install --upgrade instaloader</code></pre>
   <pre><code>pkill -f start.sh
 pkill -f "node index.js"</code></pre>
   <p>Para iniciarlo de nuevo:</p>
-  <pre><code>cd ~/BotStickers-Landy
+  <pre><code>cd ~/BotStickers-Landy-actualizado
 bash start.sh</code></pre>
 
   <h2>11. Actualizar</h2>
-  <pre><code>cd ~/BotStickers-Landy
+  <pre><code>cd ~/BotStickers-Landy-actualizado
 git pull
 npm install --omit=dev --no-audit --no-fund
 bash start.sh</code></pre>
@@ -134,24 +134,24 @@ bash start.sh</code></pre>
 
   <h2>12. Volver a vincular</h2>
   <p>Usa esto solo si cerraste la sesión en WhatsApp o el bot quedó con una sesión inválida:</p>
-  <pre><code>rm -rf ~/BotStickers-Landy/baileys_auth_info
-cd ~/BotStickers-Landy
+  <pre><code>rm -rf ~/BotStickers-Landy-actualizado/baileys_auth_info
+cd ~/BotStickers-Landy-actualizado
 bash start.sh</code></pre>
 
   <h2>13. Mantener Termux activo</h2>
   <p>En Android, configura Termux con batería <em>Sin restricciones</em>. Si está disponible:</p>
   <pre><code>termux-wake-lock</code></pre>
   <p>En teléfonos de poca potencia puedes reducir el uso de CPU:</p>
-  <pre><code>cd ~/BotStickers-Landy
+  <pre><code>cd ~/BotStickers-Landy-actualizado
 FFMPEG_MAX_CONCURRENT=1 bash start.sh</code></pre>
 
   <h2>14. Eliminar el bot</h2>
   <p>Primero cierra la sesión del dispositivo vinculado desde WhatsApp. Después:</p>
   <pre><code>pkill -f start.sh
 pkill -f "node index.js"
-rm -rf ~/BotStickers-Landy</code></pre>
+rm -rf ~/BotStickers-Landy-actualizado</code></pre>
 
-  <footer>BotStickers-Landy · Guía generada para Termux en Android. Nunca publiques tokens, sesiones ni archivos de configuración privados.</footer>
+  <footer>BotStickers-Landy-actualizado · Guía generada para Termux en Android. Nunca publiques tokens, sesiones ni archivos de configuración privados.</footer>
 </main>
 </body>
 </html>

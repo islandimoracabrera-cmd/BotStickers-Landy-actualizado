@@ -1,4 +1,4 @@
-# BotStickers-Landy en Termux para Android
+# BotStickers-Landy-actualizado en Termux para Android
 
 ## Requisitos
 
@@ -15,11 +15,11 @@ Usa el repositorio de Landy:
 
 ```bash
 cd ~
-git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy.git
-cd BotStickers-Landy
+git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado.git
+cd BotStickers-Landy-actualizado
 ```
 
-Si el repositorio es privado, GitHub pedirá autenticación. También puedes descargar el ZIP desde GitHub y descomprimirlo en Termux.
+El repositorio es público; no necesitas autenticación para clonarlo. También puedes descargar el ZIP desde GitHub y descomprimirlo en Termux.
 
 ## Instalar y arrancar
 
@@ -44,9 +44,9 @@ Si WhatsApp rechaza el código, no lo reutilices. Detén el bot con `Ctrl+C`, bo
 solo la sesión incompleta y vuelve a intentarlo:
 
 ```bash
-rm -rf ~/BotStickers-Landy/baileys_auth_info
-rm -f ~/BotStickers-Landy/qr.txt
-cd ~/BotStickers-Landy && bash start.sh
+rm -rf ~/BotStickers-Landy-actualizado/baileys_auth_info
+rm -f ~/BotStickers-Landy-actualizado/qr.txt
+cd ~/BotStickers-Landy-actualizado && bash start.sh
 ```
 
 El código es temporal y no debe compartirse. Si el problema continúa, consulta las
@@ -103,9 +103,32 @@ termux-wake-lock
 Para detenerlo, presiona `Ctrl+C`. Para volver a iniciarlo:
 
 ```bash
-cd ~/BotStickers-Landy
+cd ~/BotStickers-Landy-actualizado
 bash start.sh
 ```
+
+## Iniciar automáticamente al encender Android (opcional)
+
+Primero inicia el bot manualmente y termina la vinculación desde Termux. Para
+mantenerlo activo, instala **Termux:Boot** y **Termux:API** desde la misma fuente
+que Termux; abre ambas apps una vez. Después, en Termux instala el paquete cliente:
+
+```bash
+pkg install -y termux-api
+mkdir -p ~/.termux/boot
+cat > ~/.termux/boot/start-bot <<'EOF'
+#!/data/data/com.termux/files/usr/bin/bash
+termux-wake-lock
+cd "$HOME/BotStickers-Landy-actualizado"
+bash start.sh >> "$HOME/BotStickers-Landy-actualizado-boot.log" 2>&1
+EOF
+chmod +x ~/.termux/boot/start-bot
+```
+
+En Ajustes de Android, permite que Termux y Termux:Boot se ejecuten en segundo
+plano y exclúyelos de la optimización de batería. Android y algunos fabricantes
+pueden detener procesos en segundo plano; si ocurre, abre Termux y ejecuta
+`cd ~/BotStickers-Landy-actualizado && bash start.sh`.
 
 ## Datos que no deben subirse
 

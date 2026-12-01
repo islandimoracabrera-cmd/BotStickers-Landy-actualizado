@@ -1,4 +1,4 @@
-# Comandos actuales de BotStickers-Landy
+# Comandos actuales de BotStickers-Landy-actualizado
 
 ## Minijuego de carros
 

@@ -55,7 +55,7 @@ de la carpeta del bot, y no se sube a ningún lado.
 Para borrarla en Android, detén el bot y escribe esto en Termux:
 
 ```bash
-rm -rf ~/BotStickers-Landy/baileys_auth_info
+rm -rf ~/BotStickers-Landy-actualizado/baileys_auth_info
 ```
 
 La carpeta está dentro del almacenamiento privado de Termux, así que no
@@ -283,7 +283,7 @@ En Termux puedes cambiar cuántos convierte a la vez al iniciar el bot. En un
 teléfono de gama alta puedes subirlo a 5:
 
 ```bash
-cd ~/BotStickers-Landy && FFMPEG_MAX_CONCURRENT=5 bash start.sh
+cd ~/BotStickers-Landy-actualizado && FFMPEG_MAX_CONCURRENT=5 bash start.sh
 ```
 
 Si tu teléfono es de gama baja y Termux se cierra solo mientras hace
@@ -309,7 +309,7 @@ Instala Termux desde [F-Droid](https://f-droid.org/packages/com.termux/),
 y escribe:
 
 ```bash
-pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy ~/BotStickers-Landy && cd ~/BotStickers-Landy && bash start.sh
+pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado ~/BotStickers-Landy-actualizado && cd ~/BotStickers-Landy-actualizado && bash start.sh
 ```
 
 La primera vez instala todo lo necesario y te pregunta cómo vincular el
@@ -341,7 +341,7 @@ notificación de Termux.
 ### Volver a iniciar el bot
 
 ```bash
-cd ~/BotStickers-Landy && bash start.sh
+cd ~/BotStickers-Landy-actualizado && bash start.sh
 ```
 
 No hace falta vincularlo de nuevo: la sesión queda guardada en la carpeta
@@ -355,7 +355,7 @@ antes de iniciar. Así nunca quedan dos copias a la vez.
 Cuando haya una versión nueva, detén el bot y escribe:
 
 ```bash
-cd ~/BotStickers-Landy && git pull && npm install --omit=dev --no-audit --no-fund && bash start.sh
+cd ~/BotStickers-Landy-actualizado && git pull && npm install --omit=dev --no-audit --no-fund && bash start.sh
 ```
 
 No pierdes la sesión ni tus ajustes: la carpeta `baileys_auth_info`,
@@ -367,9 +367,9 @@ Si el bot no conecta, se desconecta todo el tiempo o cerraste la sesión
 en WhatsApp, borra la sesión y vuelve a vincularlo:
 
 ```bash
-rm -rf ~/BotStickers-Landy/baileys_auth_info
-rm -f ~/BotStickers-Landy/qr.txt
-cd ~/BotStickers-Landy && bash start.sh
+rm -rf ~/BotStickers-Landy-actualizado/baileys_auth_info
+rm -f ~/BotStickers-Landy-actualizado/qr.txt
+cd ~/BotStickers-Landy-actualizado && bash start.sh
 ```
 
 No reutilices un código rechazado: los códigos son temporales. Si aparece el
@@ -384,7 +384,7 @@ JID ni la carpeta `baileys_auth_info`.
 3. Borra la carpeta del bot:
 
    ```bash
-   rm -rf ~/BotStickers-Landy
+   rm -rf ~/BotStickers-Landy-actualizado
    ```
 
 4. Opcional: si no usas Node.js ni ffmpeg para otra cosa, también puedes

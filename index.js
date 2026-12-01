@@ -221,11 +221,6 @@ async function handleMessage(message) {
   if (!plugin) return;
 
   const isGroup = chatId.endsWith('@g.us');
-  const senderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
-  const owner = isSessionIdentity(message) || isOwnerMessage(message.key, senderId);
-  if (!owner && plugin.ownerOnly) return reply('Este comando solo está disponible para el dueño del bot.');
-  if (!owner && !isChatAllowed(isGroup, chatId)) return;
-
   const reply = async (txt) => {
     try {
       return await sock.sendMessage(chatId, { text: `*[bot]* ${txt}` }, { quoted: message });
@@ -233,6 +228,10 @@ async function handleMessage(message) {
       logger.error(`Error en reply: ${err.message}`);
     }
   };
+  const senderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
+  const owner = isSessionIdentity(message) || isOwnerMessage(message.key, senderId);
+  if (!owner && plugin.ownerOnly) return reply('Este comando solo está disponible para el dueño del bot.');
+  if (!owner && !isChatAllowed(isGroup, chatId)) return;
 
   if (!owner && OWNER_MENU_COMMANDS.has(cmd)) return reply('Este menú y sus opciones solo están disponibles para el dueño del bot. Usa !cm1 para ver los comandos públicos.');
   if (!owner && !PUBLIC_COMMANDS.has(cmd)) return reply(`Ese comando no está disponible para integrantes. Usa !cm1 para ver los comandos públicos.`);
@@ -421,5 +420,5 @@ async function connectToWhatsApp() {
 process.on('unhandledRejection', (r) => logger.error(`Unhandled Rejection: ${r?.stack || r}`));
 process.on('uncaughtException', (e) => logger.error(`Uncaught Exception: ${e?.stack || e}`));
 
-console.log('Si encuentras un error, avísalo en https://github.com/opgbl/botstickers/issues\n');
+console.log('Si encuentras un error, avísalo en https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado/issues\n');
 connectToWhatsApp();
