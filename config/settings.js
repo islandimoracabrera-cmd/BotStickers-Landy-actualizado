@@ -30,7 +30,14 @@ function load() {
 const settings = load();
 
 function save() {
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2));
+  const tempFile = `${SETTINGS_FILE}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tempFile, JSON.stringify(settings, null, 2), { mode: 0o600 });
+    fs.renameSync(tempFile, SETTINGS_FILE);
+  } catch (error) {
+    try { fs.unlinkSync(tempFile); } catch {}
+    throw error;
+  }
 }
 
 function getSetting(name) {

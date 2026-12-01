@@ -176,6 +176,18 @@ export FFMPEG_MAX_CONCURRENT="${FFMPEG_MAX_CONCURRENT:-3}"
 
 while true; do
   node index.js
+  exit_code=$?
+  if [ -f config/session-expired ]; then
+    rm -f config/session-expired
+    echo "El plazo de uso terminó. El bot quedó desconectado y no se reiniciará automáticamente."
+    echo "Para volver a vincular una cuenta, inicia de nuevo con: npm start"
+    break
+  fi
+  if [ "$exit_code" -eq 42 ]; then
+    echo "El plazo de uso terminó. El bot quedó desconectado y no se reiniciará automáticamente."
+    echo "Para volver a vincular una cuenta, inicia de nuevo con: npm start"
+    break
+  fi
   echo "El bot se cerró. Reiniciando en 5 s (Ctrl+C para salir)."
   sleep 5
 done

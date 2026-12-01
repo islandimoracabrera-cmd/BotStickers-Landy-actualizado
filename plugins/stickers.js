@@ -376,7 +376,7 @@ async function extractAudio(input, hintedSeconds) {
     const waveform = await audioWaveform(output);
     return { audio, seconds: Math.max(1, Math.round(resolveAudioDuration(encodedSeconds, duration))), waveform };
   } catch (e) {
-    if (!/stream/i.test(e.message)) logger.warn(`[!s] No se pudo extraer el audio: ${e.message}`);
+    logger.warn(`[!s+a] No se pudo extraer el audio: ${e?.message || e}`);
     return null;
   } finally {
     await fs.unlink(output).catch(() => {});

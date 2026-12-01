@@ -147,6 +147,13 @@ inicias, después de elegir cómo vincularlo, y lo guarda en
 `config/owners.json`. Solo ese número puede usar estos comandos. Si otra
 persona los manda, el bot no le contesta.
 
+En la primera configuración también te pregunta por cuántos días podrá usarse
+la cuenta vinculada (de 10 a 1000). El plazo empieza cuando WhatsApp conecta.
+Al vencer, el bot intenta cerrar la sesión, borra las credenciales locales y
+detiene el reinicio automático. Si Termux estuvo apagado al llegar la fecha,
+quita manualmente el dispositivo antiguo desde Dispositivos vinculados antes
+de volver a vincularlo.
+
 Al dueño el bot le funciona siempre, aunque esté apagado en grupos o en
 chats privados.
 
@@ -335,14 +342,17 @@ pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://githu
 ```
 
 La primera vez instala todo lo necesario y te pregunta cómo vincular el
-bot: `1` con código o `2` con QR.
+bot: `1` con código o `2` con QR. Luego solicita el número del dueño y la
+duración de uso de la cuenta, entre 10 y 1000 días. En ejecuciones sin terminal
+interactiva usa 365 días por defecto; puedes cambiarlo con `BOT_SESSION_DAYS`.
 
 Para vincular con código, escribe el número de la cuenta del bot con código de
-país, solo dígitos, sin `+`, espacios ni guiones. Cuando Termux muestre el código
-de 8 caracteres, introdúcelo inmediatamente **sin guion** en el teléfono del bot:
+país, solo dígitos, sin `+`, espacios ni guiones. Después de configurar el
+número del dueño y los días de uso, cuando Termux muestre el código de 8
+caracteres, introdúcelo inmediatamente **sin guion** en el teléfono del bot:
 **WhatsApp > Ajustes > Dispositivos vinculados > Vincular un dispositivo >
-Vincular con el número de teléfono**. El número del dueño se solicita después y
-es distinto del número de la cuenta del bot.
+Vincular con el número de teléfono**. El número del dueño, solicitado antes de
+generar el código, es distinto del número de la cuenta del bot.
 
 ### Detener el bot
 

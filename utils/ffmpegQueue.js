@@ -4,7 +4,14 @@ const { execFile } = require('child_process');
 const { AsyncLocalStorage } = require('async_hooks');
 const logger = require('./logger');
 
-const MAX_CONCURRENT = Number(process.env.FFMPEG_MAX_CONCURRENT) || 3;
+const DEFAULT_MAX_CONCURRENT = 3;
+const MAX_ALLOWED_CONCURRENT = 10;
+function normalizeMaxConcurrent(value) {
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return DEFAULT_MAX_CONCURRENT;
+  return Math.min(parsed, MAX_ALLOWED_CONCURRENT);
+}
+const MAX_CONCURRENT = normalizeMaxConcurrent(process.env.FFMPEG_MAX_CONCURRENT ?? DEFAULT_MAX_CONCURRENT);
 const MAX_WAITING = 30;
 
 const state = global.__ffmpegQueue || (global.__ffmpegQueue = { active: 0, waiting: [] });
@@ -108,4 +115,7 @@ function installFluentFfmpegQueue() {
   proto._spawnFfmpeg = queued;
 }
 
-module.exports = { execFfmpeg, installFluentFfmpegQueue, FfmpegBusyError, runWithPriority, hasPriority, withQueueNotice };
+module.exports = {
+  execFfmpeg, installFluentFfmpegQueue, FfmpegBusyError, runWithPriority, hasPriority,
+  withQueueNotice, normalizeMaxConcurrent, MAX_CONCURRENT,
+};

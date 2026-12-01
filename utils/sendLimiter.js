@@ -21,6 +21,7 @@ const rand = ([min, max]) => min + Math.random() * (max - min);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const quota = global.__sendQuota || (global.__sendQuota = { all: [], largeGroups: new Map() });
+let quotaReservation = Promise.resolve();
 
 function prune(now) {
   while (quota.all.length && now - quota.all[0] >= HOUR_MS) quota.all.shift();
@@ -30,22 +31,31 @@ function prune(now) {
   }
 }
 
-async function reserveQuota(jid, getGroupSize) {
+async function reserveQuotaUnlocked(jid, getGroupSize) {
   // Los comandos del dueño se ejecutan con prioridad y no consumen la cuota
   // destinada a integrantes. WhatsApp conserva sus propios límites externos.
-  if (hasPriority() || getSetting('messageLimitEnabled') === false) return true;
-  const now = Date.now();
+  let now = Date.now();
   prune(now);
   if (quota.all.length >= GLOBAL_PER_HOUR) return false;
   let large = false;
   if (jid?.endsWith('@g.us') && getGroupSize) {
     try { large = Number(await getGroupSize(jid)) > 50; } catch {}
   }
+  now = Date.now();
+  prune(now);
+  if (quota.all.length >= GLOBAL_PER_HOUR) return false;
   const group = large ? (quota.largeGroups.get(jid) || []) : null;
   if (group && group.length >= LARGE_GROUP_PER_HOUR) return false;
   quota.all.push(now);
   if (group) group.push(now), quota.largeGroups.set(jid, group);
   return true;
+}
+
+function reserveQuota(jid, getGroupSize) {
+  if (hasPriority() || getSetting('messageLimitEnabled') === false) return Promise.resolve(true);
+  const reservation = quotaReservation.then(() => reserveQuotaUnlocked(jid, getGroupSize));
+  quotaReservation = reservation.then(() => undefined, () => undefined);
+  return reservation;
 }
 
 async function pump(lane) {
@@ -120,4 +130,4 @@ function installSendLimiter(sock, { getGroupSize } = {}) {
   return sock;
 }
 
-module.exports = { installSendLimiter };
+module.exports = { installSendLimiter, reserveQuota, GLOBAL_PER_HOUR, LARGE_GROUP_PER_HOUR };

@@ -4,9 +4,11 @@ const crypto = require('crypto');
 const { getMessageContent, unwrapMessage, sendReaction } = require('../utils/common');
 const { getSetting, setSetting, isChatAllowed } = require('../config/settings');
 const { createStore } = require('../utils/jsonStore');
+const logger = require('../utils/logger');
 const { findLink } = require('../utils/linkMedia');
 const { downloadForCommand, sendDownloaded, removeDownloaded } = require('../utils/downloadCommands');
 const { convertReplyToMp3 } = require('../utils/convertCommands');
+const { createSingleFlight } = require('../utils/singleFlight');
 
 const store = createStore('bot-data.json', {
   chat: {},
@@ -710,25 +712,31 @@ async function onMessage(message, sock) {
   try { await sock.sendMessage(jid, { text: 'Aviso: los enlaces están restringidos en este grupo.', mentions: [message.key.participant].filter(Boolean) }, { quoted: message }); } catch {}
 }
 
+const runDailyGreeting = createSingleFlight(async (sock, now = new Date()) => {
+  if (now.getHours() < 8 || now.getHours() >= 12) return;
+  let groups = {};
+  try { groups = await sock.groupFetchAllParticipating(); }
+  catch (error) { logger.warn(`Saludo diario: no se pudieron consultar los grupos: ${error.message}`); return; }
+  const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  for (const jid of Object.keys(groups || {})) {
+    const state = chatState(jid);
+    const greetings = getSetting('dailyGreetingGroups') || {};
+    if (greetings[jid] !== true || state.dailyGreetingSent === day) continue;
+    try {
+      await sock.sendMessage(jid, { text: '*[bot]* Buenos días, hola a todos.' });
+      state.dailyGreetingSent = day;
+      save();
+    } catch (error) {
+      logger.warn(`Saludo diario: no se pudo enviar un mensaje: ${error.message}`);
+    }
+  }
+});
+
 function startDailyGreeting(sock) {
   if (greetingTimer) clearInterval(greetingTimer);
-  greetingTimer = setInterval(async () => {
-    const now = new Date();
-    if (now.getHours() !== 8 || now.getMinutes() !== 0) return;
-    let groups = {};
-    try { groups = await sock.groupFetchAllParticipating(); } catch { return; }
-    const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
-    for (const jid of Object.keys(groups || {})) {
-      const state = chatState(jid);
-      const greetings = getSetting('dailyGreetingGroups') || {};
-      if (greetings[jid] !== true || state.dailyGreetingSent === day) continue;
-      try {
-        await sock.sendMessage(jid, { text: '*[bot]* 8:00 AM: hola a todos' });
-        state.dailyGreetingSent = day;
-        save();
-      } catch {}
-    }
-  }, 30 * 1000);
+  const run = () => { void runDailyGreeting(sock).catch((error) => logger.warn(`Saludo diario: ${error.message}`)); };
+  run();
+  greetingTimer = setInterval(run, 30 * 1000);
   greetingTimer.unref?.();
 }
 module.exports = {
@@ -743,4 +751,5 @@ module.exports = {
   onMessageReceiptUpdate: rememberMessageReceipts,
   onMessage,
   startDailyGreeting,
+  runDailyGreeting,
 };

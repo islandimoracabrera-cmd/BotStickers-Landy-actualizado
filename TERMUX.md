@@ -31,14 +31,22 @@ bash start.sh
 El script comprueba Node.js 20+, ffmpeg con soporte WebP, la fuente para stickers
 y las dependencias de Node. También intenta instalar automáticamente `yt-dlp` e
 `instaloader`, necesarios para las descargas. Luego permite vincular el número del
-bot con QR o código de vinculación.
+bot con QR o código de vinculación, solicita el número del dueño y pregunta por
+cuántos días se podrá usar la cuenta (de 10 a 1000). El plazo empieza cuando
+WhatsApp confirma la conexión.
 
 Si eliges código, escribe el número del bot con código de país, solo dígitos y sin
-`+`, espacios ni guiones. Espera a que Termux muestre el código de 8 caracteres y
-escríbelo inmediatamente, sin guion. En el teléfono del bot abre WhatsApp, entra
+`+`, espacios ni guiones. Después de ingresar el número del dueño y los días de
+uso, espera a que Termux muestre el código de 8 caracteres y escríbelo
+inmediatamente, sin guion. En el teléfono del bot abre WhatsApp, entra
 en **Ajustes > Dispositivos vinculados > Vincular un dispositivo > Vincular con el
 número de teléfono**. No uses el número del dueño: el número solicitado debe ser
 el de la cuenta que funcionará como bot.
+
+Al vencer el plazo, el bot intenta cerrar la sesión de WhatsApp, elimina sus
+credenciales locales y no se reinicia automáticamente. Si Termux estuvo cerrado
+cuando venció, elimina también el dispositivo anterior desde WhatsApp >
+Dispositivos vinculados antes de volver a enlazarlo.
 
 Si WhatsApp rechaza el código, no lo reutilices. Detén el bot con `Ctrl+C`, borra
 solo la sesión incompleta y vuelve a intentarlo:

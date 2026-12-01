@@ -17,6 +17,10 @@ const { installSoundStickerSupport, rememberSoundSticker } = require('./utils/so
 const { installSendLimiter } = require('./utils/sendLimiter');
 const { installGroupCache, cachedGroupMetadata } = require('./utils/groupCache');
 const { startTempCleaner } = require('./utils/tempCleaner');
+const {
+  DEFAULT_SESSION_DAYS, MIN_SESSION_DAYS, MAX_SESSION_DAYS, validateSessionDays,
+  isSessionExpired, readSessionLicense, setSessionDays, activateSessionLicense, clearSessionLicense,
+} = require('./config/sessionLicense');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 installFluentFfmpegQueue();
 
@@ -47,9 +51,13 @@ const PUBLIC_COMMANDS = new Set([
 
 const AUTH_DIR = path.join(__dirname, 'baileys_auth_info');
 const QR_FILE = path.join(__dirname, 'qr.txt');
+const SESSION_EXPIRED_FILE = path.join(__dirname, 'config', 'session-expired');
 let pairingNumber = (process.env.PAIRING_NUMBER || '').replace(/\D/g, '');
 let pairingAsked = !!pairingNumber;
 let sessionReset = false;
+let sessionExpired = false;
+let sessionExpiryInProgress = false;
+let sessionExpiryTimer = null;
 
 function isLinked(creds) {
   return !!(creds.registered || creds.account);
@@ -144,6 +152,34 @@ let connectionInProgress = false;
 let reconnectTimer = null;
 let reconnectAttempts = 0;
 let pairingRequested = false;
+
+function askSessionDuration() {
+  const saved = readSessionLicense();
+  if (saved) return Promise.resolve(saved.days);
+  if (!process.stdin.isTTY) {
+    let days;
+    try { days = validateSessionDays(process.env.BOT_SESSION_DAYS || DEFAULT_SESSION_DAYS); }
+    catch { days = DEFAULT_SESSION_DAYS; }
+    setSessionDays(days);
+    console.log(`No hay terminal interactiva; se configuró una duración de ${days} días. Puedes definir BOT_SESSION_DAYS para cambiarla.`);
+    return Promise.resolve(days);
+  }
+  const readline = require('readline');
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const ask = () => new Promise((resolve) => {
+    rl.question(`¿Por cuántos días podrá usar el bot esta cuenta? (${MIN_SESSION_DAYS}–${MAX_SESSION_DAYS}): `, (answer) => {
+      try {
+        const days = validateSessionDays(answer);
+        setSessionDays(days);
+        resolve(days);
+      } catch (error) {
+        console.log(`${error.message} Inténtalo otra vez.`);
+        resolve(ask());
+      }
+    });
+  });
+  return ask().finally(() => rl.close());
+}
 
 const sentIds = new Set();
 function rememberSent(id) {
@@ -250,19 +286,81 @@ async function handleMessagesUpsert({ messages, type }) {
   }
 }
 
+function scheduleSessionExpiry(currentSock) {
+  if (sessionExpiryTimer) clearTimeout(sessionExpiryTimer);
+  const license = readSessionLicense();
+  if (!license?.expiresAt) return;
+  const remaining = Number(license.expiresAt) - Date.now();
+  if (remaining <= 0) {
+    void expireSession(currentSock);
+    return;
+  }
+  sessionExpiryTimer = setTimeout(
+    () => scheduleSessionExpiry(currentSock),
+    Math.min(remaining, 0x7fffffff),
+  );
+  sessionExpiryTimer.unref?.();
+}
+
+async function expireSession(currentSock) {
+  if (sessionExpiryInProgress) return;
+  sessionExpiryInProgress = true;
+  sessionExpired = true;
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  if (sessionExpiryTimer) { clearTimeout(sessionExpiryTimer); sessionExpiryTimer = null; }
+  logger.warn('Venció el tiempo de uso configurado; se cerrará la sesión de WhatsApp y no se reconectará automáticamente.');
+
+  let loggedOut = false;
+  if (typeof currentSock?.logout === 'function') {
+    let timeout;
+    try {
+      await Promise.race([
+        Promise.resolve().then(() => currentSock.logout('Tiempo de uso configurado finalizado')).then(() => { loggedOut = true; }),
+        new Promise((resolve) => { timeout = setTimeout(resolve, 10000); }),
+      ]);
+    } catch (error) {
+      logger.warn(`No se pudo cerrar la sesión de WhatsApp de forma remota: ${error?.message || error}`);
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
+  }
+  if (!loggedOut) {
+    try { await currentSock?.end?.(new Error('Tiempo de uso configurado finalizado')); } catch {}
+    logger.warn('Se cerró la conexión local; si el dispositivo sigue apareciendo en WhatsApp, elimínalo desde Dispositivos vinculados.');
+  }
+  try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch (error) {
+    logger.error(`No se pudieron borrar las credenciales vencidas: ${error.message}`);
+  }
+  try { fs.writeFileSync(SESSION_EXPIRED_FILE, new Date().toISOString(), { mode: 0o600 }); } catch (error) {
+    logger.error(`No se pudo marcar la sesión vencida: ${error.message}`);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  process.exit(42);
+}
+
 function scheduleReconnect() {
+  if (sessionExpired) return;
+  if (isSessionExpired(readSessionLicense())) {
+    void expireSession(sock);
+    return;
+  }
   if (reconnectTimer) return;
   const delay = Math.min(5000 * (2 ** reconnectAttempts), 5 * 60 * 1000);
   reconnectAttempts++;
   logger.info(`Nuevo intento de conexión en ${Math.round(delay / 1000)} segundos.`);
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
+    if (sessionExpired) return;
+    if (isSessionExpired(readSessionLicense())) {
+      void expireSession(sock);
+      return;
+    }
     connectToWhatsApp();
   }, delay);
 }
 
 async function connectToWhatsApp() {
-  if (connectionInProgress) return;
+  if (sessionExpired || connectionInProgress) return;
   connectionInProgress = true;
 
   try {
@@ -280,6 +378,14 @@ async function connectToWhatsApp() {
 
     const baileysLogger = pino({ level: 'silent' });
     let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+    if (isSessionExpired(readSessionLicense())) {
+      logger.warn('La sesión venció mientras el bot estaba detenido; se borrarán las credenciales locales y se solicitará una nueva vinculación.');
+      try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
+      clearSessionLicense();
+      try { fs.unlinkSync(QR_FILE); } catch {}
+      try { fs.unlinkSync(SESSION_EXPIRED_FILE); } catch {}
+      ({ state, saveCreds } = await useMultiFileAuthState(AUTH_DIR));
+    }
     if (!isLinked(state.creds) && !sessionReset) {
       sessionReset = true;
       fs.rmSync(AUTH_DIR, { recursive: true, force: true });
@@ -288,8 +394,9 @@ async function connectToWhatsApp() {
     if (!isLinked(state.creds) && !pairingAsked) {
       pairingAsked = true;
       pairingNumber = await askPairingNumber();
-      await askOwnerNumber();
     }
+    await askOwnerNumber();
+    await askSessionDuration();
     let latest = null;
     if (typeof baileys.fetchLatestWaWebVersion === 'function') {
       try {
@@ -367,6 +474,7 @@ async function connectToWhatsApp() {
 
       if (connection === 'close') {
         if (currentSock !== sock) return;
+        if (sessionExpired || sessionExpiryInProgress) return;
         const error = lastDisconnect?.error;
         const rawCode = error?.output?.statusCode ?? error?.data?.reason ?? error?.statusCode;
         const numericCode = Number(rawCode);
@@ -396,6 +504,14 @@ async function connectToWhatsApp() {
         reconnectAttempts = 0;
         if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
         try { fs.unlinkSync(QR_FILE); } catch {}
+        const license = activateSessionLicense();
+        if (!license) {
+          logger.error('No existe una duración válida para esta sesión; se cerrará la conexión por seguridad.');
+          void expireSession(currentSock);
+          return;
+        }
+        scheduleSessionExpiry(currentSock);
+        logger.info(`La sesión vence el ${new Date(license.expiresAt).toISOString()}.`);
         logger.info('Bot Conectado');
         startTempCleaner();
         extraPlugin.startDailyGreeting?.(currentSock);

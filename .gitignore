@@ -9,4 +9,6 @@ tmp/
 *.mp4
 bin/
 config/settings.json
+config/session-license.json
+config/session-expired
 data/

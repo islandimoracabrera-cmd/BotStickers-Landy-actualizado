@@ -23,9 +23,17 @@ const OWNERS = [...new Set([
 function addOwner(number) {
   const n = cleanNumber(number);
   if (!n || saved.includes(n)) return;
+  const next = [...saved, n];
+  const tempFile = `${OWNERS_FILE}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tempFile, JSON.stringify(next, null, 2), { mode: 0o600 });
+    fs.renameSync(tempFile, OWNERS_FILE);
+  } catch (error) {
+    try { fs.unlinkSync(tempFile); } catch {}
+    throw error;
+  }
   saved.push(n);
   if (!OWNERS.includes(n)) OWNERS.push(n);
-  fs.writeFileSync(OWNERS_FILE, JSON.stringify(saved, null, 2));
 }
 
 function isOwner(senderId) {

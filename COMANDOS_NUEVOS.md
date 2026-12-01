@@ -88,7 +88,7 @@ de posible restricción o baneo y exige responder `!límites si`. Con `!límites
 se cancela. El dueño es responsable de cualquier envío realizado con el límite
 desactivado.
 
-El saludo automático es exactamente `*[bot]* 8:00 AM: hola a todos`. Usa la zona horaria configurada en Termux/Android y evita repetirlo dos veces el mismo día.
+El saludo diario se intenta desde las 8:00 AM hasta antes del mediodía, usando la zona horaria de Termux/Android. Si el bot se reconecta durante esa ventana, recupera el saludo pendiente; no debe enviarlo dos veces el mismo día.
 
 No se incluyen comandos de ventas, facturas, catálogos ni archivos de ventas.
 
