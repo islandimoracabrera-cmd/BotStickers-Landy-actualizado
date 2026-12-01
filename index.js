@@ -6,7 +6,8 @@ const pino = require('pino');
 const qrcode = require('qrcode-terminal');
 const logger = require('./utils/logger');
 require('./utils/quietSignal').installQuietSignal();
-const { getMessageContent, sendReaction } = require('./utils/common');
+const { getMessageContent } = require('./utils/common');
+const { createLoadingController } = require('./utils/loadingAnimation');
 const { shouldRequestPairingCode, normalizePairingCode } = require('./utils/pairing');
 const { checkRateLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = require('./utils/rateLimit');
 const { isOwner, isOwnerMessage, addOwner, OWNERS } = require('./config/owner');
@@ -177,35 +178,6 @@ function isSessionIdentity(message) {
   return candidates.some((candidate) => own.includes(candidate));
 }
 
-function startLoadingReaction(message, sock) {
-  let active = true;
-  let shown = false;
-  const progressEmojis = ['🕛', '🕒', '🕕', '🕘'];
-  let emojiIndex = 0;
-  let timer = null;
-  let interval = null;
-
-  const update = async () => {
-    if (!active) return;
-    await sendReaction(sock, message, progressEmojis[emojiIndex]);
-    emojiIndex = (emojiIndex + 1) % progressEmojis.length;
-  };
-
-  timer = setTimeout(() => {
-    if (!active) return;
-    shown = true;
-    update();
-    interval = setInterval(update, 500);
-  }, 500);
-
-  return async (success = true) => {
-    active = false;
-    clearTimeout(timer);
-    if (interval) clearInterval(interval);
-    if (shown) await sendReaction(sock, message, success ? '✅' : '❌');
-  };
-}
-
 async function handleMessage(message) {
   if (!message?.message) return;
   const fromMe = !!message.key.fromMe;
@@ -222,7 +194,9 @@ async function handleMessage(message) {
   if (!plugin) return;
 
   const isGroup = chatId.endsWith('@g.us');
+  let loading = null;
   const reply = async (txt) => {
+    if (loading) return loading.reply(txt);
     try {
       return await sock.sendMessage(chatId, { text: `*[bot]* ${txt}` }, { quoted: message });
     } catch (err) {
@@ -251,12 +225,12 @@ async function handleMessage(message) {
 
   try {
     const run = () => plugin.handler(message, sock, reply, isGroup, body);
-    const stopLoading = startLoadingReaction(message, sock);
+    loading = createLoadingController(message, sock);
     try {
       await (owner ? runWithPriority(run) : run());
-      if (stopLoading) await stopLoading(true);
+      await loading.finish(true);
     } catch (e) {
-      if (stopLoading) await stopLoading(false);
+      await loading.finish(false);
       throw e;
     }
   } catch (e) {

@@ -3,6 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { shouldRequestPairingCode, normalizePairingCode } = require('../utils/pairing');
+const { createLoadingController } = require('../utils/loadingAnimation');
+const extraPlugin = require('../plugins/extra');
+const { getSetting, setSetting } = require('../config/settings');
 
 const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra'];
 
@@ -42,4 +45,84 @@ test('el código solo se pide cuando Baileys ya entregó el evento QR', () => {
 test('normaliza el código de vinculación y rechaza longitudes incorrectas', () => {
   assert.equal(normalizePairingCode('abcd-1234'), 'ABCD1234');
   assert.throws(() => normalizePairingCode('12345'), /longitud inesperada/);
+});
+
+test('la carga alterna reacciones y edita el mismo mensaje con puntos hasta la respuesta final', async () => {
+  const sent = [];
+  let id = 0;
+  const sock = {
+    async sendMessage(jid, content, options) {
+      sent.push({ jid, content, options });
+      return { key: content.edit || { remoteJid: jid, id: `loading-${++id}`, fromMe: true } };
+    },
+  };
+  const message = { key: { remoteJid: 'chat@s.whatsapp.net', id: 'request-1' } };
+  const loading = createLoadingController(message, sock, { intervalMs: 8 });
+  await new Promise((resolve) => setTimeout(resolve, 42));
+  await loading.reply('respuesta terminada');
+  await loading.finish(true);
+
+  const reactions = sent.filter((item) => item.content.react).map((item) => item.content.react.text);
+  assert.deepEqual(reactions.slice(0, 4), ['🕛', '🕒', '🕕', '🕘']);
+  assert.ok(sent.some((item) => item.content.edit && /\.{1,3}$/.test(item.content.text)));
+  assert.ok(sent.some((item) => item.content.edit && item.content.text === '*[bot]* respuesta terminada'));
+  assert.equal(reactions.at(-1), '✅');
+});
+
+test('!bienvenida on publica el perfil completo del nuevo miembro y off la desactiva', async () => {
+  const groupJid = '120363000000000001@g.us';
+  const memberJid = '15551234567@s.whatsapp.net';
+  const previousGroups = getSetting('newWelcomeGroups');
+  const previousAllowed = getSetting('allowedGroups');
+  const previousEnabled = getSetting('groups');
+  const previousChatState = getSetting('newWelcomeGroups')?.[groupJid];
+  const sent = [];
+  const sock = {
+    async groupMetadata() {
+      return { participants: [{ id: memberJid, phoneNumber: '15551234567', name: 'Nuevo integrante' }] };
+    },
+    async onWhatsApp() { return []; },
+    async fetchStatus() { return { status: 'Aquí estoy' }; },
+    async profilePictureUrl() { throw new Error('Foto privada'); },
+    async sendMessage(jid, content, options) {
+      sent.push({ jid, content, options });
+      return { key: { remoteJid: jid, id: `welcome-${sent.length}`, fromMe: true } };
+    },
+  };
+  const message = { key: { remoteJid: groupJid, participant: '15550000000@s.whatsapp.net' } };
+  const reply = async (text) => ({ text });
+
+  try {
+    setSetting('groups', true);
+    setSetting('allowedGroups', [...new Set([...(previousAllowed || []), groupJid])]);
+    await extraPlugin.handler(message, sock, reply, true, '!bienvenida on');
+    assert.equal(getSetting('newWelcomeGroups')[groupJid], true);
+
+    await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [memberJid] }, sock);
+    const welcome = sent.at(-1).content.text;
+    for (const field of ['Nombre: Nuevo integrante', 'Número: +15551234567', 'Usuario: @15551234567', 'Estado: Aquí estoy', 'XP: 0', 'Monedas: 0', 'Inventario: 0 items recolectados', 'Foto: no es pública']) {
+      assert.ok(welcome.includes(field), `la bienvenida debe incluir: ${field}`);
+    }
+
+    const profileMessage = { key: { remoteJid: groupJid, participant: memberJid }, pushName: 'Nuevo integrante' };
+    await extraPlugin.handler(profileMessage, sock, reply, true, '!perfil');
+    const profile = sent.at(-1).content.text;
+    for (const field of ['Nombre: Nuevo integrante', 'Número: +15551234567', 'Usuario: @15551234567', 'Estado: Aquí estoy', 'XP: 0', 'Monedas: 0', 'Inventario: 0 items recolectados']) {
+      assert.ok(profile.includes(field), `!perfil debe incluir: ${field}`);
+      assert.ok(welcome.includes(field), `la bienvenida debe coincidir con !perfil: ${field}`);
+    }
+
+    await extraPlugin.handler(message, sock, reply, true, '!bienvenida off');
+    assert.equal(getSetting('newWelcomeGroups')[groupJid], false);
+    const before = sent.length;
+    await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [memberJid] }, sock);
+    assert.equal(sent.length, before);
+  } finally {
+    setSetting('groups', previousEnabled);
+    setSetting('allowedGroups', previousAllowed);
+    const restored = { ...(previousGroups || {}) };
+    if (previousChatState === undefined) delete restored[groupJid];
+    else restored[groupJid] = previousChatState;
+    setSetting('newWelcomeGroups', restored);
+  }
 });

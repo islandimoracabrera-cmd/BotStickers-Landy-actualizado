@@ -286,6 +286,47 @@ async function resolveIdentity(sock, groupJid, requested, fallbackName = '') {
   return { jid, number, name: name || 'Sin nombre disponible', about };
 }
 
+function profileCaption(identity, heading = '*[BOT]* Perfil', footer = '') {
+  const target = identity.jid;
+  const profile = profileFor(target);
+  const phone = identity.number ? `+${identity.number}` : 'No disponible desde este grupo';
+  const userMention = mention(target);
+  const displayName = identity.name === 'Sin nombre disponible' ? userMention : identity.name;
+  const about = identity.about ? `\nEstado: ${identity.about}` : '';
+  const lines = [
+    heading,
+    `Nombre: ${displayName}`,
+    `Número: ${phone}`,
+    `Usuario: ${userMention}${about}`,
+    `XP: ${profile.xp}`,
+    `Monedas: ${profile.coins}`,
+    `Inventario: ${profile.inventory.length} items recolectados`,
+  ];
+  if (footer) lines.push('', footer);
+  return lines.join('\n');
+}
+
+async function sendProfileCard(sock, chatId, identity, { quoted, heading, footer } = {}) {
+  const caption = profileCaption(identity, heading, footer);
+  const options = quoted ? { quoted } : undefined;
+  try {
+    const picture = await sock.profilePictureUrl(identity.jid, 'image');
+    const response = await fetch(picture, { signal: AbortSignal.timeout(30 * 1000) });
+    if (response.ok) {
+      return sock.sendMessage(chatId, {
+        image: Buffer.from(await response.arrayBuffer()),
+        mimetype: 'image/jpeg',
+        caption: `${caption}\nFoto: imagen de perfil adjunta`,
+        mentions: [identity.jid],
+      }, options);
+    }
+  } catch {}
+  return sock.sendMessage(chatId, {
+    text: `${caption}\nFoto: no es pública o WhatsApp no permitió consultarla.`,
+    mentions: [identity.jid],
+  }, options);
+}
+
 function recordMessage(message) {
   const jid = message?.key?.remoteJid;
   const sender = message?.key?.participant;
@@ -299,29 +340,7 @@ async function profileCommand(message, sock, reply, body, cmd) {
   const sender = cleanJid(message.key.participant || message.key.remoteJid);
   const fallbackName = cleanJid(requested) === sender ? message.pushName || '' : '';
   const identity = await resolveIdentity(sock, message.key.remoteJid, requested, fallbackName);
-  const target = identity.jid;
-  const profile = profileFor(target);
-  const phone = identity.number ? `+${identity.number}` : 'No disponible desde este grupo';
-  const userMention = mention(target);
-  const displayName = identity.name === 'Sin nombre disponible' ? userMention : identity.name;
-  const about = identity.about ? `\nEstado: ${identity.about}` : '';
-  const caption = `*[BOT]* Perfil\nNombre: ${displayName}\nNúmero: ${phone}\nUsuario: ${userMention}${about}\nXP: ${profile.xp}\nMonedas: ${profile.coins}\nInventario: ${profile.inventory.length} items recolectados`;
-  try {
-    const picture = await sock.profilePictureUrl(target, 'image');
-    const response = await fetch(picture, { signal: AbortSignal.timeout(30 * 1000) });
-    if (response.ok) {
-      return sock.sendMessage(message.key.remoteJid, {
-        image: Buffer.from(await response.arrayBuffer()),
-        mimetype: 'image/jpeg',
-        caption: `${caption}\nFoto: imagen de perfil adjunta`,
-        mentions: [target],
-      }, { quoted: message });
-    }
-  } catch {}
-  return sock.sendMessage(message.key.remoteJid, {
-    text: `${caption}\nFoto: no es pública o WhatsApp no permitió consultarla.`,
-    mentions: [target],
-  }, { quoted: message });
+  return sendProfileCard(sock, message.key.remoteJid, identity, { quoted: message });
 }
 
 function carBoard(game) {
@@ -530,6 +549,14 @@ async function groupCommand(message, sock, reply, body, cmd) {
     const value = text(body, cmd).toLowerCase();
     if (!['on', 'off'].includes(value)) return reply(`Uso: ${cmd} on o ${cmd} off`);
     chatState(jid)[setting] = value === 'on'; save();
+    if (setting === 'bienvenida') {
+      const groups = getSetting('newWelcomeGroups') || {};
+      groups[jid] = value === 'on';
+      setSetting('newWelcomeGroups', groups);
+      return reply(value === 'on'
+        ? 'Bienvenida activada: cada nuevo integrante recibirá su perfil completo, incluida su foto si está disponible.'
+        : 'Bienvenida con perfil completo desactivada en este grupo.');
+    }
     return reply(`${setting} ${value === 'on' ? 'activada' : 'desactivada'} en este grupo.`);
   }
 }
@@ -652,16 +679,10 @@ async function onGroupParticipantsUpdate(update, sock) {
     for (const id of update.participants || []) {
       const identity = await resolveIdentity(sock, jid, id);
       const userMention = mention(identity.jid);
-      const caption = `*[BOT]* ¡Bienvenido/a ${userMention}!\nNombre: ${identity.name}\nNúmero: ${identity.number ? `+${identity.number}` : 'No disponible desde este grupo'}\nUsuario: ${userMention}\n\nEscribe !cm1 para ver los comandos públicos.`;
-      try {
-        const picture = await sock.profilePictureUrl(identity.jid, 'image');
-        const response = await fetch(picture, { signal: AbortSignal.timeout(30 * 1000) });
-        if (response.ok) {
-          await sock.sendMessage(jid, { image: Buffer.from(await response.arrayBuffer()), mimetype: 'image/jpeg', caption, mentions: [identity.jid] });
-          continue;
-        }
-      } catch {}
-      await sock.sendMessage(jid, { text: caption, mentions: [identity.jid] });
+      await sendProfileCard(sock, jid, identity, {
+        heading: `*[BOT]* ¡Bienvenido/a ${userMention}!`,
+        footer: 'Escribe !cm1 para ver los comandos públicos.',
+      });
     }
   }
   if (action === 'add' && state.bienvenida && !newWelcome) {
