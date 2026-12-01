@@ -135,6 +135,58 @@ function run(runner, bin, args, timeout) {
   });
 }
 
+function runWithDirectorySizeLimit(runner, bin, args, timeout, dir, maxBytes, pollMs = 100) {
+  return new Promise((resolve, reject) => {
+    let child;
+    let monitor;
+    let killTimer;
+    let exceeded = false;
+    let checking = false;
+    const checkSize = async () => {
+      if (checking || exceeded) return;
+      checking = true;
+      try {
+        const names = await fsp.readdir(dir);
+        for (const name of names) {
+          const stat = await fsp.stat(path.join(dir, name)).catch(() => null);
+          if (stat?.isFile() && stat.size > maxBytes) {
+            exceeded = true;
+            child?.kill('SIGTERM');
+            killTimer = setTimeout(() => child?.kill('SIGKILL'), 1500);
+            break;
+          }
+        }
+      } catch {}
+      finally { checking = false; }
+    };
+
+    try {
+      child = runner(bin, args, { timeout, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+        if (monitor) clearInterval(monitor);
+        if (killTimer) clearTimeout(killTimer);
+        if (exceeded) {
+          const error = new Error('instagram: archivo superó el máximo durante la descarga');
+          error.tooBig = true;
+          error.stderr = String(stderr || '');
+          return reject(error);
+        }
+        if (err) {
+          err.stderr = String(stderr || '');
+          err.stdout = String(stdout || '');
+          return reject(err);
+        }
+        resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
+      });
+      monitor = setInterval(() => { void checkSize(); }, pollMs);
+      void checkSize();
+    } catch (error) {
+      if (monitor) clearInterval(monitor);
+      if (killTimer) clearTimeout(killTimer);
+      reject(error);
+    }
+  });
+}
+
 /** yt-dlp toma --ffmpeg-location como ruta; si es solo "ffmpeg" (del PATH) lo busca él mismo. */
 function ffmpegLocationArgs() {
   const bin = resolveFfmpegPath();
@@ -333,13 +385,18 @@ async function downloadInstagram(url, maxBytes = MAX_DOWNLOAD_BYTES, timeout = D
   const dir = filepathTemp('stk_ig', '');
   try {
     try {
-      await run(execFile, instaloaderPath(), [
+      await runWithDirectorySizeLimit(execFile, instaloaderPath(), [
         '--quiet', '--no-metadata-json', '--no-captions', '--no-video-thumbnails', '--no-compress-json',
         '--slide', '1', '--max-connection-attempts', '2', '--request-timeout', '30',
         '--dirname-pattern', dir, '--filename-pattern', 'post',
         '--', `-${shortcode}`,
-      ], timeout);
+      ], timeout, dir, maxBytes);
     } catch (err) {
+      if (err.tooBig) {
+        throw Object.assign(new Error('instagram: archivo muy grande'), {
+          userMsg: `Ese video pesa más de ${Math.round(maxBytes / (1024 * 1024))}MB.`,
+        });
+      }
       throw instaloaderError(err);
     }
     const names = await fsp.readdir(dir).catch(() => []);
@@ -395,5 +452,6 @@ async function buildLinkFilter(file, full) {
 
 module.exports = {
   findLink, isAllowedLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG,
+  runWithDirectorySizeLimit,
   SITES_TEXT, videoFormatSelector, stickerDownloadArgs,
 };
