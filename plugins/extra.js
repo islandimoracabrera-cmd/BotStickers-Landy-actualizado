@@ -15,6 +15,7 @@ const store = createStore('bot-data.json', {
 const data = store.data;
 const lastLinkWarning = new Map();
 let greetingTimer = null;
+let activeDownloadCommand = false;
 const carTimers = new Map();
 const messageReceipts = new Map();
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -653,6 +654,8 @@ async function handler(message, sock, reply, isGroup, body) {
   if (downloadCommands.has(cmd)) {
     const url = findLink(body);
     if (!url) return reply(`Uso: ${cmd} <link>`);
+    if (activeDownloadCommand) return reply('Ya hay una descarga en curso. Espera a que termine.');
+    activeDownloadCommand = true;
     const actualCommand = cmd === '!play' || cmd === '!play2' ? '!ytmp4' : cmd;
     let result;
     try {
@@ -664,6 +667,7 @@ async function handler(message, sock, reply, isGroup, body) {
       return reply(err.message || 'No se pudo descargar el enlace.');
     } finally {
       await removeDownloaded(result);
+      activeDownloadCommand = false;
     }
     return;
   }

@@ -8,9 +8,15 @@ const os = require('os');
 const { filepathTemp } = require('./common');
 const { resolveFfmpegPath } = require('./ffmpegBin');
 const { downloadLink } = require('./linkMedia');
+const { probeMediaInfo } = require('./stickerAudio');
+const {
+  MAX_VIDEO_DOWNLOAD_BYTES, MAX_VIDEO_DOWNLOAD_SECONDS, shouldNormalizeVideo,
+} = require('./videoDownloadLimits');
 
-const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 const TIMEOUT = 120 * 1000;
+const VIDEO_TIMEOUT = 15 * 60 * 1000;
+const VIDEO_PROCESS_TIMEOUT = 15 * 60 * 1000;
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp']);
 const YTDLP_INSTALL = process.env.PREFIX?.includes('com.termux')
   ? 'pkg install -y yt-dlp'
@@ -23,9 +29,9 @@ function ytDlpPath() {
   return existsSync(local) ? local : existsSync(user) ? user : 'yt-dlp';
 }
 
-function run(bin, args) {
+function run(bin, args, timeout = TIMEOUT) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: TIMEOUT, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFile(bin, args, { timeout, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         err.stderr = String(stderr || '');
         reject(err);
@@ -48,21 +54,20 @@ async function downloadYoutube(url, audio = false) {
   const args = [
     '--no-playlist', '--no-warnings', '--no-progress',
     '--js-runtimes', 'node', '--remote-components', 'ejs:github',
-    '--max-filesize', '50M',
     ...(audio
-      ? ['-x', '--audio-format', 'mp3', '--audio-quality', '128K']
-      : ['-f', 'bv*+ba/b', '--merge-output-format', 'mp4']),
+      ? ['--max-filesize', '50M', '-x', '--audio-format', 'mp3', '--audio-quality', '128K']
+      : ['--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '-S', 'res:360', '-f', 'bv*+ba/b', '--merge-output-format', 'mp4']),
     '--ffmpeg-location', resolveFfmpegPath(),
     '-o', `${base}.%(ext)s`,
     '--print', 'after_move:filepath',
     '--', url,
   ];
   try {
-    const output = await run(ytDlpPath(), args);
+    const output = await run(ytDlpPath(), args, audio ? TIMEOUT : VIDEO_TIMEOUT);
     const file = output.trim().split('\n').pop()?.trim();
     if (!file || !existsSync(file)) throw new Error('yt-dlp no dejó el archivo descargado.');
     const stat = await fs.stat(file);
-    if (stat.size > MAX_BYTES) throw new Error('El archivo pesa más de 50MB.');
+    if (audio && stat.size > MAX_AUDIO_BYTES) throw new Error('El archivo de audio pesa más de 50MB.');
     return { file, isVideo: !audio, isAudio: audio };
   } catch (err) {
     await removeTempOutputs(base);
@@ -84,17 +89,55 @@ async function downloadYoutube(url, audio = false) {
 
 async function downloadSocial(url) {
   try {
-    return await downloadLink(url);
+    return await downloadLink(url, { forDownload: true });
   } catch (err) {
     throw new Error(err.userMsg || err.message || 'No se pudo descargar el enlace.');
+  }
+}
+
+async function fitVideoWithinLimits(result) {
+  if (!result?.isVideo || result.isAudio || IMAGE_EXTS.has(path.extname(result.file).slice(1).toLowerCase())) return result;
+  const { size } = await fs.stat(result.file);
+  const { duration } = await probeMediaInfo(result.file);
+  if (!shouldNormalizeVideo(size, duration)) return result;
+
+  const output = filepathTemp('download_video_limited', '.mp4');
+  try {
+    await run(resolveFfmpegPath(), [
+      '-hide_banner', '-loglevel', 'error', '-y', '-i', result.file,
+      '-t', String(MAX_VIDEO_DOWNLOAD_SECONDS), '-map', '0:v:0', '-map', '0:a:0?',
+      '-vf', "scale=w='min(640,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
+      '-c:v', 'libx264', '-preset', 'veryfast', '-threads', '2',
+      '-b:v', '750k', '-maxrate', '850k', '-bufsize', '1700k',
+      '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', output,
+    ], VIDEO_PROCESS_TIMEOUT);
+    const encoded = await fs.stat(output);
+    const encodedInfo = await probeMediaInfo(output);
+    if (encoded.size > MAX_VIDEO_DOWNLOAD_BYTES || !Number.isFinite(encodedInfo.duration) ||
+      encodedInfo.duration <= 0 || encodedInfo.duration > MAX_VIDEO_DOWNLOAD_SECONDS + 0.5) {
+      throw new Error('No se pudo ajustar el video a los máximos de 80 MB y 10 minutos. Prueba con otro enlace.');
+    }
+    await fs.unlink(result.file).catch(() => {});
+    return { ...result, file: output };
+  } catch (error) {
+    await fs.unlink(output).catch(() => {});
+    if (error.message?.startsWith('No se pudo ajustar el video')) throw error;
+    if (error.killed) throw new Error('La conversión de video tardó demasiado. Prueba con un enlace o video más corto.');
+    throw new Error('No se pudo convertir el video para ajustarlo al límite. Comprueba FFmpeg en Termux e inténtalo de nuevo.');
   }
 }
 
 async function downloadForCommand(url, command) {
   if (!/^https?:\/\//i.test(url)) throw new Error(`Uso: ${command} <link>`);
   if (command === '!ytmp3') return downloadYoutube(url, true);
-  if (command === '!ytmp4') return downloadYoutube(url, false);
-  return downloadSocial(url);
+  let result = null;
+  try {
+    result = command === '!ytmp4' ? await downloadYoutube(url, false) : await downloadSocial(url);
+    return await fitVideoWithinLimits(result);
+  } catch (error) {
+    if (result?.file) await fs.unlink(result.file).catch(() => {});
+    throw error;
+  }
 }
 
 async function sendDownloaded(sock, jid, result, quoted) {

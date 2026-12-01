@@ -118,6 +118,8 @@ muestra `✅`; si ocurre un error muestra `❌`.
 | `!recortar` | Recorta las dimensiones de un video a 1:1 |
 | `!s-name "paquete" "autor"` | Cambia el nombre y el autor de un sticker |
 | `!s-name "paquete"` | Cambia el nombre de un sticker y lo deja sin autor |
+| `!ytmp4 <link>` / `!play` / `!play2` | Descarga video de YouTube |
+| `!tiktok <link>` / `!fb <link>` / `!ig <link>` | Descarga video de esas redes |
 | `!perfil @usuario` | Foto pública, nombre, número, XP por mensajes, monedas e inventario |
 | `!parejas` / `!ship` | Elige dos integrantes distintos y los etiqueta al azar |
 | `!trabajar` | Gana monedas; cada cinco usos recibe un objeto emoji |
@@ -126,6 +128,15 @@ muestra `✅`; si ocurre un error muestra `❌`.
 Todos los integrantes pueden usar los comandos que aparecen en `!cm1`, incluidos
 los minijuegos, perfil, stickers, conversiones y descargas. Los menús completos
 solo los puede usar el dueño.
+
+### Descargas de video
+
+`!ytmp4`, `!play`, `!play2`, `!tiktok`, `!fb` y `!ig` entregan videos de hasta
+10 minutos y 80 MB. Si el video dura más, se conservan los primeros 10 minutos;
+si supera 80 MB, el bot lo vuelve a codificar para que quepa en ese límite y
+puede reducir su resolución o calidad. Para evitar falta de memoria en Android,
+el bot procesa una descarga a la vez. En Termux deja espacio libre para los
+archivos temporales y la conversión.
 
 Todos los comandos usan el prefijo `!`, incluidos los stickers `!s` y `!s+a`. Manda el comando junto con la foto o el video, o respondiendo a un mensaje. Para añadir texto, responde a la foto o video con `!s "hola"`, `!qc "hola"` o `!texto "hola"`; estos comandos no crean stickers desde texto sin una imagen o video.
 

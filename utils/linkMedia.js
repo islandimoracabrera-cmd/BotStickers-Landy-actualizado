@@ -1,7 +1,7 @@
 'use strict';
 
-// Descarga el video/imagen de un link (TikTok, Facebook, X, YouTube y Pinterest
-// con yt-dlp; Instagram con instaloader) y calcula el recorte para que el sticker quede centrado.
+// Descarga videos e imágenes con yt-dlp; usa Instaloader para links de sticker de Instagram.
+// Los links de descarga de Instagram prueban yt-dlp primero y conservan Instaloader como respaldo.
 
 const { execFile } = require('child_process');
 const { existsSync } = require('fs');
@@ -12,6 +12,7 @@ const { filepathTemp } = require('./common');
 const { resolveFfmpegPath } = require('./ffmpegBin');
 const { execFfmpeg } = require('./ffmpegQueue');
 const { MAX_STICKER_AUDIO_SECONDS } = require('./stickerAudio');
+const { MAX_VIDEO_DOWNLOAD_BYTES, MAX_VIDEO_DOWNLOAD_SECONDS } = require('./videoDownloadLimits');
 
 const URL_RE = /https?:\/\/[^\s<>"“”]+/i;
 const MAX_DOWNLOAD = '50M';
@@ -20,6 +21,7 @@ const MAX_LINK_SECONDS = 120;
 // ahí no hay límite de duración.
 const YT_SECTION_SECONDS = 13;
 const DOWNLOAD_TIMEOUT_MS = 90 * 1000;
+const COMMAND_DOWNLOAD_TIMEOUT_MS = 15 * 60 * 1000;
 const CROPDETECT_TIMEOUT_MS = 30 * 1000;
 const BORDER_MIN_PX = 8; // menos que esto no cuenta como borde
 const TOP_BIAS = 0.2; // 0 = pegado arriba, 0.5 = centro exacto
@@ -167,12 +169,12 @@ function downloadError(err, youtube = false) {
  * Descarga el link a un archivo temporal.
  * @returns {Promise<{ file: string, isVideo: boolean }>}
  */
-async function downloadLink(url, { withSound = false } = {}) {
+async function downloadLink(url, { withSound = false, forDownload = false } = {}) {
   if (!/^https?:\/\//i.test(url)) throw Object.assign(new Error('link inválido'), { userMsg: 'Ese link no es válido.' });
   if (!isAllowedLink(url)) {
     throw Object.assign(new Error(`sitio no permitido: ${url}`), { userMsg: `Ese sitio no está permitido. Usa ${SITES_TEXT}.` });
   }
-  if (isInstagramLink(url)) return downloadInstagram(url);
+  if (isInstagramLink(url) && !forDownload) return downloadInstagram(url);
   if (hostMatches(url, ['pin.it'])) url = await resolvePinShortLink(url);
   if (hostMatches(url, YOUTUBE_HOSTS) && !isYouTubeVideoLink(url)) {
     throw Object.assign(new Error(`youtube sin video: ${url}`), { userMsg: 'Ese link de YouTube no es de un video. Usa el link de un video o short.' });
@@ -184,11 +186,13 @@ async function downloadLink(url, { withSound = false } = {}) {
   const base = filepathTemp('stk_link', '');
   const args = [
     '--no-playlist', '--no-warnings', '--no-progress',
-    '-f', 'b/bv*+ba/bv*', '-S', 'res:540', '--merge-output-format', 'mp4',
+    '-f', 'b/bv*+ba/bv*', '-S', forDownload ? 'res:360' : 'res:540', '--merge-output-format', 'mp4',
     '-N', '4',
     ...(youtube
-      ? ['--download-sections', `*0-${withSound ? MAX_STICKER_AUDIO_SECONDS : YT_SECTION_SECONDS}`, '--break-match-filters', '!is_live']
-      : ['--max-filesize', MAX_DOWNLOAD, '--break-match-filters', `duration <=? ${MAX_LINK_SECONDS}`]),
+      ? ['--download-sections', `*0-${forDownload ? MAX_VIDEO_DOWNLOAD_SECONDS : withSound ? MAX_STICKER_AUDIO_SECONDS : YT_SECTION_SECONDS}`, '--break-match-filters', '!is_live']
+      : forDownload
+        ? ['--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '--break-match-filters', '!is_live']
+        : ['--max-filesize', MAX_DOWNLOAD, '--break-match-filters', `duration <=? ${MAX_LINK_SECONDS}`]),
     ...ffmpegLocationArgs(),
     '-o', `${base}.%(ext)s`,
     ...(isPinterestLink(url) ? ['--ignore-no-formats-error', '--print', '%(thumbnails.-1.url)s'] : []),
@@ -199,8 +203,11 @@ async function downloadLink(url, { withSound = false } = {}) {
   try {
     let out;
     try {
-      out = await run(execFile, ytDlpPath(), args, DOWNLOAD_TIMEOUT_MS);
+      out = await run(execFile, ytDlpPath(), args, forDownload ? COMMAND_DOWNLOAD_TIMEOUT_MS : DOWNLOAD_TIMEOUT_MS);
     } catch (err) {
+      if (isInstagramLink(url) && forDownload && !err.killed) {
+        return await downloadInstagram(url, MAX_VIDEO_DOWNLOAD_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
+      }
       if (isPinterestLink(url) && /no video formats/i.test(err.stderr || '')) {
         const printed = (err.stdout || '').trim().split('\n').pop()?.trim();
         result = await downloadPinterestImage(url, base, printed);
@@ -210,9 +217,13 @@ async function downloadLink(url, { withSound = false } = {}) {
     }
     const file = out.stdout.trim().split('\n').pop()?.trim();
     if (!file) {
-      throw Object.assign(new Error('yt-dlp no bajó el archivo (más grande que --max-filesize)'), { userMsg: 'Ese video pesa más de 50MB.' });
+      if (isInstagramLink(url) && forDownload) return await downloadInstagram(url, MAX_VIDEO_DOWNLOAD_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
+      throw Object.assign(new Error('yt-dlp no bajó el archivo'), {
+        userMsg: forDownload ? 'No pude descargar ese video. Prueba con otro enlace.' : 'Ese video pesa más de 50MB.',
+      });
     }
     if (!existsSync(file)) {
+      if (isInstagramLink(url) && forDownload) return await downloadInstagram(url, MAX_VIDEO_DOWNLOAD_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
       throw Object.assign(new Error('yt-dlp no dejó archivo'), { userMsg: 'No pude bajar ese link.' });
     }
     const ext = path.extname(file).slice(1).toLowerCase();
@@ -309,7 +320,7 @@ function instaloaderError(err) {
 }
 
 /** Baja un post o reel público de Instagram con instaloader (de un carrusel, solo el primero). */
-async function downloadInstagram(url) {
+async function downloadInstagram(url, maxBytes = MAX_DOWNLOAD_BYTES, timeout = DOWNLOAD_TIMEOUT_MS) {
   if (/\/stories\//i.test(new URL(url).pathname)) {
     throw Object.assign(new Error('historia de instagram'), { userMsg: 'Las historias de Instagram piden iniciar sesión. Usa un post o reel.' });
   }
@@ -325,7 +336,7 @@ async function downloadInstagram(url) {
         '--slide', '1', '--max-connection-attempts', '2', '--request-timeout', '30',
         '--dirname-pattern', dir, '--filename-pattern', 'post',
         '--', `-${shortcode}`,
-      ], DOWNLOAD_TIMEOUT_MS);
+      ], timeout);
     } catch (err) {
       throw instaloaderError(err);
     }
@@ -336,9 +347,9 @@ async function downloadInstagram(url) {
     const ext = path.extname(name).slice(1).toLowerCase();
     const file = `${dir}.${ext}`;
     await fsp.rename(path.join(dir, name), file);
-    if ((await fsp.stat(file)).size > MAX_DOWNLOAD_BYTES) {
+    if ((await fsp.stat(file)).size > maxBytes) {
       await fsp.unlink(file).catch(() => {});
-      throw Object.assign(new Error('instagram: archivo muy grande'), { userMsg: 'Ese video pesa más de 50MB.' });
+      throw Object.assign(new Error('instagram: archivo muy grande'), { userMsg: `Ese video pesa más de ${Math.round(maxBytes / (1024 * 1024))}MB.` });
     }
     return { file, isVideo: !IMAGE_EXTS.has(ext) };
   } finally {
