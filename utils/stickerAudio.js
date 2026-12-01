@@ -18,6 +18,13 @@ function resolveAudioDuration(measuredSeconds, hintedSeconds) {
   return DEFAULT_STICKER_AUDIO_SECONDS;
 }
 
+function requestedAudioDuration(hintedSeconds) {
+  const seconds = Number(hintedSeconds);
+  return Number.isFinite(seconds) && seconds > 0
+    ? Math.min(seconds, MAX_STICKER_AUDIO_SECONDS)
+    : MAX_STICKER_AUDIO_SECONDS;
+}
+
 function probeMediaInfo(input) {
   return new Promise((resolve) => {
     execFile(resolveFfprobePath(), [
@@ -53,5 +60,6 @@ module.exports = {
   MAX_STICKER_VIDEO_SECONDS,
   DEFAULT_STICKER_AUDIO_SECONDS,
   resolveAudioDuration,
+  requestedAudioDuration,
   probeMediaInfo,
 };

@@ -11,7 +11,7 @@ const path = require('path');
 const { filepathTemp } = require('./common');
 const { resolveFfmpegPath } = require('./ffmpegBin');
 const { execFfmpeg } = require('./ffmpegQueue');
-const { MAX_STICKER_AUDIO_SECONDS, MAX_STICKER_VIDEO_SECONDS } = require('./stickerAudio');
+const { MAX_STICKER_VIDEO_SECONDS } = require('./stickerAudio');
 const { MAX_VIDEO_DOWNLOAD_BYTES, MAX_VIDEO_DOWNLOAD_SECONDS } = require('./videoDownloadLimits');
 
 const URL_RE = /https?:\/\/[^\s<>"“”]+/i;
@@ -141,7 +141,17 @@ function ffmpegLocationArgs() {
   return path.isAbsolute(bin) || bin.includes('/') || bin.includes('\\') ? ['--ffmpeg-location', bin] : [];
 }
 
-function downloadError(err) {
+function videoFormatSelector(withSound, forDownload) {
+  return withSound && !forDownload ? 'b/bv+ba' : 'b/bv*+ba/bv*';
+}
+
+function stickerDownloadArgs(withSound, forDownload) {
+  if (forDownload) return ['--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '--break-match-filters', '!is_live'];
+  if (withSound) return ['--max-filesize', '80M', '--break-match-filters', '!is_live'];
+  return ['--download-sections', `*0-${MAX_STICKER_VIDEO_SECONDS}`, '--break-match-filters', '!is_live'];
+}
+
+function downloadError(err, { withSound = false } = {}) {
   const msg = String(err.stderr || '').toLowerCase();
   const e = new Error(`yt-dlp: ${(err.stderr || err.message || '').trim().slice(-300)}`);
   if (err.code === 'ENOENT') {
@@ -154,7 +164,9 @@ function downloadError(err) {
   else if (msg.includes('http error 429') || msg.includes('http error 403')) e.userMsg = 'El sitio está limitando las descargas. Prueba otra vez en unos minutos.';
   else if (msg.includes('private') || msg.includes('login') || msg.includes('cookies')) e.userMsg = 'Ese video es privado o pide iniciar sesión.';
   else if (msg.includes('unsupported url')) e.userMsg = `No reconozco ese link. Prueba con ${SITES_TEXT}.`;
-  else e.userMsg = 'No pude bajar ese link. Revisa que sea público y prueba otra vez.';
+  else e.userMsg = withSound
+    ? 'No pude descargar una pista de audio para !s+a. Prueba con otro video o enlace.'
+    : 'No pude bajar ese link. Revisa que sea público y prueba otra vez.';
   return e;
 }
 
@@ -180,11 +192,9 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
   const base = filepathTemp('stk_link', '');
   const args = [
     '--no-playlist', '--no-warnings', '--no-progress',
-    '-f', 'b/bv*+ba/bv*', '-S', forDownload ? 'res:360' : 'res:540', '--merge-output-format', 'mp4',
+    '-f', videoFormatSelector(withSound, forDownload), '-S', forDownload || withSound ? 'res:360' : 'res:540', '--merge-output-format', 'mp4',
     '-N', '4',
-    ...(forDownload
-      ? ['--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '--break-match-filters', '!is_live']
-      : ['--download-sections', `*0-${withSound ? MAX_STICKER_AUDIO_SECONDS : MAX_STICKER_VIDEO_SECONDS}`, '--break-match-filters', '!is_live']),
+    ...stickerDownloadArgs(withSound, forDownload),
     ...ffmpegLocationArgs(),
     '-o', `${base}.%(ext)s`,
     ...(isPinterestLink(url) ? ['--ignore-no-formats-error', '--print', '%(thumbnails.-1.url)s'] : []),
@@ -205,7 +215,7 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
         result = await downloadPinterestImage(url, base, printed);
         return result;
       }
-      throw downloadError(err);
+      throw downloadError(err, { withSound });
     }
     const file = out.stdout.trim().split('\n').pop()?.trim();
     if (!file) {
@@ -384,5 +394,6 @@ async function buildLinkFilter(file, full) {
 }
 
 module.exports = {
-  findLink, isAllowedLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG, SITES_TEXT,
+  findLink, isAllowedLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG,
+  SITES_TEXT, videoFormatSelector, stickerDownloadArgs,
 };

@@ -16,7 +16,9 @@ const { FfmpegBusyError, hasPriority, withQueueNotice, execFfmpeg } = require('.
 const {
   findLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG, SITES_TEXT,
 } = require('../utils/linkMedia');
-const { resolveAudioDuration, probeMediaInfo, MAX_STICKER_VIDEO_SECONDS } = require('../utils/stickerAudio');
+const {
+  resolveAudioDuration, requestedAudioDuration, probeMediaInfo, MAX_STICKER_VIDEO_SECONDS,
+} = require('../utils/stickerAudio');
 const { MAX_VIDEO_DOWNLOAD_BYTES } = require('../utils/videoDownloadLimits');
 
 const { resolveFfmpegPath } = require('../utils/ffmpegBin');
@@ -357,8 +359,8 @@ async function audioWaveform(oggPath) {
 async function extractAudio(input, hintedSeconds) {
   const output = filepathTemp('stk_aud', '.ogg');
   try {
-    const { duration: measuredSeconds, audioLead: lead } = await probeMediaInfo(input);
-    const duration = resolveAudioDuration(measuredSeconds, hintedSeconds);
+    const { audioLead: lead } = await probeMediaInfo(input);
+    const duration = requestedAudioDuration(hintedSeconds);
     const validLead = lead > 0.01 && lead < duration ? lead : 0;
     const trim = validLead ? `atrim=start=${validLead.toFixed(3)},asetpts=PTS-STARTPTS,` : '';
     const audioDuration = Math.max(0.1, duration - validLead);

@@ -222,8 +222,9 @@ Con `!s+a`, el audio conserva la duración del video hasta un máximo práctico 
 120 segundos; si el video es más largo, se recortan los primeros 120 segundos. La
 animación visual del sticker usa como máximo los primeros 20 segundos. No hay
 límite de duración de origen: también puedes usar videos largos y el bot solo
-procesa esos primeros segmentos. Los videos admiten hasta 80 MB; los enlaces se
-recortan al segmento necesario antes de crear el sticker.
+procesa esos primeros segmentos. Los videos admiten hasta 80 MB. Para `!s+a`
+desde un enlace, se descarga el video completo dentro de ese límite y FFmpeg
+recorta localmente los primeros 120 segundos de audio y 20 segundos de imagen.
 Si `!s+a` no puede extraer audio, avisa y no envía un sticker silencioso.
 
 Solo acepta links de TikTok, Facebook, X (Twitter), YouTube, Instagram y Pinterest. Con
