@@ -9,6 +9,7 @@ const { findLink } = require('../utils/linkMedia');
 const { downloadForCommand, sendDownloaded, removeDownloaded } = require('../utils/downloadCommands');
 const { convertReplyToMp3 } = require('../utils/convertCommands');
 const { createSingleFlight } = require('../utils/singleFlight');
+const { normalizeJid } = require('../utils/jid');
 
 const store = createStore('bot-data.json', {
   chat: {},
@@ -67,7 +68,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 ╭─❦ *COMANDOS DE GRUPO* ❦
 │ ✦ !grupo — datos del grupo
 │ ✦ !admins — ver administradores
-│ ✦ !tagall — mencionar integrantes
+│ ✦ !tagall — mencionar integrantes (admins)
 │ ✦ !reglas — ver las reglas
 │ ✦ !bienvenida on/off
 │ ✦ !despedida on/off
@@ -542,6 +543,7 @@ async function groupCommand(message, sock, reply, body, cmd) {
     }, { quoted: message });
   }
   if (cmd === '!tagall') {
+    if (!isGroupAdmin(g, message)) return reply('Solo los administradores del grupo pueden usar !tagall.');
     const members = g.participants || [];
     if (!members.length) return reply('No pude leer los miembros del grupo.');
     return sock.sendMessage(jid, { text: `${text(body, cmd) || 'Llamado general'}\n\n${members.map((p) => mention(p.id)).join(' ')}`, mentions: members.map((p) => p.id) }, { quoted: message });
@@ -562,6 +564,19 @@ async function groupCommand(message, sock, reply, body, cmd) {
     }
     return reply(`${setting} ${value === 'on' ? 'activada' : 'desactivada'} en este grupo.`);
   }
+}
+
+function isGroupAdmin(metadata, message) {
+  const key = message?.key || {};
+  const senderIds = [key.participant, key.participantAlt, key.participantPn, key.participantLid]
+    .filter(Boolean).map(normalizeJid);
+  if (!senderIds.length) return false;
+  return (metadata?.participants || []).some((participant) => {
+    if (!participant?.admin) return false;
+    const participantIds = [participant.id, participant.jid, participant.phoneNumber, participant.lid]
+      .filter(Boolean).map(normalizeJid);
+    return participantIds.some((id) => senderIds.includes(id));
+  });
 }
 async function game(message, sock, reply, body, cmd) {
   const jid = message.key.remoteJid;
@@ -712,25 +727,31 @@ async function onMessage(message, sock) {
   try { await sock.sendMessage(jid, { text: 'Aviso: los enlaces están restringidos en este grupo.', mentions: [message.key.participant].filter(Boolean) }, { quoted: message }); } catch {}
 }
 
-const runDailyGreeting = createSingleFlight(async (sock, now = new Date()) => {
+async function runDailyGreetingOnce(sock, now = new Date(), dependencies = {}) {
   if (now.getHours() < 8 || now.getHours() >= 12) return;
   let groups = {};
   try { groups = await sock.groupFetchAllParticipating(); }
   catch (error) { logger.warn(`Saludo diario: no se pudieron consultar los grupos: ${error.message}`); return; }
   const day = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  const getState = dependencies.getState || chatState;
+  const readGreetingGroups = dependencies.getGreetingGroups || (() => getSetting('dailyGreetingGroups') || {});
+  const isAllowed = dependencies.isAllowed || isChatAllowed;
+  const persist = dependencies.save || save;
   for (const jid of Object.keys(groups || {})) {
-    const state = chatState(jid);
-    const greetings = getSetting('dailyGreetingGroups') || {};
-    if (greetings[jid] !== true || state.dailyGreetingSent === day) continue;
+    const state = getState(jid);
+    const greetings = readGreetingGroups();
+    if (greetings[jid] !== true || state.dailyGreetingSent === day || !isAllowed(true, jid)) continue;
     try {
       await sock.sendMessage(jid, { text: '*[bot]* Buenos días, hola a todos.' });
       state.dailyGreetingSent = day;
-      save();
+      persist();
     } catch (error) {
       logger.warn(`Saludo diario: no se pudo enviar un mensaje: ${error.message}`);
     }
   }
-});
+}
+
+const runDailyGreeting = createSingleFlight(runDailyGreetingOnce);
 
 function startDailyGreeting(sock) {
   if (greetingTimer) clearInterval(greetingTimer);
@@ -752,4 +773,6 @@ module.exports = {
   onMessage,
   startDailyGreeting,
   runDailyGreeting,
+  runDailyGreetingOnce,
+  isGroupAdmin,
 };

@@ -96,7 +96,7 @@ Los convertidores disponibles son:
 !tomp4       Responde a un sticker animado para convertirlo en video
 !tovideo     Alias de !tomp4
 !gifvideo    Alias de !tomp4
-!tomp3       Responde a un video o audio para extraer MP3
+!tomp3       Responde a un video o audio (máximo 80 MiB; timeout de 90 s) para extraer MP3
 !toaudio     Alias de !tomp3
 ```
 

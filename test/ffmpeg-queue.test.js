@@ -2,7 +2,10 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeMaxConcurrent } = require('../utils/ffmpegQueue');
+const {
+  normalizeMaxConcurrent, acquire, runWithPriority, MAX_CONCURRENT, MAX_WAITING,
+  FfmpegBusyError, FfmpegQueueTimeoutError,
+} = require('../utils/ffmpegQueue');
 
 test('FFMPEG_MAX_CONCURRENT solo acepta enteros positivos y limita un valor seguro', () => {
   assert.equal(normalizeMaxConcurrent(1), 1);
@@ -11,5 +14,26 @@ test('FFMPEG_MAX_CONCURRENT solo acepta enteros positivos y limita un valor segu
   assert.equal(normalizeMaxConcurrent(11), 10);
   for (const value of [0, -1, 1.5, NaN, Infinity, 'invalido', '']) {
     assert.equal(normalizeMaxConcurrent(value), 3);
+  }
+});
+
+test('la cola mantiene un máximo total incluso para tareas prioritarias', async () => {
+  const active = await Promise.all(Array.from({ length: MAX_CONCURRENT }, () => acquire(0)));
+  const waiting = Array.from({ length: MAX_WAITING }, () => acquire(0));
+  await assert.rejects(runWithPriority(() => acquire(0)), FfmpegBusyError);
+  const drain = waiting.map((promise) => promise.then((release) => release()));
+  for (const release of active) release();
+  await Promise.all(drain);
+});
+
+test('una tarea que espera demasiado se elimina de la cola y recibe timeout', async () => {
+  const active = await Promise.all(Array.from({ length: MAX_CONCURRENT }, () => acquire(0)));
+  const pending = acquire(20);
+  const keepAlive = setTimeout(() => {}, 100);
+  try {
+    await assert.rejects(pending, FfmpegQueueTimeoutError);
+  } finally {
+    clearTimeout(keepAlive);
+    for (const release of active) release();
   }
 });

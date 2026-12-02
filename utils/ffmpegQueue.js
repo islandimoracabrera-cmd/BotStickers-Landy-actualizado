@@ -13,6 +13,7 @@ function normalizeMaxConcurrent(value) {
 }
 const MAX_CONCURRENT = normalizeMaxConcurrent(process.env.FFMPEG_MAX_CONCURRENT ?? DEFAULT_MAX_CONCURRENT);
 const MAX_WAITING = 30;
+const QUEUE_WAIT_TIMEOUT_MS = 60 * 1000;
 
 const state = global.__ffmpegQueue || (global.__ffmpegQueue = { active: 0, waiting: [] });
 const priority = new AsyncLocalStorage();
@@ -35,10 +36,21 @@ class FfmpegBusyError extends Error {
   }
 }
 
-function acquire() {
+class FfmpegQueueTimeoutError extends Error {
+  constructor() {
+    super('tiempo de espera de ffmpeg agotado');
+    this.userMsg = 'La cola de conversiones tardó demasiado. Intenta de nuevo en un momento.';
+  }
+}
+
+function acquire(waitTimeoutMs = QUEUE_WAIT_TIMEOUT_MS) {
   const notice = queueNotice.getStore();
   return new Promise((resolve, reject) => {
+    const entry = { urgent: hasPriority(), timer: null, granted: false, grant: null };
     const grant = () => {
+      if (entry.granted) return;
+      entry.granted = true;
+      if (entry.timer) clearTimeout(entry.timer);
       if (notice) notice.done = true;
       state.active++;
       let released = false;
@@ -50,19 +62,25 @@ function acquire() {
         if (next) next.grant();
       });
     };
+    entry.grant = grant;
     if (state.active < MAX_CONCURRENT) return grant();
-    if (hasPriority()) {
-      const i = state.waiting.findIndex((w) => !w.urgent);
-      const entry = { grant, urgent: true };
-      state.waiting.splice(i < 0 ? state.waiting.length : i, 0, entry);
-      return tellWaiting(notice, entry);
-    }
     if (state.waiting.length >= MAX_WAITING) return reject(new FfmpegBusyError());
-    const entry = { grant, urgent: false };
-    state.waiting.push(entry);
+    if (entry.urgent) {
+      const i = state.waiting.findIndex((w) => !w.urgent);
+      state.waiting.splice(i < 0 ? state.waiting.length : i, 0, entry);
+    } else state.waiting.push(entry);
     tellWaiting(notice, entry);
     if (state.waiting.length % 5 === 0) {
       logger.info(`[ffmpegQueue] ${state.waiting.length} trabajos en espera (${state.active} activos).`);
+    }
+    if (Number.isFinite(waitTimeoutMs) && waitTimeoutMs > 0) {
+      entry.timer = setTimeout(() => {
+        const index = state.waiting.indexOf(entry);
+        if (index < 0 || entry.granted) return;
+        state.waiting.splice(index, 1);
+        reject(new FfmpegQueueTimeoutError());
+      }, waitTimeoutMs);
+      entry.timer.unref?.();
     }
   });
 }
@@ -117,5 +135,6 @@ function installFluentFfmpegQueue() {
 
 module.exports = {
   execFfmpeg, installFluentFfmpegQueue, FfmpegBusyError, runWithPriority, hasPriority,
-  withQueueNotice, normalizeMaxConcurrent, MAX_CONCURRENT,
+  withQueueNotice, normalizeMaxConcurrent, MAX_CONCURRENT, MAX_WAITING, QUEUE_WAIT_TIMEOUT_MS,
+  FfmpegQueueTimeoutError, acquire,
 };

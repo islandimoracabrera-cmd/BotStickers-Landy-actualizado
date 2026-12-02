@@ -5,13 +5,23 @@ const OWNERS_FILE = path.join(__dirname, 'owners.json');
 
 const cleanNumber = (n) => String(n || '').replace(/\D/g, '');
 
-function loadSaved() {
+function loadSaved(file = OWNERS_FILE) {
+  let raw;
   try {
-    const list = JSON.parse(fs.readFileSync(OWNERS_FILE, 'utf8'));
-    return Array.isArray(list) ? list.map(cleanNumber).filter(Boolean) : [];
-  } catch {
-    return [];
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw new Error(`No se pudo leer la lista de dueños (${error.message}).`, { cause: error });
   }
+  let list;
+  try { list = JSON.parse(raw); }
+  catch (error) { throw new Error(`El archivo de dueños no contiene JSON válido (${error.message}).`, { cause: error }); }
+  if (!Array.isArray(list)) throw new TypeError('El archivo de dueños debe contener una lista de números.');
+  const numbers = list.map(cleanNumber);
+  if (numbers.some((number) => number.length < 8 || number.length > 15)) {
+    throw new TypeError('El archivo de dueños contiene un número inválido.');
+  }
+  return [...new Set(numbers)];
 }
 
 const saved = loadSaved();
@@ -78,4 +88,4 @@ function isOwnerMessage(key, senderId) {
   return candidates.some((c) => c && isOwner(c));
 }
 
-module.exports = { OWNERS, isOwner, isOwnerMessage, addOwner };
+module.exports = { OWNERS, isOwner, isOwnerMessage, addOwner, loadSaved };

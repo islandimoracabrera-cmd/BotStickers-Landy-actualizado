@@ -24,9 +24,10 @@ const quota = global.__sendQuota || (global.__sendQuota = { all: [], largeGroups
 let quotaReservation = Promise.resolve();
 
 function prune(now) {
-  while (quota.all.length && now - quota.all[0] >= HOUR_MS) quota.all.shift();
+  const timestamp = (entry) => typeof entry === 'number' ? entry : entry.at;
+  while (quota.all.length && now - timestamp(quota.all[0]) >= HOUR_MS) quota.all.shift();
   for (const [jid, timestamps] of quota.largeGroups) {
-    while (timestamps.length && now - timestamps[0] >= HOUR_MS) timestamps.shift();
+    while (timestamps.length && now - timestamp(timestamps[0]) >= HOUR_MS) timestamps.shift();
     if (!timestamps.length) quota.largeGroups.delete(jid);
   }
 }
@@ -36,26 +37,43 @@ async function reserveQuotaUnlocked(jid, getGroupSize) {
   // destinada a integrantes. WhatsApp conserva sus propios límites externos.
   let now = Date.now();
   prune(now);
-  if (quota.all.length >= GLOBAL_PER_HOUR) return false;
+  if (quota.all.length >= GLOBAL_PER_HOUR) return null;
   let large = false;
   if (jid?.endsWith('@g.us') && getGroupSize) {
     try { large = Number(await getGroupSize(jid)) > 50; } catch {}
   }
   now = Date.now();
   prune(now);
-  if (quota.all.length >= GLOBAL_PER_HOUR) return false;
+  if (quota.all.length >= GLOBAL_PER_HOUR) return null;
   const group = large ? (quota.largeGroups.get(jid) || []) : null;
-  if (group && group.length >= LARGE_GROUP_PER_HOUR) return false;
-  quota.all.push(now);
-  if (group) group.push(now), quota.largeGroups.set(jid, group);
-  return true;
+  if (group && group.length >= LARGE_GROUP_PER_HOUR) return null;
+  const reservation = { at: now, jid: large ? jid : null };
+  quota.all.push(reservation);
+  if (group) group.push(reservation), quota.largeGroups.set(jid, group);
+  return reservation;
 }
 
-function reserveQuota(jid, getGroupSize) {
-  if (hasPriority() || getSetting('messageLimitEnabled') === false) return Promise.resolve(true);
+function reserveQuotaTicket(jid, getGroupSize) {
+  if (hasPriority() || getSetting('messageLimitEnabled') === false) return Promise.resolve({ bypassed: true });
   const reservation = quotaReservation.then(() => reserveQuotaUnlocked(jid, getGroupSize));
   quotaReservation = reservation.then(() => undefined, () => undefined);
   return reservation;
+}
+
+function rollbackQuota(reservation) {
+  if (!reservation || reservation.bypassed) return;
+  const allIndex = quota.all.indexOf(reservation);
+  if (allIndex >= 0) quota.all.splice(allIndex, 1);
+  if (!reservation.jid) return;
+  const group = quota.largeGroups.get(reservation.jid);
+  if (!group) return;
+  const index = group.indexOf(reservation);
+  if (index >= 0) group.splice(index, 1);
+  if (!group.length) quota.largeGroups.delete(reservation.jid);
+}
+
+function reserveQuota(jid, getGroupSize) {
+  return reserveQuotaTicket(jid, getGroupSize).then(Boolean);
 }
 
 async function pump(lane) {
@@ -117,17 +135,33 @@ function installSendLimiter(sock, { getGroupSize } = {}) {
 
   const sendMessage = sock.sendMessage.bind(sock);
   sock.sendMessage = async (jid, content, options) => {
-    if (!await reserveQuota(jid, getGroupSize)) return undefined;
-    return schedule(kindOfContent(content), () => sendMessage(jid, content, options));
+    const reservation = await reserveQuotaTicket(jid, getGroupSize);
+    if (!reservation) return undefined;
+    try {
+      const result = await schedule(kindOfContent(content), () => sendMessage(jid, content, options));
+      if (result === undefined) rollbackQuota(reservation);
+      return result;
+    } catch (error) {
+      rollbackQuota(reservation);
+      throw error;
+    }
   };
 
   const relayMessage = sock.relayMessage.bind(sock);
   sock.relayMessage = async (jid, message, options) => {
-    if (!await reserveQuota(jid, getGroupSize)) return undefined;
-    return schedule(kindOfMessage(message), () => relayMessage(jid, message, options));
+    const reservation = await reserveQuotaTicket(jid, getGroupSize);
+    if (!reservation) return undefined;
+    try {
+      const result = await schedule(kindOfMessage(message), () => relayMessage(jid, message, options));
+      if (result === undefined) rollbackQuota(reservation);
+      return result;
+    } catch (error) {
+      rollbackQuota(reservation);
+      throw error;
+    }
   };
 
   return sock;
 }
 
-module.exports = { installSendLimiter, reserveQuota, GLOBAL_PER_HOUR, LARGE_GROUP_PER_HOUR };
+module.exports = { installSendLimiter, reserveQuota, rollbackQuota, GLOBAL_PER_HOUR, LARGE_GROUP_PER_HOUR };

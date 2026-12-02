@@ -88,12 +88,26 @@ function modifyWasMetadata(originalBuf, newName, newPublisher) {
 
   let middle;
   if (hasDD) {
-    const nextEntry = dataStart + target.compSize + 16;
-    const newDD = Buffer.alloc(16);
-    newDD.writeUInt32LE(0x08074b50, 0);
-    newDD.writeUInt32LE(newCrc,           4);
-    newDD.writeUInt32LE(newComp.length,   8);
-    newDD.writeUInt32LE(newMetaBuf.length, 12);
+    const descriptorOffset = dataStart + target.compSize;
+    if (descriptorOffset + 12 > cdOffset) throw new Error('ZIP data descriptor truncado');
+    const hasSignature = descriptorOffset + 16 <= cdOffset
+      && buf.readUInt32LE(descriptorOffset) === 0x08074b50
+      && buf.readUInt32LE(descriptorOffset + 4) === target.crc
+      && buf.readUInt32LE(descriptorOffset + 8) === target.compSize
+      && buf.readUInt32LE(descriptorOffset + 12) === target.uncompSize;
+    const descriptorLength = hasSignature ? 16 : 12;
+    const valueOffset = hasSignature ? 4 : 0;
+    if (buf.readUInt32LE(descriptorOffset + valueOffset) !== target.crc
+      || buf.readUInt32LE(descriptorOffset + valueOffset + 4) !== target.compSize
+      || buf.readUInt32LE(descriptorOffset + valueOffset + 8) !== target.uncompSize) {
+      throw new Error('ZIP data descriptor inválido');
+    }
+    const nextEntry = descriptorOffset + descriptorLength;
+    const newDD = Buffer.alloc(descriptorLength);
+    if (hasSignature) newDD.writeUInt32LE(0x08074b50, 0);
+    newDD.writeUInt32LE(newCrc, valueOffset);
+    newDD.writeUInt32LE(newComp.length, valueOffset + 4);
+    newDD.writeUInt32LE(newMetaBuf.length, valueOffset + 8);
     middle = Buffer.concat([newDD, buf.slice(nextEntry, cdOffset)]);
   } else {
     middle = buf.slice(dataStart + target.compSize, cdOffset);
@@ -261,4 +275,5 @@ const handler = async (message, sock, reply) => {
 module.exports = {
   command: '!s-name',
   handler,
+  modifyWasMetadata,
 };

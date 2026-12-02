@@ -1,10 +1,15 @@
 'use strict';
 
-const fs = require('fs/promises');
+const fs = require('fs');
+const fsp = require('fs/promises');
 const { execFile } = require('child_process');
+const { once } = require('events');
+const { finished } = require('stream/promises');
 const { filepathTemp, unwrapMessage } = require('./common');
 const { downloadContentFromMessage } = require('./baileys');
 const { resolveFfmpegPath } = require('./ffmpegBin');
+const { MAX_VIDEO_DOWNLOAD_BYTES } = require('./videoDownloadLimits');
+const DOWNLOAD_TIMEOUT_MS = 90 * 1000;
 
 function quotedMedia(message) {
   const own = unwrapMessage(message?.message);
@@ -19,11 +24,49 @@ function quotedMedia(message) {
   return null;
 }
 
-async function downloadMedia(content, type, target) {
-  const stream = await downloadContentFromMessage(content, type);
-  const chunks = [];
-  for await (const chunk of stream) chunks.push(chunk);
-  await fs.writeFile(target, Buffer.concat(chunks));
+async function downloadMedia(content, type, target, options = {}) {
+  const downloader = options.downloadContent || downloadContentFromMessage;
+  const maxBytes = options.maxBytes ?? MAX_VIDEO_DOWNLOAD_BYTES;
+  const timeoutMs = options.timeoutMs ?? DOWNLOAD_TIMEOUT_MS;
+  let stream;
+  let output;
+  let outputCreated = false;
+  let rejectTimeout;
+  const timeoutPromise = new Promise((_, reject) => { rejectTimeout = reject; });
+  const timer = setTimeout(() => {
+    const error = Object.assign(new Error('La descarga tardó demasiado.'), { code: 'ETIMEDOUT' });
+    stream?.destroy?.(error);
+    rejectTimeout(error);
+  }, timeoutMs);
+  try {
+    stream = await Promise.race([downloader(content, type), timeoutPromise]);
+    output = fs.createWriteStream(target, { flags: 'wx', mode: 0o600 });
+    output.once('open', () => { outputCreated = true; });
+    const outputDone = finished(output);
+    let totalBytes = 0;
+    try {
+      for await (const value of stream) {
+        const chunk = Buffer.isBuffer(value) ? value : Buffer.from(value);
+        totalBytes += chunk.length;
+        if (totalBytes > maxBytes) {
+          throw Object.assign(new Error(`El archivo supera el límite de ${Math.round(maxBytes / (1024 * 1024))} MiB.`), { code: 'EMAXSIZE' });
+        }
+        if (!output.write(chunk)) await once(output, 'drain');
+      }
+      output.end();
+      await outputDone;
+    } catch (error) {
+      stream?.destroy?.();
+      output.destroy();
+      await outputDone.catch(() => {});
+      throw error;
+    }
+  } catch (error) {
+    if (outputCreated) await fsp.unlink(target).catch(() => {});
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function runFfmpeg(args) {
@@ -52,4 +95,4 @@ async function convertReplyToMp3(message, sock, reply) {
   }
 }
 
-module.exports = { convertReplyToMp3 };
+module.exports = { convertReplyToMp3, downloadMedia };

@@ -14,17 +14,29 @@ const DEFAULTS = {
   packAuthor: null,
 };
 
-function load() {
+function load(file = SETTINGS_FILE) {
+  let raw;
   try {
-    const data = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
-    const merged = { ...DEFAULTS, ...(data && typeof data === 'object' ? data : {}) };
-    if (!Array.isArray(merged.allowedGroups)) merged.allowedGroups = [];
-    if (!merged.newWelcomeGroups || typeof merged.newWelcomeGroups !== 'object' || Array.isArray(merged.newWelcomeGroups)) merged.newWelcomeGroups = {};
-    if (!merged.dailyGreetingGroups || typeof merged.dailyGreetingGroups !== 'object' || Array.isArray(merged.dailyGreetingGroups)) merged.dailyGreetingGroups = {};
-    return merged;
-  } catch {
-    return { ...DEFAULTS, allowedGroups: [], newWelcomeGroups: {}, dailyGreetingGroups: {} };
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return { ...DEFAULTS, allowedGroups: [], newWelcomeGroups: {}, dailyGreetingGroups: {} };
+    throw new Error(`No se pudo leer la configuración (${error.message}).`, { cause: error });
   }
+  let data;
+  try { data = JSON.parse(raw); }
+  catch (error) { throw new Error(`La configuración no contiene JSON válido (${error.message}).`, { cause: error }); }
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new TypeError('La configuración debe ser un objeto JSON.');
+  }
+  const merged = { ...DEFAULTS, ...data };
+  if (!Array.isArray(merged.allowedGroups)) throw new TypeError('allowedGroups debe ser una lista.');
+  if (!merged.newWelcomeGroups || typeof merged.newWelcomeGroups !== 'object' || Array.isArray(merged.newWelcomeGroups)) {
+    throw new TypeError('newWelcomeGroups debe ser un objeto.');
+  }
+  if (!merged.dailyGreetingGroups || typeof merged.dailyGreetingGroups !== 'object' || Array.isArray(merged.dailyGreetingGroups)) {
+    throw new TypeError('dailyGreetingGroups debe ser un objeto.');
+  }
+  return merged;
 }
 
 const settings = load();
@@ -70,4 +82,4 @@ function isChatAllowed(isGroup, chatId) {
   return settings.allowedGroups.includes(chatId);
 }
 
-module.exports = { getSetting, setSetting, allowGroup, removeGroup, isChatAllowed };
+module.exports = { getSetting, setSetting, allowGroup, removeGroup, isChatAllowed, loadSettings: load };

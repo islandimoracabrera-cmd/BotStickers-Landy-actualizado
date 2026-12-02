@@ -29,7 +29,7 @@ Todos los integrantes del grupo pueden usar los minijuegos; no necesitan `!stick
 
 ## Grupos
 
-`!grupo`, `!admins`, `!tagall` y `!reglas` son públicos. `!bienvenida`, `!despedida` y `!antilink` son controles del dueño.
+`!grupo`, `!admins` y `!reglas` son públicos. `!tagall` solo lo pueden usar administradores del grupo. `!bienvenida`, `!despedida` y `!antilink` son controles del dueño.
 
 El dueño también puede usar `!cerrarchat`, `!abrirchat`, `!nombregp <nombre>`,
 `!promover @usuario`, `!degradar @usuario` y `!linkgrupo`; el bot debe ser
@@ -67,7 +67,7 @@ privados ni contenido que infrinja derechos.
 !limite on/off       Activar o desactivar límites de uso
 !stickers             Ver aviso: stickers siempre activos
 !descargas            Ver aviso: descargas siempre activas
-!saludo on/off       Activar o desactivar el saludo diario de las 8:00 AM
+!saludo on/off       Activar o desactivar el saludo diario (8:00 AM a 12:00 PM)
 !newactivar          Activar bienvenida con información de perfil en este grupo
 !newdesactivar       Desactivar esa bienvenida en este grupo
 !listagrupos         Listar grupos

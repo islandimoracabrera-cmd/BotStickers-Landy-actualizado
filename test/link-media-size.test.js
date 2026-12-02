@@ -25,3 +25,20 @@ test('la descarga de Instagram se cancela cuando el archivo supera el máximo', 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('la descarga de Instagram permite un archivo exactamente del tamaño máximo', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ig-download-limit-'));
+  let killed = false;
+  const runner = (_bin, _args, _options, callback) => {
+    fs.writeFileSync(path.join(dir, 'post.mp4'), Buffer.alloc(1024));
+    setTimeout(() => callback(null, 'ok', ''), 30);
+    return { kill() { killed = true; } };
+  };
+  try {
+    const result = await runWithDirectorySizeLimit(runner, 'instaloader', [], 1000, dir, 1024, 5);
+    assert.equal(result.stdout, 'ok');
+    assert.equal(killed, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

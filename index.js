@@ -17,6 +17,7 @@ const { installSoundStickerSupport, rememberSoundSticker } = require('./utils/so
 const { installSendLimiter } = require('./utils/sendLimiter');
 const { installGroupCache, cachedGroupMetadata } = require('./utils/groupCache');
 const { startTempCleaner } = require('./utils/tempCleaner');
+const { normalizeJid } = require('./utils/jid');
 const {
   DEFAULT_SESSION_DAYS, MIN_SESSION_DAYS, MAX_SESSION_DAYS, validateSessionDays,
   isSessionExpired, readSessionLicense, setSessionDays, activateSessionLicense, clearSessionLicense,
@@ -207,10 +208,10 @@ function trackSentMessages(s) {
 function isSessionIdentity(message) {
   if (message?.key?.fromMe) return true;
   const own = [sock?.user?.id, sock?.user?.lid, sock?.user?.jid].filter(Boolean)
-    .map((id) => String(id).replace(/:\d+(?=@)/, '@'));
+    .map(normalizeJid);
   const candidates = [message?.key?.participant, message?.key?.participantAlt, message?.key?.remoteJid]
     .filter(Boolean)
-    .map((id) => String(id).replace(/:\d+(?=@)/, '@'));
+    .map(normalizeJid);
   return candidates.some((candidate) => own.includes(candidate));
 }
 

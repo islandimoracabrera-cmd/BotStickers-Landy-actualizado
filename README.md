@@ -164,7 +164,7 @@ chats privados.
 | `!limite on` / `!limite off` | Activa o quita el límite de comandos para todos |
 | `!stickers` | Informa que la creación de stickers está siempre activa |
 | `!descargas` | Informa que las descargas están siempre activas |
-| `!saludo on` / `!saludo off` | Activa o desactiva el saludo diario de las 8:00 AM |
+| `!saludo on` / `!saludo off` | Activa o desactiva el saludo diario (se intenta entre las 8:00 AM y las 12:00 PM) |
 | `!newactivar` / `!newdesactivar` | Activa o desactiva la bienvenida con perfil de nuevos integrantes en el grupo |
 | `!listagrupos` | Muestra los grupos donde está el bot |
 | `!permitir <número>` | Hace que el bot solo funcione en los grupos que permitas |

@@ -4,8 +4,10 @@
 // Los links de descarga de Instagram prueban yt-dlp primero y conservan Instaloader como respaldo.
 
 const { execFile } = require('child_process');
-const { existsSync } = require('fs');
+const { existsSync, createWriteStream } = require('fs');
 const fsp = require('fs/promises');
+const { Readable, Transform } = require('stream');
+const { pipeline } = require('stream/promises');
 const os = require('os');
 const path = require('path');
 const { filepathTemp } = require('./common');
@@ -334,16 +336,40 @@ async function downloadPinterestImage(url, base, imageUrl) {
     const res = await fetch(imageUrl, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     if (Number(res.headers.get('content-length')) > MAX_DOWNLOAD_BYTES) throw Object.assign(new Error('muy grande'), { tooBig: true });
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length > MAX_DOWNLOAD_BYTES) throw Object.assign(new Error('muy grande'), { tooBig: true });
-    await fsp.writeFile(file, buf);
+    await saveResponseBodyLimited(res.body, file, MAX_DOWNLOAD_BYTES, DOWNLOAD_TIMEOUT_MS);
   } catch (err) {
-    await fsp.unlink(file).catch(() => {});
     throw Object.assign(new Error(`pinterest imagen: ${err.message}`), {
       userMsg: err.tooBig ? 'Esa imagen pesa más de 50MB.' : 'No pude bajar ese pin de Pinterest.',
     });
   }
   return { file, isVideo: ext === 'gif' };
+}
+
+async function saveResponseBodyLimited(body, file, maxBytes, timeoutMs = DOWNLOAD_TIMEOUT_MS) {
+  if (!body) throw new Error('La respuesta no contiene un archivo.');
+  let bytes = 0;
+  const limiter = new Transform({
+    transform(chunk, _encoding, callback) {
+      bytes += chunk.length;
+      if (bytes > maxBytes) return callback(Object.assign(new Error('muy grande'), { tooBig: true }));
+      callback(null, chunk);
+    },
+  });
+  const output = createWriteStream(file, { flags: 'wx', mode: 0o600 });
+  let outputCreated = false;
+  output.once('open', () => { outputCreated = true; });
+  try {
+    await pipeline(
+      Readable.fromWeb(body),
+      limiter,
+      output,
+      { signal: AbortSignal.timeout(timeoutMs) },
+    );
+    return bytes;
+  } catch (error) {
+    if (outputCreated) await fsp.unlink(file).catch(() => {});
+    throw error;
+  }
 }
 
 /** Código del post (/p/, /reel/, /tv/). Los links /share/ se siguen hasta el post. */
@@ -452,6 +478,6 @@ async function buildLinkFilter(file, full) {
 
 module.exports = {
   findLink, isAllowedLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG,
-  runWithDirectorySizeLimit,
+  runWithDirectorySizeLimit, saveResponseBodyLimited,
   SITES_TEXT, videoFormatSelector, stickerDownloadArgs,
 };
