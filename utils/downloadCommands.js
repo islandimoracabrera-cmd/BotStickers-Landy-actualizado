@@ -7,7 +7,11 @@ const { existsSync } = require('fs');
 const os = require('os');
 const { filepathTemp } = require('./common');
 const { resolveFfmpegPath } = require('./ffmpegBin');
-const { downloadLink } = require('./linkMedia');
+const { execFfmpeg } = require('./ffmpegQueue');
+const {
+  downloadLink, runWithDirectorySizeLimit, MAX_YTDLP_SOURCE_BYTES,
+  MAX_YTDLP_TEMP_BYTES, MAX_AUDIO_TEMP_BYTES,
+} = require('./linkMedia');
 const { probeMediaInfo } = require('./stickerAudio');
 const {
   MAX_VIDEO_DOWNLOAD_BYTES, MAX_VIDEO_DOWNLOAD_SECONDS, shouldNormalizeVideo,
@@ -29,9 +33,9 @@ function ytDlpPath() {
   return existsSync(local) ? local : existsSync(user) ? user : 'yt-dlp';
 }
 
-function run(bin, args, timeout = TIMEOUT) {
+function runFfmpeg(args, timeout = VIDEO_PROCESS_TIMEOUT) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+    execFfmpeg(resolveFfmpegPath(), args, { timeout, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         err.stderr = String(stderr || '');
         reject(err);
@@ -56,15 +60,19 @@ async function downloadYoutube(url, audio = false) {
     '--js-runtimes', 'node', '--remote-components', 'ejs:github',
     ...(audio
       ? ['--max-filesize', '50M', '-x', '--audio-format', 'mp3', '--audio-quality', '128K']
-      : ['--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '-S', 'res:360', '-f', 'bv*+ba/b', '--merge-output-format', 'mp4']),
+      : ['--max-filesize', `${Math.floor(MAX_YTDLP_SOURCE_BYTES / (1024 * 1024))}M`, '--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '-S', 'res:360', '-f', 'bv*+ba/b', '--merge-output-format', 'mp4']),
     '--ffmpeg-location', resolveFfmpegPath(),
     '-o', `${base}.%(ext)s`,
     '--print', 'after_move:filepath',
     '--', url,
   ];
   try {
-    const output = await run(ytDlpPath(), args, audio ? TIMEOUT : VIDEO_TIMEOUT);
-    const file = output.trim().split('\n').pop()?.trim();
+    const { stdout } = await runWithDirectorySizeLimit(
+      execFile, ytDlpPath(), args, audio ? TIMEOUT : VIDEO_TIMEOUT,
+      path.dirname(base), audio ? MAX_AUDIO_TEMP_BYTES : MAX_YTDLP_TEMP_BYTES,
+      100, `${path.basename(base)}.`,
+    );
+    const file = stdout.trim().split('\n').pop()?.trim();
     if (!file || !existsSync(file)) throw new Error('yt-dlp no dejó el archivo descargado.');
     const stat = await fs.stat(file);
     if (audio && stat.size > MAX_AUDIO_BYTES) throw new Error('El archivo de audio pesa más de 50MB.');
@@ -72,6 +80,7 @@ async function downloadYoutube(url, audio = false) {
   } catch (err) {
     await removeTempOutputs(base);
     if (err.code === 'ENOENT') throw new Error(`Falta yt-dlp. Instálalo con: ${YTDLP_INSTALL}`);
+    if (err.tooBig) throw new Error(`La descarga superó el límite de archivos temporales de ${audio ? 100 : 768} MiB y se detuvo para proteger el espacio del dispositivo.`);
     if (err.killed) throw new Error('La descarga tardó demasiado.');
     const detail = String(err.stderr || err.message || '').toLowerCase();
     if (detail.includes('http error 429') || detail.includes('too many requests')) {
@@ -79,6 +88,11 @@ async function downloadYoutube(url, audio = false) {
     }
     if (detail.includes('http error 403') || detail.includes('forbidden')) {
       throw new Error('YouTube rechazó esta descarga (HTTP 403). Prueba con otro video público o espera unos minutos.');
+    }
+    if (detail.includes('max-filesize') || detail.includes('larger than max')) {
+      throw new Error(audio
+        ? 'La fuente de audio supera el límite temporal seguro de 50 MiB. Prueba con otra fuente.'
+        : 'La fuente supera el límite temporal seguro de 512 MiB. Prueba con una versión más ligera del video.');
     }
     if (detail.includes('failed to extract any player response') || detail.includes('no supported javascript runtime')) {
       throw new Error('YouTube no entregó los datos del video. Actualiza yt-dlp con "pkg upgrade -y yt-dlp" y prueba con otro video público.');
@@ -103,7 +117,7 @@ async function fitVideoWithinLimits(result) {
 
   const output = filepathTemp('download_video_limited', '.mp4');
   try {
-    await run(resolveFfmpegPath(), [
+    await runFfmpeg([
       '-hide_banner', '-loglevel', 'error', '-y', '-i', result.file,
       '-t', String(MAX_VIDEO_DOWNLOAD_SECONDS), '-map', '0:v:0', '-map', '0:a:0?',
       '-vf', "scale=w='min(640,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",

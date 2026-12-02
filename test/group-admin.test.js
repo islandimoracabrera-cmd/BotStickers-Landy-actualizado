@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isGroupAdmin } = require('../plugins/extra');
+const { isGroupAdmin, shouldDeleteLinkedMessage } = require('../plugins/extra');
 
 const metadata = { participants: [
   { id: '50211111111@s.whatsapp.net', admin: 'admin' },
@@ -19,6 +19,18 @@ test('no considera administrador a un miembro común ni a un remitente ausente',
   assert.equal(isGroupAdmin(metadata, { key: { participant: '50222222222@s.whatsapp.net' } }), false);
   assert.equal(isGroupAdmin(metadata, { key: {} }), false);
   assert.equal(isGroupAdmin({ participants: [] }, { key: { participant: '50211111111@s.whatsapp.net' } }), false);
+});
+
+test('!antilink solo borra mensajes de miembros si el bot es administrador', () => {
+  const botAdmin = { ...metadata, participants: [
+    ...metadata.participants,
+    { id: '99999999999@s.whatsapp.net', admin: 'admin' },
+  ] };
+  const sock = { user: { id: '99999999999:2@s.whatsapp.net' } };
+  assert.equal(shouldDeleteLinkedMessage(botAdmin, { key: { participant: '50222222222@s.whatsapp.net' } }, sock), true);
+  assert.equal(shouldDeleteLinkedMessage(botAdmin, { key: { participant: '50211111111@s.whatsapp.net' } }, sock), false);
+  assert.equal(shouldDeleteLinkedMessage(metadata, { key: { participant: '50222222222@s.whatsapp.net' } }, sock), false);
+  assert.equal(shouldDeleteLinkedMessage(botAdmin, { key: { participant: '50222222222@s.whatsapp.net', fromMe: true } }, sock), false);
 });
 
 test('el handler !tagall rechaza a miembros comunes y permite a un admin', async () => {

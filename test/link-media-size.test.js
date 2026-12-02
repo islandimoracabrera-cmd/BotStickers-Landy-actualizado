@@ -5,7 +5,14 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { runWithDirectorySizeLimit } = require('../utils/linkMedia');
+const { runWithDirectorySizeLimit, stickerDownloadArgs, MAX_YTDLP_SOURCE_BYTES } = require('../utils/linkMedia');
+
+test('yt-dlp usa un límite temporal mayor que el máximo de salida para permitir normalización', () => {
+  assert.equal(MAX_YTDLP_SOURCE_BYTES, 512 * 1024 * 1024);
+  for (const args of [stickerDownloadArgs(false, true), stickerDownloadArgs(true, true)]) {
+    assert.ok(args.includes('512M'));
+  }
+});
 
 test('la descarga de Instagram se cancela cuando el archivo supera el máximo', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ig-download-limit-'));
@@ -38,6 +45,23 @@ test('la descarga de Instagram permite un archivo exactamente del tamaño máxim
     const result = await runWithDirectorySizeLimit(runner, 'instaloader', [], 1000, dir, 1024, 5);
     assert.equal(result.stdout, 'ok');
     assert.equal(killed, false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('el límite por prefijo suma las partes de una descarga sin contar archivos ajenos', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'download-prefix-limit-'));
+  const runner = (_bin, _args, _options, callback) => {
+    fs.writeFileSync(path.join(dir, 'unrelated.bin'), Buffer.alloc(4096));
+    fs.writeFileSync(path.join(dir, 'active.part'), Buffer.alloc(600));
+    fs.writeFileSync(path.join(dir, 'active.mp4'), Buffer.alloc(424));
+    setTimeout(() => callback(null, 'ok', ''), 30);
+    return { kill() {} };
+  };
+  try {
+    const result = await runWithDirectorySizeLimit(runner, 'yt-dlp', [], 1000, dir, 1024, 5, 'active.');
+    assert.equal(result.stdout, 'ok');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

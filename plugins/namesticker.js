@@ -4,6 +4,23 @@ const { getMessageContent } = require('../utils/common');
 const logger = require('../utils/logger');
 const { sendSoundSticker, findSoundStickerAudio } = require('../utils/soundSticker');
 const zlib = require('zlib');
+const MAX_STICKER_INPUT_BYTES = 16 * 1024 * 1024;
+const MAX_SOUND_INPUT_BYTES = 16 * 1024 * 1024;
+
+async function collectLimited(stream, maxBytes) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of stream) {
+    size += chunk.length;
+    if (size > maxBytes) {
+      const error = new Error(`El archivo supera el límite de ${maxBytes} bytes.`);
+      error.code = 'EMEDIA_TOO_LARGE';
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, size);
+}
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -157,20 +174,19 @@ function readExifJson(exif) {
 }
 
 async function downloadSticker(stickerMsgObj) {
+  if (Number(stickerMsgObj?.fileLength) > MAX_STICKER_INPUT_BYTES) throw new Error('El sticker supera el límite de tamaño admitido.');
   const stream = await downloadContentFromMessage(stickerMsgObj, 'sticker');
-  const chunks = [];
-  for await (const chunk of stream) chunks.push(chunk);
-  return { buf: Buffer.concat(chunks), meta: stickerMsgObj };
+  return { buf: await collectLimited(stream, MAX_STICKER_INPUT_BYTES), meta: stickerMsgObj };
 }
 
 async function downloadAudio(audioMsg) {
   try {
+    if (Number(audioMsg?.fileLength) > MAX_SOUND_INPUT_BYTES) throw new Error('El audio supera el límite de tamaño admitido.');
     const stream = await downloadContentFromMessage(audioMsg, 'audio');
-    const chunks = [];
-    for await (const chunk of stream) chunks.push(chunk);
-    const buf = Buffer.concat(chunks);
+    const buf = await collectLimited(stream, MAX_SOUND_INPUT_BYTES);
     return buf.length ? buf : null;
   } catch (e) {
+    if (e.code === 'EMEDIA_TOO_LARGE') throw e;
     logger.warn(`[s-name] No se pudo bajar el audio del sticker: ${e.message}`);
     return null;
   }
@@ -276,4 +292,5 @@ module.exports = {
   command: '!s-name',
   handler,
   modifyWasMetadata,
+  collectLimited,
 };

@@ -29,6 +29,10 @@ test('no oculta JSON corrupto ni estructuras de ajustes inválidas', () => {
     assert.throws(() => loadSettings(file), /objeto JSON/);
     fs.writeFileSync(file, JSON.stringify({ allowedGroups: 'no-es-lista' }));
     assert.throws(() => loadSettings(file), /allowedGroups/);
+    fs.writeFileSync(file, JSON.stringify({ allowedGroups: [null] }));
+    assert.throws(() => loadSettings(file), /JID de grupo/);
+    fs.writeFileSync(file, JSON.stringify({ newWelcomeGroups: { '123@g.us': 'on' } }));
+    assert.throws(() => loadSettings(file), /valores booleanos/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

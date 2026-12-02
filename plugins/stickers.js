@@ -132,13 +132,15 @@ function wrapText(text) {
   const lines = [];
   let current = '';
   for (const word of text.split(/\s+/)) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length <= MAX_CHARS_PER_LINE) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word.slice(0, MAX_CHARS_PER_LINE);
+    const chars = Array.from(word);
+    if (current && Array.from(`${current} ${word}`).length <= MAX_CHARS_PER_LINE) {
+      current = `${current} ${word}`;
+      continue;
     }
+    if (current) lines.push(current);
+    current = '';
+    while (chars.length > MAX_CHARS_PER_LINE) lines.push(chars.splice(0, MAX_CHARS_PER_LINE).join(''));
+    current = chars.join('');
   }
   if (current) lines.push(current);
   return lines;
@@ -537,4 +539,5 @@ module.exports = {
   command: '!s',
   aliases: ['!sticker', '!stiker', '!s+a', '!qc', '!qc2', '!texto'],
   handler,
+  wrapText,
 };

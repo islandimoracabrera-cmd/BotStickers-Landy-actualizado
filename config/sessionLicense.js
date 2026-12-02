@@ -31,16 +31,45 @@ function isSessionExpired(license, now = Date.now()) {
   return license?.expiresAt != null && Number.isFinite(Number(license.expiresAt)) && Number(now) >= Number(license.expiresAt);
 }
 
+function sessionLicenseError(code, message, cause) {
+  return Object.assign(new Error(message, cause ? { cause } : undefined), { code });
+}
+
 function createSessionLicenseStore(file = SESSION_LICENSE_FILE) {
   function read() {
+    let raw;
     try {
-      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-      const days = validateSessionDays(data?.days);
-      if (data.startedAt == null && data.expiresAt == null) return createSessionLicense(days);
-      return createSessionLicense(days, data.startedAt);
-    } catch {
-      return null;
+      raw = fs.readFileSync(file, 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw sessionLicenseError('SESSION_LICENSE_READ', `No se pudo leer la licencia de sesión: ${error.message}`, error);
     }
+    let data;
+    try { data = JSON.parse(raw); }
+    catch (error) {
+      throw sessionLicenseError('SESSION_LICENSE_CORRUPT', `El archivo de licencia no contiene JSON válido: ${error.message}`, error);
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw sessionLicenseError('SESSION_LICENSE_INVALID', 'El archivo de licencia debe ser un objeto JSON.');
+    }
+    let days;
+    try { days = validateSessionDays(data.days); }
+    catch (error) {
+      throw sessionLicenseError('SESSION_LICENSE_INVALID', `La licencia tiene un plazo inválido: ${error.message}`, error);
+    }
+    if (data.startedAt === null && data.expiresAt === null) return createSessionLicense(days);
+    if (data.startedAt == null || data.expiresAt == null) {
+      throw sessionLicenseError('SESSION_LICENSE_INVALID', 'La licencia debe tener ambas fechas activas o ninguna.');
+    }
+    let active;
+    try { active = createSessionLicense(days, data.startedAt); }
+    catch (error) {
+      throw sessionLicenseError('SESSION_LICENSE_INVALID', `La fecha de inicio de la licencia es inválida: ${error.message}`, error);
+    }
+    if (Number(data.expiresAt) !== active.expiresAt) {
+      throw sessionLicenseError('SESSION_LICENSE_INVALID', 'La fecha de vencimiento no coincide con la duración guardada.');
+    }
+    return active;
   }
 
   function write(record) {
@@ -89,6 +118,7 @@ module.exports = {
   createSessionLicense,
   isSessionExpired,
   createSessionLicenseStore,
+  sessionLicenseError,
   readSessionLicense: defaultStore.read,
   setSessionDays: defaultStore.setDays,
   activateSessionLicense: defaultStore.activate,

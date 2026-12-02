@@ -50,3 +50,20 @@ test('guarda los días pendientes y conserva la fecha de inicio al reiniciar', (
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('una licencia corrupta o inconsistente no se interpreta como licencia ausente', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bot-session-license-'));
+  const file = path.join(dir, 'config', 'session-license.json');
+  const store = createSessionLicenseStore(file);
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{');
+    assert.throws(() => store.read(), (error) => error.code === 'SESSION_LICENSE_CORRUPT');
+    const inconsistent = JSON.stringify({ days: 30, startedAt: 1_800_000_000_000, expiresAt: 1 });
+    fs.writeFileSync(file, inconsistent);
+    assert.throws(() => store.read(), (error) => error.code === 'SESSION_LICENSE_INVALID');
+    assert.equal(fs.readFileSync(file, 'utf8'), inconsistent);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

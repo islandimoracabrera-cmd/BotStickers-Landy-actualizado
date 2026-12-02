@@ -146,3 +146,26 @@ test('!bienvenida on publica el perfil completo del nuevo miembro y off la desac
     setSetting('newWelcomeGroups', restored);
   }
 });
+
+test('!antilink elimina enlaces de miembros no administradores cuando el bot tiene permisos', async () => {
+  const groupJid = 'audit-antilink-group@g.us';
+  const member = '50200000000@s.whatsapp.net';
+  const bot = '50299999999@s.whatsapp.net';
+  const sent = [];
+  const sock = {
+    user: { id: bot },
+    async groupMetadata() { return { participants: [{ id: member }, { id: bot, admin: 'admin' }] }; },
+    async sendMessage(...args) { sent.push(args); },
+  };
+  const command = { key: { remoteJid: groupJid, participant: bot } };
+  try {
+    await extraPlugin.handler(command, sock, async () => {}, true, '!antilink on');
+    await extraPlugin.onMessage({
+      key: { remoteJid: groupJid, participant: member, id: 'linked-message' },
+      message: { conversation: 'mira https://example.invalid' },
+    }, sock);
+    assert.deepEqual(sent[0][1], { delete: { remoteJid: groupJid, participant: member, id: 'linked-message' } });
+  } finally {
+    await extraPlugin.handler(command, sock, async () => {}, true, '!antilink off');
+  }
+});

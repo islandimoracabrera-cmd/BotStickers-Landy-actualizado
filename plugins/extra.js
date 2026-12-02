@@ -11,10 +11,26 @@ const { convertReplyToMp3 } = require('../utils/convertCommands');
 const { createSingleFlight } = require('../utils/singleFlight');
 const { normalizeJid } = require('../utils/jid');
 
+function validateBotData(value) {
+  const isRecord = (item) => item !== null && typeof item === 'object' && !Array.isArray(item);
+  if (!isRecord(value.chat) || !isRecord(value.rpg)) {
+    throw new TypeError('chat y rpg deben ser objetos.');
+  }
+  for (const [jid, state] of Object.entries(value.chat)) {
+    if (!jid || !isRecord(state)) throw new TypeError(`El estado del chat ${jid || '(vacío)'} debe ser un objeto.`);
+  }
+  for (const [jid, profile] of Object.entries(value.rpg)) {
+    if (!jid || !isRecord(profile)) throw new TypeError(`El perfil ${jid || '(vacío)'} debe ser un objeto.`);
+    if (profile.inventory !== undefined && !Array.isArray(profile.inventory)) {
+      throw new TypeError(`El inventario del perfil ${jid} debe ser una lista.`);
+    }
+  }
+}
+
 const store = createStore('bot-data.json', {
   chat: {},
   rpg: {},
-});
+}, { validate: validateBotData });
 const data = store.data;
 const lastLinkWarning = new Map();
 let greetingTimer = null;
@@ -480,6 +496,14 @@ async function groupMetadata(sock, jid) {
   try { return await sock.groupMetadata(jid); } catch { return null; }
 }
 
+function shouldDeleteLinkedMessage(metadata, message, sock) {
+  if (message?.key?.fromMe || isGroupAdmin(metadata, message)) return false;
+  const ownIds = [sock?.user?.id, sock?.user?.lid, sock?.user?.jid].filter(Boolean).map(normalizeJid);
+  return (metadata?.participants || []).some((participant) => participant?.admin
+    && [participant.id, participant.jid, participant.phoneNumber, participant.lid]
+      .filter(Boolean).map(normalizeJid).some((id) => ownIds.includes(id)));
+}
+
 function receiptKey(key) {
   if (!key?.remoteJid || !key?.id) return null;
   return `${key.remoteJid}:${key.id}`;
@@ -724,7 +748,16 @@ async function onMessage(message, sock) {
   const now = Date.now();
   if (now - (lastLinkWarning.get(jid) || 0) < 60 * 1000) return;
   lastLinkWarning.set(jid, now);
-  try { await sock.sendMessage(jid, { text: 'Aviso: los enlaces están restringidos en este grupo.', mentions: [message.key.participant].filter(Boolean) }, { quoted: message }); } catch {}
+  const metadata = await groupMetadata(sock, jid);
+  if (shouldDeleteLinkedMessage(metadata, message, sock)) {
+    try {
+      await sock.sendMessage(jid, { delete: message.key });
+      return;
+    } catch (error) {
+      logger.warn(`!antilink no pudo eliminar el mensaje en ${jid}: ${error?.message || error}`);
+    }
+  }
+  try { await sock.sendMessage(jid, { text: 'Aviso: los enlaces están restringidos en este grupo. Para eliminar mensajes, el bot debe ser administrador.' }, { quoted: message }); } catch {}
 }
 
 async function runDailyGreetingOnce(sock, now = new Date(), dependencies = {}) {
@@ -775,4 +808,6 @@ module.exports = {
   runDailyGreeting,
   runDailyGreetingOnce,
   isGroupAdmin,
+  validateBotData,
+  shouldDeleteLinkedMessage,
 };

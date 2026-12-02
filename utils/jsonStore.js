@@ -14,6 +14,7 @@ function createStore(fileName, defaults = {}, options = {}) {
       throw new TypeError('el estado debe ser un objeto JSON');
     }
     data = { ...clone(defaults), ...parsed };
+    if (typeof options.validate === 'function') options.validate(data);
   } catch (error) {
     if (error.code === 'ENOENT') data = clone(defaults);
     else throw new Error(`No se pudo cargar el estado ${file} (${error.message}).`, { cause: error });

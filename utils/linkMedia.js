@@ -40,6 +40,10 @@ const YOUTUBE_HOSTS = ['youtube.com', 'youtu.be', 'youtube-nocookie.com'];
 const YT_ID_RE = /^[\w-]{11}$/;
 const SITES_TEXT = 'TikTok, Facebook, X, YouTube, Instagram o Pinterest';
 const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
+const MAX_YTDLP_SOURCE_BYTES = 512 * 1024 * 1024;
+const MAX_YTDLP_TEMP_BYTES = 768 * 1024 * 1024;
+const MAX_SOUND_STICKER_TEMP_BYTES = 160 * 1024 * 1024;
+const MAX_AUDIO_TEMP_BYTES = 100 * 1024 * 1024;
 const IG_SHORTCODE_RE = /\/(?:p|reels?|tv)\/([A-Za-z0-9_-]{5,})/;
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp']);
 const MISSING_MSG = `Falta yt-dlp. Instálalo con: ${process.env.PREFIX?.includes('com.termux') ? 'pkg install -y yt-dlp' : 'python3 -m pip install --user yt-dlp'}`;
@@ -137,7 +141,7 @@ function run(runner, bin, args, timeout) {
   });
 }
 
-function runWithDirectorySizeLimit(runner, bin, args, timeout, dir, maxBytes, pollMs = 100) {
+function runWithDirectorySizeLimit(runner, bin, args, timeout, dir, maxBytes, pollMs = 100, filePrefix = '') {
   return new Promise((resolve, reject) => {
     let child;
     let monitor;
@@ -149,9 +153,12 @@ function runWithDirectorySizeLimit(runner, bin, args, timeout, dir, maxBytes, po
       checking = true;
       try {
         const names = await fsp.readdir(dir);
+        let totalBytes = 0;
         for (const name of names) {
+          if (filePrefix && !name.startsWith(filePrefix)) continue;
           const stat = await fsp.stat(path.join(dir, name)).catch(() => null);
-          if (stat?.isFile() && stat.size > maxBytes) {
+          if (stat?.isFile()) totalBytes += stat.size;
+          if (totalBytes > maxBytes) {
             exceeded = true;
             child?.kill('SIGTERM');
             killTimer = setTimeout(() => child?.kill('SIGKILL'), 1500);
@@ -167,7 +174,7 @@ function runWithDirectorySizeLimit(runner, bin, args, timeout, dir, maxBytes, po
         if (monitor) clearInterval(monitor);
         if (killTimer) clearTimeout(killTimer);
         if (exceeded) {
-          const error = new Error('instagram: archivo superó el máximo durante la descarga');
+          const error = new Error('archivo superó el máximo temporal durante la descarga');
           error.tooBig = true;
           error.stderr = String(stderr || '');
           return reject(error);
@@ -200,9 +207,9 @@ function videoFormatSelector(withSound, forDownload) {
 }
 
 function stickerDownloadArgs(withSound, forDownload) {
-  if (forDownload) return ['--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '--break-match-filters', '!is_live'];
+  if (forDownload) return ['--max-filesize', '512M', '--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '--break-match-filters', '!is_live'];
   if (withSound) return ['--max-filesize', '80M', '--break-match-filters', '!is_live'];
-  return ['--download-sections', `*0-${MAX_STICKER_VIDEO_SECONDS}`, '--break-match-filters', '!is_live'];
+  return ['--max-filesize', '512M', '--download-sections', `*0-${MAX_STICKER_VIDEO_SECONDS}`, '--break-match-filters', '!is_live'];
 }
 
 function downloadError(err, { withSound = false } = {}) {
@@ -214,7 +221,10 @@ function downloadError(err, { withSound = false } = {}) {
   }
   else if (err.code === 101) e.userMsg = 'No se pueden crear stickers desde transmisiones en vivo.';
   else if (err.killed) e.userMsg = 'El link tardó demasiado en bajar. Prueba con otro.';
-  else if (msg.includes('max-filesize') || msg.includes('larger than max')) e.userMsg = 'El sitio impidió descargar ese video. Prueba con otro enlace.';
+  else if (err.tooBig) e.userMsg = `La descarga superó el límite temporal de ${withSound ? 160 : 768} MiB y se detuvo para proteger el espacio del dispositivo.`;
+  else if (msg.includes('max-filesize') || msg.includes('larger than max')) e.userMsg = withSound
+    ? 'El video supera el límite de fuente de 80 MiB para !s+a. Prueba con un video más ligero.'
+    : 'La fuente supera el límite temporal seguro de 512 MiB. Prueba con una versión más ligera del video.';
   else if (msg.includes('http error 429') || msg.includes('http error 403')) e.userMsg = 'El sitio está limitando las descargas. Prueba otra vez en unos minutos.';
   else if (msg.includes('private') || msg.includes('login') || msg.includes('cookies')) e.userMsg = 'Ese video es privado o pide iniciar sesión.';
   else if (msg.includes('unsupported url')) e.userMsg = `No reconozco ese link. Prueba con ${SITES_TEXT}.`;
@@ -259,10 +269,14 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
   try {
     let out;
     try {
-      out = await run(execFile, ytDlpPath(), args, COMMAND_DOWNLOAD_TIMEOUT_MS);
+      out = await runWithDirectorySizeLimit(
+        execFile, ytDlpPath(), args, COMMAND_DOWNLOAD_TIMEOUT_MS,
+        path.dirname(base), withSound ? MAX_SOUND_STICKER_TEMP_BYTES : MAX_YTDLP_TEMP_BYTES,
+        100, `${path.basename(base)}.`,
+      );
     } catch (err) {
       if (isInstagramLink(url) && forDownload && !err.killed) {
-        return await downloadInstagram(url, MAX_VIDEO_DOWNLOAD_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
+        return await downloadInstagram(url, MAX_YTDLP_SOURCE_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
       }
       if (isPinterestLink(url) && /no video formats/i.test(err.stderr || '')) {
         const printed = (err.stdout || '').trim().split('\n').pop()?.trim();
@@ -273,13 +287,13 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
     }
     const file = out.stdout.trim().split('\n').pop()?.trim();
     if (!file) {
-      if (isInstagramLink(url) && forDownload) return await downloadInstagram(url, MAX_VIDEO_DOWNLOAD_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
+      if (isInstagramLink(url) && forDownload) return await downloadInstagram(url, MAX_YTDLP_SOURCE_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
       throw Object.assign(new Error('yt-dlp no bajó el archivo'), {
         userMsg: 'No pude descargar ese video. Prueba con otro enlace.',
       });
     }
     if (!existsSync(file)) {
-      if (isInstagramLink(url) && forDownload) return await downloadInstagram(url, MAX_VIDEO_DOWNLOAD_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
+      if (isInstagramLink(url) && forDownload) return await downloadInstagram(url, MAX_YTDLP_SOURCE_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
       throw Object.assign(new Error('yt-dlp no dejó archivo'), { userMsg: 'No pude bajar ese link.' });
     }
     const ext = path.extname(file).slice(1).toLowerCase();
@@ -479,5 +493,6 @@ async function buildLinkFilter(file, full) {
 module.exports = {
   findLink, isAllowedLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG,
   runWithDirectorySizeLimit, saveResponseBodyLimited,
-  SITES_TEXT, videoFormatSelector, stickerDownloadArgs,
+  SITES_TEXT, videoFormatSelector, stickerDownloadArgs, MAX_YTDLP_SOURCE_BYTES,
+  MAX_YTDLP_TEMP_BYTES, MAX_SOUND_STICKER_TEMP_BYTES, MAX_AUDIO_TEMP_BYTES,
 };

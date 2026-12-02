@@ -6,6 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createStore } = require('../utils/jsonStore');
+const { validateBotData } = require('../plugins/extra');
 
 test('inicializa un store nuevo con defaults y persiste mediante archivo temporal', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'json-store-'));
@@ -32,4 +33,31 @@ test('un estado JSON corrupto o no-objeto no se interpreta silenciosamente como 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('aplica el validador específico al estado ya combinado con defaults', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'json-store-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ chat: null }));
+    assert.throws(() => createStore('state.json', { chat: {}, rpg: {} }, {
+      directory: dir,
+      validate(data) {
+        if (!data.chat || typeof data.chat !== 'object' || Array.isArray(data.chat)) {
+          throw new TypeError('chat debe ser objeto');
+        }
+      },
+    }), /chat debe ser objeto/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rechaza nodos anidados inválidos en chat y RPG', () => {
+  assert.doesNotThrow(() => validateBotData({ chat: { 'x@g.us': {} }, rpg: { '1@s.whatsapp.net': { inventory: [] } } }));
+  for (const invalid of [
+    { chat: null, rpg: {} },
+    { chat: { 'x@g.us': null }, rpg: {} },
+    { chat: {}, rpg: { '1@s.whatsapp.net': null } },
+    { chat: {}, rpg: { '1@s.whatsapp.net': { inventory: {} } } },
+  ]) assert.throws(() => validateBotData(invalid), TypeError);
 });

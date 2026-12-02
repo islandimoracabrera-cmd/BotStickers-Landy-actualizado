@@ -29,6 +29,24 @@ test('las reservas concurrentes respetan el tope horario de grupos grandes', asy
   }
 });
 
+test('la cuota de grupo se aplica de forma conservadora si la metadata no está disponible', async () => {
+  const previousLimit = getSetting('messageLimitEnabled');
+  const quota = global.__sendQuota;
+  quota.all.length = 0;
+  quota.largeGroups.clear();
+  setSetting('messageLimitEnabled', true);
+  try {
+    const group = 'audit-unknown-metadata@g.us';
+    const results = await Promise.all(Array.from({ length: LARGE_GROUP_PER_HOUR + 1 }, () => reserveQuota(group, async () => null)));
+    assert.equal(results.filter(Boolean).length, LARGE_GROUP_PER_HOUR);
+    assert.equal(quota.largeGroups.get(group).length, LARGE_GROUP_PER_HOUR);
+  } finally {
+    quota.all.length = 0;
+    quota.largeGroups.clear();
+    setSetting('messageLimitEnabled', previousLimit);
+  }
+});
+
 test('revierte la reserva global y del grupo si falla el envío real', async () => {
   const previousLimit = getSetting('messageLimitEnabled');
   const quota = global.__sendQuota;

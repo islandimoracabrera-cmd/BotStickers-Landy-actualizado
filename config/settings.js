@@ -14,6 +14,22 @@ const DEFAULTS = {
   packAuthor: null,
 };
 
+function validateSettings(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('La configuración debe ser un objeto JSON.');
+  if (!Array.isArray(value.allowedGroups)) throw new TypeError('allowedGroups debe ser una lista.');
+  if (value.allowedGroups.some((jid) => typeof jid !== 'string' || !jid.endsWith('@g.us'))) {
+    throw new TypeError('Cada elemento de allowedGroups debe ser un JID de grupo.');
+  }
+  for (const name of ['newWelcomeGroups', 'dailyGreetingGroups']) {
+    const groups = value[name];
+    if (!groups || typeof groups !== 'object' || Array.isArray(groups)) throw new TypeError(`${name} debe ser un objeto.`);
+    if (Object.values(groups).some((enabled) => typeof enabled !== 'boolean')) {
+      throw new TypeError(`${name} solo puede contener valores booleanos.`);
+    }
+  }
+  return value;
+}
+
 function load(file = SETTINGS_FILE) {
   let raw;
   try {
@@ -29,50 +45,51 @@ function load(file = SETTINGS_FILE) {
     throw new TypeError('La configuración debe ser un objeto JSON.');
   }
   const merged = { ...DEFAULTS, ...data };
-  if (!Array.isArray(merged.allowedGroups)) throw new TypeError('allowedGroups debe ser una lista.');
-  if (!merged.newWelcomeGroups || typeof merged.newWelcomeGroups !== 'object' || Array.isArray(merged.newWelcomeGroups)) {
-    throw new TypeError('newWelcomeGroups debe ser un objeto.');
-  }
-  if (!merged.dailyGreetingGroups || typeof merged.dailyGreetingGroups !== 'object' || Array.isArray(merged.dailyGreetingGroups)) {
-    throw new TypeError('dailyGreetingGroups debe ser un objeto.');
-  }
-  return merged;
+  return validateSettings(merged);
 }
 
 const settings = load();
 
-function save() {
+const clone = (value) => JSON.parse(JSON.stringify(value));
+function save(next) {
+  validateSettings(next);
   const tempFile = `${SETTINGS_FILE}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(tempFile, JSON.stringify(settings, null, 2), { mode: 0o600 });
+    fs.writeFileSync(tempFile, JSON.stringify(next, null, 2), { mode: 0o600 });
     fs.renameSync(tempFile, SETTINGS_FILE);
   } catch (error) {
     try { fs.unlinkSync(tempFile); } catch {}
     throw error;
   }
+  for (const key of Object.keys(settings)) delete settings[key];
+  Object.assign(settings, next);
 }
 
 function getSetting(name) {
-  return settings[name];
+  const value = settings[name];
+  return value && typeof value === 'object' ? clone(value) : value;
 }
 
 function setSetting(name, value) {
-  settings[name] = value;
-  save();
+  const next = clone(settings);
+  next[name] = clone(value);
+  save(next);
 }
 
 function allowGroup(id) {
   if (settings.allowedGroups.includes(id)) return false;
-  settings.allowedGroups.push(id);
-  save();
+  const next = clone(settings);
+  next.allowedGroups.push(id);
+  save(next);
   return true;
 }
 
 function removeGroup(id) {
   const i = settings.allowedGroups.indexOf(id);
   if (i < 0) return false;
-  settings.allowedGroups.splice(i, 1);
-  save();
+  const next = clone(settings);
+  next.allowedGroups.splice(i, 1);
+  save(next);
   return true;
 }
 

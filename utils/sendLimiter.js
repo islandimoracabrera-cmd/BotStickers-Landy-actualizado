@@ -38,9 +38,17 @@ async function reserveQuotaUnlocked(jid, getGroupSize) {
   let now = Date.now();
   prune(now);
   if (quota.all.length >= GLOBAL_PER_HOUR) return null;
-  let large = false;
-  if (jid?.endsWith('@g.us') && getGroupSize) {
-    try { large = Number(await getGroupSize(jid)) > 50; } catch {}
+  // Sin metadata se aplica el límite más conservador para que un fallo de
+  // consulta no permita saltarse la cuota de un grupo grande.
+  let large = Boolean(jid?.endsWith('@g.us'));
+  if (large && getGroupSize) {
+    try {
+      const rawSize = await getGroupSize(jid);
+      if (rawSize !== null && rawSize !== undefined && rawSize !== '') {
+        const size = Number(rawSize);
+        if (Number.isFinite(size) && size >= 0) large = size > 50;
+      }
+    } catch {}
   }
   now = Date.now();
   prune(now);

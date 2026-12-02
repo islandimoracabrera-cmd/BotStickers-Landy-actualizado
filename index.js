@@ -243,7 +243,11 @@ async function handleMessage(message) {
   const senderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
   const owner = isSessionIdentity(message) || isOwnerMessage(message.key, senderId);
   if (!owner && plugin.ownerOnly) return reply('Este comando solo está disponible para el dueño del bot.');
-  if (!owner && !isChatAllowed(isGroup, chatId)) return;
+  if (!owner && !isChatAllowed(isGroup, chatId)) {
+    return reply(isGroup
+      ? 'El bot está conectado, pero este grupo no está autorizado. Pide al dueño que escriba !permitir aquí (o !permitir <número> desde privado); el dueño puede consultar !listagrupos.'
+      : 'Los comandos por privado están desactivados por el dueño del bot.');
+  }
 
   if (!owner && OWNER_MENU_COMMANDS.has(cmd)) return reply('Este menú y sus opciones solo están disponibles para el dueño del bot. Usa !cm1 para ver los comandos públicos.');
   if (!owner && !PUBLIC_COMMANDS.has(cmd)) return reply(`Ese comando no está disponible para integrantes. Usa !cm1 para ver los comandos públicos.`);
@@ -341,7 +345,13 @@ async function expireSession(currentSock) {
 
 function scheduleReconnect() {
   if (sessionExpired) return;
-  if (isSessionExpired(readSessionLicense())) {
+  let license;
+  try { license = readSessionLicense(); }
+  catch (error) {
+    logger.error(`No se reintentará la conexión porque la licencia de sesión requiere reparación manual: ${error.message}`);
+    return;
+  }
+  if (isSessionExpired(license)) {
     void expireSession(sock);
     return;
   }
@@ -352,7 +362,13 @@ function scheduleReconnect() {
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
     if (sessionExpired) return;
-    if (isSessionExpired(readSessionLicense())) {
+    let currentLicense;
+    try { currentLicense = readSessionLicense(); }
+    catch (error) {
+      logger.error(`Se pausó la reconexión: la licencia de sesión requiere reparación manual: ${error.message}`);
+      return;
+    }
+    if (isSessionExpired(currentLicense)) {
       void expireSession(sock);
       return;
     }
@@ -429,7 +445,10 @@ async function connectToWhatsApp() {
       cachedGroupMetadata,
     });
     installSendLimiter(currentSock, {
-      getGroupSize: async (jid) => (await cachedGroupMetadata(jid))?.participants?.length || 0,
+      getGroupSize: async (jid) => {
+        const metadata = await cachedGroupMetadata(jid);
+        return Array.isArray(metadata?.participants) ? metadata.participants.length : null;
+      },
     });
     trackSentMessages(currentSock);
     installGroupCache(currentSock);
@@ -484,6 +503,11 @@ async function connectToWhatsApp() {
         logger.warn(`Conexión cerrada. Código: ${code}. Detalle: ${error?.message || 'sin detalle'}.`);
         if (code === 403) logger.error('Código 403: WhatsApp suspendió este número.');
         if (code === 405) logger.error('Código 405: WhatsApp rechazó esta sesión o conexión. Detén el bot, elimina baileys_auth_info y vuelve a vincular si el error continúa.');
+        if (code === 405) {
+          logger.error('Se pausa la reconexión automática para no repetir una sesión que WhatsApp rechazó. Corrige la sesión y vuelve a iniciar manualmente.');
+          if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+          return;
+        }
         if (code === DisconnectReason.connectionReplaced) {
           logger.error('Código 440 (connectionReplaced): WhatsApp reemplazó esta conexión porque otra instancia está usando la misma sesión.');
           logger.error('Se pausa la reconexión automática para evitar que dos instancias sigan expulsándose. Detén todas las copias del bot y ejecuta npm start una sola vez. No borres baileys_auth_info por este error.');
@@ -529,6 +553,10 @@ async function connectToWhatsApp() {
     });
   } catch (error) {
     logger.error(`No se pudo iniciar la conexión: ${error?.stack || error}`);
+    if (String(error?.code || '').startsWith('SESSION_LICENSE_')) {
+      logger.error('La licencia está dañada o no se puede leer. Se detiene el arranque sin reiniciar el plazo; revisa o restaura config/session-license.json.');
+      return;
+    }
     scheduleReconnect();
   } finally {
     connectionInProgress = false;

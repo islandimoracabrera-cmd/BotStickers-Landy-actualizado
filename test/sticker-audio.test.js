@@ -45,10 +45,10 @@ test('!s+a descarga el origen hasta 80 MB y deja el recorte inicial a FFmpeg', (
   assert.deepEqual(args, ['--max-filesize', '80M', '--break-match-filters', '!is_live']);
   assert.ok(!args.includes('--download-sections'));
   assert.deepEqual(stickerDownloadArgs(false, false), [
-    '--download-sections', '*0-20', '--break-match-filters', '!is_live',
+    '--max-filesize', '512M', '--download-sections', '*0-20', '--break-match-filters', '!is_live',
   ]);
   assert.deepEqual(stickerDownloadArgs(false, true), [
-    '--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '--break-match-filters', '!is_live',
+    '--max-filesize', '512M', '--download-sections', `*0-${MAX_VIDEO_DOWNLOAD_SECONDS}`, '--break-match-filters', '!is_live',
   ]);
 });
 

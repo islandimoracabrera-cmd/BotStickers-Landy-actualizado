@@ -2,12 +2,12 @@
 
 const fs = require('fs');
 const fsp = require('fs/promises');
-const { execFile } = require('child_process');
 const { once } = require('events');
 const { finished } = require('stream/promises');
 const { filepathTemp, unwrapMessage } = require('./common');
 const { downloadContentFromMessage } = require('./baileys');
 const { resolveFfmpegPath } = require('./ffmpegBin');
+const { execFfmpeg } = require('./ffmpegQueue');
 const { MAX_VIDEO_DOWNLOAD_BYTES } = require('./videoDownloadLimits');
 const DOWNLOAD_TIMEOUT_MS = 90 * 1000;
 
@@ -71,7 +71,7 @@ async function downloadMedia(content, type, target, options = {}) {
 
 function runFfmpeg(args) {
   return new Promise((resolve, reject) => {
-    execFile(resolveFfmpegPath(), args, { timeout: 120000, maxBuffer: 1024 * 1024 }, (err, _out, stderr) => {
+    execFfmpeg(resolveFfmpegPath(), args, { timeout: 120000, maxBuffer: 1024 * 1024 }, (err, _out, stderr) => {
       if (err) return reject(new Error(String(stderr || err.message).trim().slice(-300)));
       resolve();
     });
