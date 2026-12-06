@@ -218,13 +218,14 @@ function originalVideoArgs(durationSeconds = null) {
     throw new RangeError('La duración de descarga debe ser un entero positivo en segundos.');
   }
   return [
+    '--js-runtimes', 'node', '--remote-components', 'ejs:github',
     '-f', 'bv*+ba/b', '--merge-output-format', 'mp4',
     ...(durationSeconds === null ? [] : ['--download-sections', `*0-${durationSeconds}`]),
     '--break-match-filters', '!is_live',
   ];
 }
 
-function downloadError(err, { withSound = false } = {}) {
+function downloadError(err, { withSound = false, original = false } = {}) {
   const msg = String(err.stderr || '').toLowerCase();
   const e = new Error(`yt-dlp: ${(err.stderr || err.message || '').trim().slice(-300)}`);
   if (err.code === 'ENOENT') {
@@ -233,7 +234,9 @@ function downloadError(err, { withSound = false } = {}) {
   }
   else if (err.code === 101) e.userMsg = 'No se pueden crear stickers desde transmisiones en vivo.';
   else if (err.killed) e.userMsg = 'El link tardó demasiado en bajar. Prueba con otro.';
-  else if (err.tooBig) e.userMsg = `La descarga superó el límite temporal de ${withSound ? 160 : 768} MiB y se detuvo para proteger el espacio del dispositivo.`;
+  else if (err.tooBig) e.userMsg = original
+    ? 'La descarga superó el límite temporal de 2 GiB y se detuvo para proteger el espacio del dispositivo.'
+    : `La descarga superó el límite temporal de ${withSound ? 160 : 768} MiB y se detuvo para proteger el espacio del dispositivo.`;
   else if (msg.includes('max-filesize') || msg.includes('larger than max')) e.userMsg = withSound
     ? 'El video supera el límite de fuente de 80 MiB para !s+a. Prueba con un video más ligero.'
     : 'La fuente supera el límite temporal seguro de 512 MiB. Prueba con una versión más ligera del video.';
@@ -297,7 +300,7 @@ async function downloadLink(url, { withSound = false, forDownload = false, origi
         result = await downloadPinterestImage(url, base, printed);
         return result;
       }
-      throw downloadError(err, { withSound });
+      throw downloadError(err, { withSound, original });
     }
     const file = out.stdout.trim().split('\n').pop()?.trim();
     if (!file) {

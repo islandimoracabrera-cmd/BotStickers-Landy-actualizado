@@ -130,10 +130,11 @@ solo los puede usar el dueño.
 
 ### Descarga de video
 
-El único comando para descargar videos es `!dcg <link> <duración>`. La duración
-puede ser `5 s`, `8 s`, `20 minutos`, `todo` o `completo`; si se omite la unidad,
-el número se interpreta en segundos. `todo` y `completo` solicitan el video
-entero. No se escala ni limita la resolución: se selecciona la mejor pista
+El único comando para descargar videos es `!dcg <link> [duración]`. Si omites
+la duración (`!dcg <link>`), se descarga el video completo. También puedes indicar
+`5 s`, `8 s`, `20 minutos`, `todo` o `completo`; si se omite la unidad numérica,
+se interpreta en segundos. `todo` y `completo` solicitan el video entero. No se
+escala ni limita la resolución: se selecciona la mejor pista
 disponible y no se recodifica para reducir calidad. La descarga temporal tiene
 un límite de almacenamiento de 2 GiB. El envío usa un stream para evitar cargar
 todo el archivo en memoria, pero WhatsApp puede rechazar archivos que excedan
