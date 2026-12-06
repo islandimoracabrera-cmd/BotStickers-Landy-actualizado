@@ -22,7 +22,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 84);
+  assert.equal(commands.size, 86);
 });
 
 test('los aliases antiguos con # no están registrados', () => {
@@ -32,6 +32,33 @@ test('los aliases antiguos con # no están registrados', () => {
     for (const command of [plugin.command, ...(plugin.aliases || [])]) commands.add(command);
   }
   for (const command of commands) assert.equal(command.startsWith('#'), false, command);
+});
+
+test('!menu y !menú responden en español; !options responde en inglés', async () => {
+  const sock = { user: { name: 'Owner' } };
+  const render = async (command) => {
+    let result;
+    await extraPlugin.handler(
+      { key: { remoteJid: 'test@s.whatsapp.net' } },
+      sock,
+      async (content) => { result = content; return { text: content }; },
+      false,
+      command,
+    );
+    return result;
+  };
+  const spanish = await render('!menú');
+  assert.ok(spanish.includes('*MENÚ COMPLETO*'));
+  assert.ok(spanish.includes('!grupo — datos del grupo'));
+  assert.equal(spanish.includes('*FULL MENU*'), false);
+  assert.equal(spanish.includes('group data'), false);
+  assert.equal(await render('!menu'), spanish);
+
+  const english = await render('!options');
+  assert.ok(english.includes('*FULL MENU*'));
+  assert.ok(english.includes('!grupo — group data'));
+  assert.equal(english.includes('*MENÚ COMPLETO*'), false);
+  assert.equal(english.includes('datos del grupo'), false);
 });
 
 test('el código solo se pide cuando Baileys ya entregó el evento QR', () => {
