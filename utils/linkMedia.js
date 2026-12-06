@@ -13,7 +13,7 @@ const os = require('os');
 const path = require('path');
 const { isIP } = require('node:net');
 const { filepathTemp } = require('./common');
-const { resolveFfmpegPath } = require('./ffmpegBin');
+const { resolveFfmpegPath, resolveFfprobePath } = require('./ffmpegBin');
 const { execFfmpeg } = require('./ffmpegQueue');
 const { MAX_STICKER_VIDEO_SECONDS } = require('./stickerAudio');
 const { MAX_VIDEO_DOWNLOAD_BYTES, MAX_VIDEO_DOWNLOAD_SECONDS } = require('./videoDownloadLimits');
@@ -281,6 +281,77 @@ function originalVideoArgs(durationSeconds = null) {
   ];
 }
 
+function isDcgCompatibleMediaInfo(info, file) {
+  const formatNames = String(info?.format?.format_name || '').split(',');
+  const streams = Array.isArray(info?.streams) ? info.streams : [];
+  const video = streams.find((stream) => stream.codec_type === 'video');
+  const audio = streams.find((stream) => stream.codec_type === 'audio');
+  return path.extname(file).toLowerCase() === '.mp4'
+    && formatNames.includes('mp4')
+    && video?.codec_name === 'h264'
+    && video?.pix_fmt === 'yuv420p'
+    && (!audio || (audio.codec_name === 'aac' && (!audio.profile || audio.profile === 'LC')));
+}
+
+async function ensureDcgCompatibleVideo(file, base) {
+  let info;
+  try {
+    const probed = await run(execFile, resolveFfprobePath(), [
+      '-v', 'error', '-show_entries', 'format=format_name:stream=codec_type,codec_name,pix_fmt,profile',
+      '-of', 'json', '--', file,
+    ], 30 * 1000);
+    info = JSON.parse(probed.stdout);
+  } catch (error) {
+    const message = error.code === 'ENOENT'
+      ? 'No encontré ffprobe. Reinstala ffmpeg en Termux y vuelve a probar.'
+      : 'No pude comprobar los códecs del video descargado.';
+    throw Object.assign(new Error(`ffprobe: ${error.message || error}`), { userMsg: message });
+  }
+  if (isDcgCompatibleMediaInfo(info, file)) return { file, isVideo: true };
+
+  const sourceSize = (await fsp.stat(file)).size;
+  const maxOutputBytes = MAX_DCG_TEMP_BYTES - sourceSize;
+  if (maxOutputBytes <= 0) {
+    throw Object.assign(new Error('No queda espacio temporal para normalizar el video.'), {
+      userMsg: 'El archivo original ya alcanzó el límite temporal de 2 GiB; no hay espacio para crear la versión compatible.',
+    });
+  }
+  if (!info?.streams?.some((stream) => stream.codec_type === 'video')) {
+    throw Object.assign(new Error('El archivo descargado no contiene una pista de video.'), {
+      userMsg: 'El enlace no produjo un video que se pueda convertir.',
+    });
+  }
+
+  const compatibleFile = `${base}.compatible.mp4`;
+  try {
+    await runWithDirectorySizeLimit(
+      execFfmpeg,
+      resolveFfmpegPath(),
+      [
+        '-hide_banner', '-loglevel', 'error', '-y', '-i', file,
+        '-map', '0:v:0', '-map', '0:a:0?', '-map_metadata', '0', '-map_chapters', '0',
+        '-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '256k',
+        '-movflags', '+faststart', '-sn', '-dn', compatibleFile,
+      ],
+      COMMAND_DOWNLOAD_TIMEOUT_MS,
+      path.dirname(compatibleFile),
+      maxOutputBytes,
+      100,
+      path.basename(compatibleFile),
+    );
+    return { file: compatibleFile, isVideo: true };
+  } catch (error) {
+    await fsp.unlink(compatibleFile).catch(() => {});
+    const userMsg = error.tooBig
+      ? 'La conversión compatible superó el límite temporal de 2 GiB. Prueba con un video más corto.'
+      : error.killed
+        ? 'La conversión a MP4 compatible tardó demasiado y se canceló.'
+        : 'No pude convertir el video a MP4 compatible. Revisa que ffmpeg esté instalado y prueba otra vez.';
+    throw Object.assign(new Error(`ffmpeg compatibility conversion: ${error.stderr || error.message || error}`), { userMsg });
+  }
+}
+
 function downloadError(err, { withSound = false, original = false } = {}) {
   const msg = String(err.stderr || '').toLowerCase();
   const e = new Error(`yt-dlp: ${(err.stderr || err.message || '').trim().slice(-300)}`);
@@ -375,6 +446,7 @@ async function downloadLink(url, { withSound = false, forDownload = false, origi
     }
     const ext = path.extname(file).slice(1).toLowerCase();
     result = { file, isVideo: !IMAGE_EXTS.has(ext) };
+    if (original && result.isVideo) result = await ensureDcgCompatibleVideo(file, base);
     return result;
   } finally {
     await removeLeftovers(base, result?.file);
@@ -570,6 +642,7 @@ async function buildLinkFilter(file, full) {
 module.exports = {
   findLink, isAllowedLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG,
   runWithDirectorySizeLimit, saveResponseBodyLimited, originalVideoArgs, isPublicIpAddress, validatePublicDownloadUrl,
+  isDcgCompatibleMediaInfo, ensureDcgCompatibleVideo,
   SITES_TEXT, videoFormatSelector, stickerDownloadArgs, MAX_YTDLP_SOURCE_BYTES,
   MAX_YTDLP_TEMP_BYTES, MAX_SOUND_STICKER_TEMP_BYTES, MAX_AUDIO_TEMP_BYTES, MAX_DCG_TEMP_BYTES,
 };

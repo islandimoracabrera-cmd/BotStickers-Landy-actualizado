@@ -134,8 +134,10 @@ El único comando para descargar videos es `!dcg <link> [duración]`. Acepta enl
 la duración (`!dcg <link>`), se descarga el video completo. También puedes indicar
 `5 s`, `8 s`, `20 minutos`, `todo` o `completo`; si se omite la unidad numérica,
 se interpreta en segundos. `todo` y `completo` solicitan el video entero. No se
-escala ni limita la resolución: se selecciona la mejor pista
-disponible y no se recodifica para reducir calidad. La descarga temporal tiene
+escala ni limita la resolución: se selecciona la mejor pista disponible. Si el
+archivo no usa MP4/H.264/AAC compatible, solo `!dcg` lo convierte a H.264/AAC de
+alta calidad conservando la resolución; esto puede tardar y la recodificación no
+es idéntica bit a bit al original. La descarga y conversión temporal tienen
 un límite de almacenamiento de 2 GiB. El envío usa un stream para evitar cargar
 todo el archivo en memoria, pero WhatsApp puede rechazar archivos que excedan
 sus límites aplicables; deja espacio libre en Termux y usa una conexión estable.

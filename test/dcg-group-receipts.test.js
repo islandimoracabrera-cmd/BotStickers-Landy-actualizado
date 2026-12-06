@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseDcgCommand } = require('../utils/dcgCommand');
-const { originalVideoArgs, isPublicIpAddress, validatePublicDownloadUrl } = require('../utils/linkMedia');
+const { originalVideoArgs, isPublicIpAddress, validatePublicDownloadUrl, isDcgCompatibleMediaInfo } = require('../utils/linkMedia');
 const { createGroupReceiptTracker } = require('../utils/groupReceipts');
 
 const URL = 'https://youtu.be/abcdefghijk';
@@ -36,6 +36,29 @@ test('!dcg usa la mejor pista de video y audio sin selector de resolución', () 
     '--js-runtimes', 'node', '--remote-components', 'ejs:github',
     '-f', 'bv*+ba/b', '--merge-output-format', 'mp4', '--break-match-filters', '!is_live',
   ]);
+});
+
+test('!dcg conserva archivos MP4 H.264/AAC compatibles y normaliza otros códecs', () => {
+  const compatible = {
+    format: { format_name: 'mov,mp4,m4a,3gp,3g2,mj2' },
+    streams: [
+      { codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p' },
+      { codec_type: 'audio', codec_name: 'aac', profile: 'LC' },
+    ],
+  };
+  assert.equal(isDcgCompatibleMediaInfo(compatible, '/tmp/video.mp4'), true);
+  assert.equal(isDcgCompatibleMediaInfo(compatible, '/tmp/video.webm'), false);
+  assert.equal(isDcgCompatibleMediaInfo({
+    ...compatible,
+    streams: [{ codec_type: 'video', codec_name: 'vp9', pix_fmt: 'yuv420p' }],
+  }, '/tmp/video.mp4'), false);
+  assert.equal(isDcgCompatibleMediaInfo({
+    ...compatible,
+    streams: [
+      { codec_type: 'video', codec_name: 'h264', pix_fmt: 'yuv420p10le' },
+      { codec_type: 'audio', codec_name: 'opus' },
+    ],
+  }, '/tmp/video.mp4'), false);
 });
 
 test('validador !dcg distingue IP públicas de direcciones privadas y reservadas', () => {
