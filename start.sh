@@ -1,6 +1,33 @@
 #!/data/data/com.termux/files/usr/bin/bash
 cd "$(dirname "$0")" || exit 1
 
+LOCK_DIR="$(pwd -P)/.landy-bot.lock"
+acquire_bot_lock() {
+  local attempt pid
+  for attempt in 1 2; do
+    if mkdir "$LOCK_DIR" 2>/dev/null; then
+      printf '%s\n' "$$" > "$LOCK_DIR/pid"
+      return 0
+    fi
+    pid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
+    case "$pid" in ''|*[!0-9]*) pid=0;; esac
+    if [ "$pid" -gt 1 ] && kill -0 "$pid" 2>/dev/null; then
+      echo "Ya hay un bot en ejecución en esta carpeta (PID $pid)."
+      return 1
+    fi
+    rm -rf -- "$LOCK_DIR" 2>/dev/null || return 1
+  done
+  echo "No se pudo adquirir el lock de esta instancia."
+  return 1
+}
+release_bot_lock() {
+  local pid
+  pid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
+  [ "$pid" = "$$" ] && rm -rf -- "$LOCK_DIR"
+}
+acquire_bot_lock || exit 1
+trap release_bot_lock EXIT HUP INT TERM
+
 IS_TERMUX=0
 [ -n "$PREFIX" ] && [ "${PREFIX#*com.termux}" != "$PREFIX" ] && IS_TERMUX=1
 
@@ -178,7 +205,6 @@ while true; do
   node index.js
   exit_code=$?
   if [ -f config/session-expired ]; then
-    rm -f config/session-expired
     echo "El plazo de uso terminó. El bot quedó desconectado y no se reiniciará automáticamente."
     echo "Para volver a vincular una cuenta, inicia de nuevo con: npm start"
     break

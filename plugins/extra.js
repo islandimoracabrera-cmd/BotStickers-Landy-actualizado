@@ -6,7 +6,9 @@ const { getSetting, setSetting, isChatAllowed } = require('../config/settings');
 const { createStore } = require('../utils/jsonStore');
 const logger = require('../utils/logger');
 const { findLink } = require('../utils/linkMedia');
-const { downloadForCommand, sendDownloaded, removeDownloaded } = require('../utils/downloadCommands');
+const { downloadForCommand, downloadDcg, sendDownloaded, sendDcgStream, removeDownloaded } = require('../utils/downloadCommands');
+const { parseDcgCommand } = require('../utils/dcgCommand');
+const { createGroupReceiptTracker } = require('../utils/groupReceipts');
 const { convertReplyToMp3 } = require('../utils/convertCommands');
 const { createSingleFlight } = require('../utils/singleFlight');
 const { normalizeJid } = require('../utils/jid');
@@ -36,7 +38,7 @@ const lastLinkWarning = new Map();
 let greetingTimer = null;
 let activeDownloadCommand = false;
 const carTimers = new Map();
-const messageReceipts = new Map();
+const groupReceiptTracker = createGroupReceiptTracker();
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const jidNumber = (jid) => String(jid || '').split('@')[0].split(':')[0];
 const mention = (jid) => `@${jidNumber(jid)}`;
@@ -137,13 +139,8 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 ╰──────────────❦
 
 ╭─❦ *DESCARGAS* ❦
-│ ✦ !play
-│ ✦ !play2
+│ ✦ !dcg <link> <duración>
 │ ✦ !ytmp3
-│ ✦ !ytmp4
-│ ✦ !tiktok
-│ ✦ !fb
-│ ✦ !ig
 ╰──────────────❦
 
 ╭─❦ *ADMINISTRACIÓN DEL DUEÑO* ❦
@@ -227,7 +224,7 @@ function publicCommandsMenu() {
     '╰───────────❦',
   ];
   lines.push('', '╭──❦ *STICKERS SIEMPRE ACTIVOS*', '│ ✦ !s / !s+a / !sticker', '│ ✦ !texto / !qc / !qc2 / !s-name', '╰───────────❦');
-  lines.push('', '╭──❦ *DESCARGAS SIEMPRE ACTIVAS*', '│ ✦ !ytmp3 / !ytmp4', '│ ✦ !tiktok / !fb / !ig', '│ ✦ !play / !play2', '╰───────────❦');
+  lines.push('', '╭──❦ *DESCARGAS SIEMPRE ACTIVAS*', '│ ✦ !dcg <link> <5 s | 20 m | todo>', '│ ✦ !ytmp3 <link> (solo audio)', '╰───────────❦');
   lines.push('', '╭━━━━━━━━━━━━━━━━━━╮', '  ✨ Usa !cm1 una vez cada hora.', '  ✨ Disfruta el bot.', '╰━━━━━━━━━━━━━━━━━━╯');
   return lines.join('\n');
 }
@@ -504,31 +501,16 @@ function shouldDeleteLinkedMessage(metadata, message, sock) {
       .filter(Boolean).map(normalizeJid).some((id) => ownIds.includes(id)));
 }
 
-function receiptKey(key) {
-  if (!key?.remoteJid || !key?.id) return null;
-  return `${key.remoteJid}:${key.id}`;
-}
-
 function rememberMessageReceipts(updates) {
-  for (const update of updates || []) {
-    const key = update?.key;
-    if (!key?.remoteJid?.endsWith('@g.us')) continue;
-    const user = update.receipt?.userJid || update.receipt?.userPn || update.receipt?.userLid;
-    const id = receiptKey(key);
-    if (!id || !user) continue;
-    const users = messageReceipts.get(id) || new Set();
-    users.add(cleanJid(user));
-    messageReceipts.set(id, users);
-  }
+  groupReceiptTracker.rememberUpdates(updates);
 }
 
 function rememberSentMessage(key) {
-  const id = receiptKey(key);
-  if (id && !messageReceipts.has(id)) messageReceipts.set(id, new Set());
+  groupReceiptTracker.rememberSent(key);
 }
 
 function groupSummary(subject, members, admins, received) {
-  return `╭─❦ *INFORMACIÓN DEL GRUPO* ❦\n│ ✦ *${subject || 'Grupo'}*\n│ 👥 miembros: *${members}*\n│ 🟢 en línea: *${received}*\n│ 🛡️ admin: *${admins}*\n╰──────────────❦`;
+  return `╭─❦ *INFORMACIÓN DEL GRUPO* ❦\n│ ✦ *${subject || 'Grupo'}*\n│ 👥 miembros: *${members}*\n│ 🟢 en línea (recibido/visto en 5 s): *${received}*\n│ 🛡️ admin: *${admins}*\n╰──────────────❦`;
 }
 
 async function groupCommand(message, sock, reply, body, cmd) {
@@ -545,7 +527,7 @@ async function groupCommand(message, sock, reply, body, cmd) {
         const latest = await groupMetadata(sock, jid);
         const latestMembers = latest?.participants || members;
         const latestAdmins = latestMembers.filter((member) => member.admin).length;
-        const received = messageReceipts.get(receiptKey(sent.key))?.size || 0;
+        const received = groupReceiptTracker.count(sent.key);
         try {
           await sock.sendMessage(jid, {
             text: `*[bot]* ${groupSummary(latest?.subject || g.subject, latestMembers.length, latestAdmins, received)}`,
@@ -691,21 +673,39 @@ async function handler(message, sock, reply, isGroup, body) {
   if (isGroup && ['!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink'].includes(cmd)) return groupCommand(message, sock, reply, body, cmd);
   if (cmd === '!perfil') return profileCommand(message, sock, reply, body, cmd);
   if (['!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!aventura', '!trabajar', '!inventario'].includes(cmd)) return game(message, sock, reply, body, cmd);
-  const downloadCommands = new Set(['!tiktok', '!ig', '!fb', '!ytmp3', '!ytmp4', '!play', '!play2']);
-  if (downloadCommands.has(cmd)) {
-    const url = findLink(body);
-    if (!url) return reply(`Uso: ${cmd} <link>`);
+  if (cmd === '!dcg') {
+    let request;
+    try { request = parseDcgCommand(body); }
+    catch (error) { return reply(error.message); }
     if (activeDownloadCommand) return reply('Ya hay una descarga en curso. Espera a que termine.');
     activeDownloadCommand = true;
-    const actualCommand = cmd === '!play' || cmd === '!play2' ? '!ytmp4' : cmd;
     let result;
     try {
-        result = await downloadForCommand(url, actualCommand);
-      await sendDownloaded(sock, message.key.remoteJid, result, message);
+      result = await downloadDcg(request.url, request.durationSeconds);
+      await sendDcgStream(sock, message.key.remoteJid, result, message);
       await sendReaction(sock, message, '✅');
     } catch (err) {
       await sendReaction(sock, message, '❌');
       return reply(err.message || 'No se pudo descargar el enlace.');
+    } finally {
+      await removeDownloaded(result);
+      activeDownloadCommand = false;
+    }
+    return;
+  }
+  if (cmd === '!ytmp3') {
+    const url = findLink(body);
+    if (!url) return reply('Uso: !ytmp3 <link>');
+    if (activeDownloadCommand) return reply('Ya hay una descarga en curso. Espera a que termine.');
+    activeDownloadCommand = true;
+    let result;
+    try {
+      result = await downloadForCommand(url, '!ytmp3');
+      await sendDownloaded(sock, message.key.remoteJid, result, message);
+      await sendReaction(sock, message, '✅');
+    } catch (err) {
+      await sendReaction(sock, message, '❌');
+      return reply(err.message || 'No se pudo descargar el audio.');
     } finally {
       await removeDownloaded(result);
       activeDownloadCommand = false;
@@ -798,7 +798,7 @@ module.exports = {
   aliases: [
     '!ayuda', '!help', '!cm1', '!ping', '!speedtest', '!creador', '!info', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
     '!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!perfil', '!aventura', '!trabajar', '!inventario',
-    '!car', '!play', '!play2', '!ytmp3', '!ytmp4', '!tiktok', '!fb', '!ig', '!tomp3', '!toaudio',
+    '!car', '!dcg', '!ytmp3', '!tomp3', '!toaudio',
   ],
   handler,
   onGroupParticipantsUpdate,

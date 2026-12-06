@@ -9,7 +9,7 @@ const GROUP_MAX       = 25;
 const STICKER_WINDOW_MS = 60 * 60 * 1000;
 const STICKER_MAX       = 10;
 
-const HEAVY_COMMANDS = new Set(['!s+a', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!recortar', '!1:1', '!1x1', '!square']);
+const HEAVY_COMMANDS = new Set(['!s+a', '!dcg', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!recortar', '!1:1', '!1x1', '!square']);
 const STICKER_COMMANDS = new Set(['!s', '!sticker', '!stiker', '!s+a', '!qc', '!qc2', '!texto']);
 
 const userBuckets    = new Map();

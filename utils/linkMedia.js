@@ -44,6 +44,7 @@ const MAX_YTDLP_SOURCE_BYTES = 512 * 1024 * 1024;
 const MAX_YTDLP_TEMP_BYTES = 768 * 1024 * 1024;
 const MAX_SOUND_STICKER_TEMP_BYTES = 160 * 1024 * 1024;
 const MAX_AUDIO_TEMP_BYTES = 100 * 1024 * 1024;
+const MAX_DCG_TEMP_BYTES = 2 * 1024 * 1024 * 1024;
 const IG_SHORTCODE_RE = /\/(?:p|reels?|tv)\/([A-Za-z0-9_-]{5,})/;
 const IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp']);
 const MISSING_MSG = `Falta yt-dlp. Instálalo con: ${process.env.PREFIX?.includes('com.termux') ? 'pkg install -y yt-dlp' : 'python3 -m pip install --user yt-dlp'}`;
@@ -212,6 +213,17 @@ function stickerDownloadArgs(withSound, forDownload) {
   return ['--max-filesize', '512M', '--download-sections', `*0-${MAX_STICKER_VIDEO_SECONDS}`, '--break-match-filters', '!is_live'];
 }
 
+function originalVideoArgs(durationSeconds = null) {
+  if (durationSeconds !== null && (!Number.isSafeInteger(durationSeconds) || durationSeconds < 1)) {
+    throw new RangeError('La duración de descarga debe ser un entero positivo en segundos.');
+  }
+  return [
+    '-f', 'bv*+ba/b', '--merge-output-format', 'mp4',
+    ...(durationSeconds === null ? [] : ['--download-sections', `*0-${durationSeconds}`]),
+    '--break-match-filters', '!is_live',
+  ];
+}
+
 function downloadError(err, { withSound = false } = {}) {
   const msg = String(err.stderr || '').toLowerCase();
   const e = new Error(`yt-dlp: ${(err.stderr || err.message || '').trim().slice(-300)}`);
@@ -238,7 +250,7 @@ function downloadError(err, { withSound = false } = {}) {
  * Descarga el link a un archivo temporal.
  * @returns {Promise<{ file: string, isVideo: boolean }>}
  */
-async function downloadLink(url, { withSound = false, forDownload = false } = {}) {
+async function downloadLink(url, { withSound = false, forDownload = false, original = false, durationSeconds = null } = {}) {
   if (!/^https?:\/\//i.test(url)) throw Object.assign(new Error('link inválido'), { userMsg: 'Ese link no es válido.' });
   if (!isAllowedLink(url)) {
     throw Object.assign(new Error(`sitio no permitido: ${url}`), { userMsg: `Ese sitio no está permitido. Usa ${SITES_TEXT}.` });
@@ -256,9 +268,11 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
   const base = filepathTemp('stk_link', '');
   const args = [
     '--no-playlist', '--no-warnings', '--no-progress',
-    '-f', videoFormatSelector(withSound, forDownload), '-S', forDownload || withSound ? 'res:360' : 'res:540', '--merge-output-format', 'mp4',
+    ...(original
+      ? originalVideoArgs(durationSeconds)
+      : ['-f', videoFormatSelector(withSound, forDownload), '-S', forDownload || withSound ? 'res:360' : 'res:540', '--merge-output-format', 'mp4']),
     '-N', '4',
-    ...stickerDownloadArgs(withSound, forDownload),
+    ...(!original ? stickerDownloadArgs(withSound, forDownload) : []),
     ...ffmpegLocationArgs(),
     '-o', `${base}.%(ext)s`,
     ...(isPinterestLink(url) ? ['--ignore-no-formats-error', '--print', '%(thumbnails.-1.url)s'] : []),
@@ -271,11 +285,11 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
     try {
       out = await runWithDirectorySizeLimit(
         execFile, ytDlpPath(), args, COMMAND_DOWNLOAD_TIMEOUT_MS,
-        path.dirname(base), withSound ? MAX_SOUND_STICKER_TEMP_BYTES : MAX_YTDLP_TEMP_BYTES,
+        path.dirname(base), original ? MAX_DCG_TEMP_BYTES : withSound ? MAX_SOUND_STICKER_TEMP_BYTES : MAX_YTDLP_TEMP_BYTES,
         100, `${path.basename(base)}.`,
       );
     } catch (err) {
-      if (isInstagramLink(url) && forDownload && !err.killed) {
+      if (isInstagramLink(url) && forDownload && !original && !err.killed) {
         return await downloadInstagram(url, MAX_YTDLP_SOURCE_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
       }
       if (isPinterestLink(url) && /no video formats/i.test(err.stderr || '')) {
@@ -287,13 +301,13 @@ async function downloadLink(url, { withSound = false, forDownload = false } = {}
     }
     const file = out.stdout.trim().split('\n').pop()?.trim();
     if (!file) {
-      if (isInstagramLink(url) && forDownload) return await downloadInstagram(url, MAX_YTDLP_SOURCE_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
+      if (isInstagramLink(url) && forDownload && !original) return await downloadInstagram(url, MAX_YTDLP_SOURCE_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
       throw Object.assign(new Error('yt-dlp no bajó el archivo'), {
         userMsg: 'No pude descargar ese video. Prueba con otro enlace.',
       });
     }
     if (!existsSync(file)) {
-      if (isInstagramLink(url) && forDownload) return await downloadInstagram(url, MAX_YTDLP_SOURCE_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
+      if (isInstagramLink(url) && forDownload && !original) return await downloadInstagram(url, MAX_YTDLP_SOURCE_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
       throw Object.assign(new Error('yt-dlp no dejó archivo'), { userMsg: 'No pude bajar ese link.' });
     }
     const ext = path.extname(file).slice(1).toLowerCase();
@@ -492,7 +506,7 @@ async function buildLinkFilter(file, full) {
 
 module.exports = {
   findLink, isAllowedLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG,
-  runWithDirectorySizeLimit, saveResponseBodyLimited,
+  runWithDirectorySizeLimit, saveResponseBodyLimited, originalVideoArgs,
   SITES_TEXT, videoFormatSelector, stickerDownloadArgs, MAX_YTDLP_SOURCE_BYTES,
-  MAX_YTDLP_TEMP_BYTES, MAX_SOUND_STICKER_TEMP_BYTES, MAX_AUDIO_TEMP_BYTES,
+  MAX_YTDLP_TEMP_BYTES, MAX_SOUND_STICKER_TEMP_BYTES, MAX_AUDIO_TEMP_BYTES, MAX_DCG_TEMP_BYTES,
 };

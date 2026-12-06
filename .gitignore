@@ -12,3 +12,6 @@ config/settings.json
 config/session-license.json
 config/session-expired
 data/
+.landy-control.json
+.landy-agent-state.json
+config/panel-status.json

@@ -15,12 +15,12 @@ const {
   createSessionLicenseStore,
 } = require('../config/sessionLicense');
 
-test('valida días enteros inclusivos entre 10 y 1000', () => {
-  assert.equal(MIN_SESSION_DAYS, 10);
-  assert.equal(MAX_SESSION_DAYS, 1000);
-  assert.equal(validateSessionDays('10'), 10);
-  assert.equal(validateSessionDays(1000), 1000);
-  for (const value of [9, 1001, 10.5, '', '10d', NaN]) {
+test('valida días enteros inclusivos entre 1 y 2000', () => {
+  assert.equal(MIN_SESSION_DAYS, 1);
+  assert.equal(MAX_SESSION_DAYS, 2000);
+  assert.equal(validateSessionDays('1'), 1);
+  assert.equal(validateSessionDays(2000), 2000);
+  for (const value of [0, 2001, 1.5, '', '10d', NaN]) {
     assert.throws(() => validateSessionDays(value), RangeError);
   }
 });

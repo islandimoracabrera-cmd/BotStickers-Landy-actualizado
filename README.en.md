@@ -300,7 +300,7 @@ pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://githu
 
 The first time, it installs everything it needs and asks how to link the
 bot: `1` with a code or `2` with a QR. It then asks for the owner's number and
-how long the linked account may be used (10–1000 days). The timer starts when
+how long the linked account may be used (1–2000 days). The timer starts when
 WhatsApp connects. When it expires, the bot tries to log out, deletes its local
 credentials and stops the Termux auto-restart. If Termux was off at expiry,
 remove the old device manually under WhatsApp > Linked devices before linking

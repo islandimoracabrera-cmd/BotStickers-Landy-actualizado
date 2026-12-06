@@ -32,7 +32,7 @@ El script comprueba Node.js 20+, ffmpeg con soporte WebP, la fuente para sticker
 y las dependencias de Node. También intenta instalar automáticamente `yt-dlp` e
 `instaloader`, necesarios para las descargas. Luego permite vincular el número del
 bot con QR o código de vinculación, solicita el número del dueño y pregunta por
-cuántos días se podrá usar la cuenta (de 10 a 1000). El plazo empieza cuando
+cuántos días se podrá usar la cuenta (de 1 a 2000). El plazo empieza cuando
 WhatsApp confirma la conexión.
 
 Si eliges código, escribe el número del bot con código de país, solo dígitos y sin
@@ -85,9 +85,11 @@ pkg install -y yt-dlp python
 python -m pip install --upgrade instaloader
 ```
 
-Con esas herramientas funcionan `!tiktok <link>`, `!fb <link>`, `!ig <link>`,
-`!ytmp4 <link>` y `!ytmp3 <link>`. En Instagram se aceptan publicaciones y
-reels públicos; no se incluyen historias ni cuentas privadas.
+Con esas herramientas, `!dcg <link> <duración>` descarga videos de enlaces
+públicos compatibles, usando la mejor calidad/resolución disponible; `!ytmp3`
+descarga audio. Las descargas completas están limitadas a 2 GiB de temporales y
+el envío depende de la conexión y de los límites de WhatsApp. En Instagram se
+aceptan publicaciones y reels públicos; no se incluyen historias ni cuentas privadas.
 
 Los convertidores disponibles son:
 

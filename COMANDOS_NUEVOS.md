@@ -47,7 +47,9 @@ Los integrantes pueden usar `!s`, `!s+a` y `!texto` siempre. Estas funciones per
 
 ## Descargas
 
-`!ytmp3`, `!ytmp4`, `!tiktok`, `!fb`, `!ig`, `!play` y `!play2` usan enlaces públicos compatibles y están disponibles siempre para los integrantes.
+`!dcg <link> <duración>` es el único comando para descargar videos. Acepta
+duraciones como `5 s`, `20 minutos`, `todo` o `completo` y conserva la mejor
+calidad/resolución disponible. `!ytmp3` se mantiene para audio solamente.
 
 En Termux, `start.sh` intenta instalar automáticamente `yt-dlp` e `instaloader`.
 Si falla, ejecuta `pkg install -y yt-dlp python` y luego

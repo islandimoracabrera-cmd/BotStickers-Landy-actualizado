@@ -22,7 +22,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 89);
+  assert.equal(commands.size, 84);
 });
 
 test('los aliases antiguos con # no están registrados', () => {

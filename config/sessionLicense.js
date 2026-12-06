@@ -3,8 +3,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const MIN_SESSION_DAYS = 10;
-const MAX_SESSION_DAYS = 1000;
+const MIN_SESSION_DAYS = 1;
+const MAX_SESSION_DAYS = 2000;
 const DEFAULT_SESSION_DAYS = 365;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const SESSION_LICENSE_FILE = path.join(__dirname, 'session-license.json');

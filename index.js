@@ -5,6 +5,7 @@ const path = require('path');
 const pino = require('pino');
 const qrcode = require('qrcode-terminal');
 const logger = require('./utils/logger');
+const { setPanelConnectionState } = require('./utils/panelStatus');
 require('./utils/quietSignal').installQuietSignal();
 const { getMessageContent } = require('./utils/common');
 const { createLoadingController } = require('./utils/loadingAnimation');
@@ -45,7 +46,7 @@ const PUBLIC_COMMANDS = new Set([
   '!cm1', '!ping', '!speedtest', '!creador', '!info', '!grupo', '!admins', '!tagall', '!reglas',
   '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap',
   '!perfil', '!aventura', '!trabajar', '!inventario', '!car',
-  '!play', '!play2', '!ytmp3', '!ytmp4', '!tiktok', '!fb', '!ig', '!tomp3', '!toaudio',
+  '!ytmp3', '!tomp3', '!toaudio', '!dcg',
   '!s', '!sticker', '!stiker', '!s+a', '!qc', '!qc2', '!texto', '!toimg', '!stickertoimg', '!s2img',
   '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!recortar', '!1:1', '!1x1', '!square', '!s-name',
 ]);
@@ -311,6 +312,7 @@ async function expireSession(currentSock) {
   if (sessionExpiryInProgress) return;
   sessionExpiryInProgress = true;
   sessionExpired = true;
+  setPanelConnectionState('offline');
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   if (sessionExpiryTimer) { clearTimeout(sessionExpiryTimer); sessionExpiryTimer = null; }
   logger.warn('Venció el tiempo de uso configurado; se cerrará la sesión de WhatsApp y no se reconectará automáticamente.');
@@ -379,6 +381,7 @@ function scheduleReconnect() {
 async function connectToWhatsApp() {
   if (sessionExpired || connectionInProgress) return;
   connectionInProgress = true;
+  setPanelConnectionState('connecting');
 
   try {
     const baileys = await import('@whiskeysockets/baileys');
@@ -474,6 +477,7 @@ async function connectToWhatsApp() {
     };
 
     currentSock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+      if (connection === 'connecting' || qr) setPanelConnectionState('connecting');
       if (qr && !pairingNumber) {
         qrcode.generate(qr, { small: true });
         try { fs.writeFileSync(QR_FILE, qr); } catch {}
@@ -499,6 +503,7 @@ async function connectToWhatsApp() {
         const rawCode = error?.output?.statusCode ?? error?.data?.reason ?? error?.statusCode;
         const numericCode = Number(rawCode);
         const code = Number.isFinite(numericCode) && numericCode > 0 ? numericCode : rawCode;
+        setPanelConnectionState('offline', Number.isFinite(Number(code)) && Number(code) > 0 ? Number(code) : null);
         const loggedOut = code === DisconnectReason.loggedOut;
         logger.warn(`Conexión cerrada. Código: ${code}. Detalle: ${error?.message || 'sin detalle'}.`);
         if (code === 403) logger.error('Código 403: WhatsApp suspendió este número.');
@@ -515,6 +520,7 @@ async function connectToWhatsApp() {
           return;
         }
         if (loggedOut) {
+          setPanelConnectionState('unlinked', Number.isFinite(Number(code)) && Number(code) > 0 ? Number(code) : null);
           logger.error('Sesión cerrada por WhatsApp. Borra baileys_auth_info y vuelve a vincular.');
           return;
         }
@@ -536,6 +542,7 @@ async function connectToWhatsApp() {
           return;
         }
         scheduleSessionExpiry(currentSock);
+        setPanelConnectionState('online');
         logger.info(`La sesión vence el ${new Date(license.expiresAt).toISOString()}.`);
         logger.info('Bot Conectado');
         startTempCleaner();

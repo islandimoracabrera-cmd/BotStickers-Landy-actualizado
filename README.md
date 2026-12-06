@@ -118,8 +118,7 @@ muestra `✅`; si ocurre un error muestra `❌`.
 | `!recortar` | Recorta las dimensiones de un video a 1:1 |
 | `!s-name "paquete" "autor"` | Cambia el nombre y el autor de un sticker |
 | `!s-name "paquete"` | Cambia el nombre de un sticker y lo deja sin autor |
-| `!ytmp4 <link>` / `!play` / `!play2` | Descarga video de YouTube |
-| `!tiktok <link>` / `!fb <link>` / `!ig <link>` | Descarga video de esas redes |
+| `!dcg <link> <duración>` | Descarga un video conservando la mejor calidad/resolución disponible |
 | `!perfil @usuario` | Foto pública, nombre, número, XP por mensajes, monedas e inventario |
 | `!parejas` / `!ship` | Elige dos integrantes distintos y los etiqueta al azar |
 | `!trabajar` | Gana monedas; cada cinco usos recibe un objeto emoji |
@@ -129,14 +128,17 @@ Todos los integrantes pueden usar los comandos que aparecen en `!cm1`, incluidos
 los minijuegos, perfil, stickers, conversiones y descargas. Los menús completos
 solo los puede usar el dueño.
 
-### Descargas de video
+### Descarga de video
 
-`!ytmp4`, `!play`, `!play2`, `!tiktok`, `!fb` y `!ig` entregan videos de hasta
-10 minutos y 80 MB. Si el video dura más, se conservan los primeros 10 minutos;
-si supera 80 MB, el bot lo vuelve a codificar para que quepa en ese límite y
-puede reducir su resolución o calidad. Para evitar falta de memoria en Android,
-el bot procesa una descarga a la vez. En Termux deja espacio libre para los
-archivos temporales y la conversión.
+El único comando para descargar videos es `!dcg <link> <duración>`. La duración
+puede ser `5 s`, `8 s`, `20 minutos`, `todo` o `completo`; si se omite la unidad,
+el número se interpreta en segundos. `todo` y `completo` solicitan el video
+entero. No se escala ni limita la resolución: se selecciona la mejor pista
+disponible y no se recodifica para reducir calidad. La descarga temporal tiene
+un límite de almacenamiento de 2 GiB. El envío usa un stream para evitar cargar
+todo el archivo en memoria, pero WhatsApp puede rechazar archivos que excedan
+sus límites aplicables; deja espacio libre en Termux y usa una conexión estable.
+Sin Internet no se puede descargar ni enviar hasta que vuelva la conexión.
 
 Todos los comandos usan el prefijo `!`, incluidos los stickers `!s` y `!s+a`. Manda el comando junto con la foto o el video, o respondiendo a un mensaje. Para añadir texto, responde a la foto o video con `!s "hola"`, `!qc "hola"` o `!texto "hola"`; estos comandos no crean stickers desde texto sin una imagen o video.
 
@@ -148,7 +150,7 @@ inicias, después de elegir cómo vincularlo, y lo guarda en
 persona los manda, el bot no le contesta.
 
 En la primera configuración también te pregunta por cuántos días podrá usarse
-la cuenta vinculada (de 10 a 1000). El plazo empieza cuando WhatsApp conecta.
+la cuenta vinculada (de 1 a 2000). El plazo empieza cuando WhatsApp conecta.
 Al vencer, el bot intenta cerrar la sesión, borra las credenciales locales y
 detiene el reinicio automático. Si Termux estuvo apagado al llegar la fecha,
 quita manualmente el dispositivo antiguo desde Dispositivos vinculados antes
@@ -343,7 +345,7 @@ pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://githu
 
 La primera vez instala todo lo necesario y te pregunta cómo vincular el
 bot: `1` con código o `2` con QR. Luego solicita el número del dueño y la
-duración de uso de la cuenta, entre 10 y 1000 días. En ejecuciones sin terminal
+duración de uso de la cuenta, entre 1 y 2000 días. En ejecuciones sin terminal
 interactiva usa 365 días por defecto; puedes cambiarlo con `BOT_SESSION_DAYS`.
 
 Para vincular con código, escribe el número de la cuenta del bot con código de
