@@ -60,118 +60,117 @@ function ownerDisplayName(sock) {
 }
 
 const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━━━━━╮
-│      *BOT DE ${ownerName}*      │
-│       *MENÚ COMPLETO*    │
+│   *BOT DE ${ownerName} / BOT OF ${ownerName}*   │
+│   *MENÚ COMPLETO / FULL MENU*   │
 ╰━━━━━━━━━━━━━━━━━━━━╯
 
-❖ *Prefijo:* !
-❖ *Acceso:* dueño y cuenta del bot
+❖ *Prefijo / Prefix:* !
+❖ *Acceso / Access:* dueño / owner y cuenta del bot / bot account
 
-╭─❦ *INFORMACIÓN* ❦
-│ ✦ !cm1 — comandos públicos
-│ ✦ !ping — estado del bot
-│ ✦ !speedtest — memoria usada
-│ ✦ !creador — información del creador
-│ ✦ !info — información técnica
+╭─❦ *INFORMACIÓN / INFO* ❦
+│ ✦ !cm1 — comandos públicos / public commands
+│ ✦ !ping — estado del bot / bot status
+│ ✦ !speedtest — memoria usada / memory usage
+│ ✦ !creador — información del creador / creator information
+│ ✦ !info — información técnica / technical information
 ╰──────────────❦
 
-╭─❦ *MENÚS ESPECIALES* ❦
-│ ✦ !menugrupo
-│ ✦ !menuaudio
-│ ✦ !menurpg
-│ ✦ !menuowner
-│ ✦ !menufree
+╭─❦ *MENÚS ESPECIALES / SPECIAL MENUS* ❦
+│ ✦ !menugrupo — menú de grupo / group menu
+│ ✦ !menuaudio — menú de audio / audio menu
+│ ✦ !menurpg — juegos y RPG / games and RPG
+│ ✦ !menuowner — menú del dueño / owner menu
+│ ✦ !menufree — comandos gratis / free commands
 ╰──────────────❦
 
-╭─❦ *COMANDOS DE GRUPO* ❦
-│ ✦ !grupo — datos del grupo
-│ ✦ !admins — ver administradores
-│ ✦ !tagall — mencionar integrantes (admins)
-│ ✦ !reglas — ver las reglas
-│ ✦ !bienvenida on/off
-│ ✦ !despedida on/off
-│ ✦ !antilink on/off
+╭─❦ *COMANDOS DE GRUPO / GROUP COMMANDS* ❦
+│ ✦ !grupo — datos del grupo / group data
+│ ✦ !admins — ver administradores / show admins
+│ ✦ !tagall — mencionar integrantes (admins) / mention all members (admins)
+│ ✦ !reglas — ver las reglas / show group rules
+│ ✦ !bienvenida on/off — activar/desactivar bienvenida / toggle welcome message
+│ ✦ !despedida on/off — activar/desactivar despedida / toggle goodbye message
+│ ✦ !antilink on/off — activar/desactivar antienlaces / toggle link protection
 ╰──────────────❦
 
-╭─❦ *JUEGOS Y RPG* ❦
-│ ✦ !verdad
-│ ✦ !reto
-│ ✦ !personalidad
-│ ✦ !parejas
-│ ✦ !ship
-│ ✦ !kiss
-│ ✦ !slap
-│ ✦ !topkiss
-│ ✦ !topslap
-│ ✦ !car 1-5 — carrera de carros
-│ ✦ !perfil
-│ ✦ !aventura
-│ ✦ !trabajar
-│ ✦ !inventario
+╭─❦ *JUEGOS Y RPG / GAMES & RPG* ❦
+│ ✦ !verdad — pregunta de verdad / truth question
+│ ✦ !reto — reto / dare
+│ ✦ !personalidad — personalidad al azar / random personality
+│ ✦ !parejas — pareja al azar / random couple
+│ ✦ !ship — compatibilidad de pareja / couple compatibility
+│ ✦ !kiss — beso / kiss
+│ ✦ !slap — palmada amistosa / friendly slap
+│ ✦ !topkiss — top de besos / top kisses
+│ ✦ !topslap — top de palmadas / top friendly slaps
+│ ✦ !car 1-5 — carrera de carros / car race
+│ ✦ !perfil — ver perfil / view profile
+│ ✦ !aventura — aventura RPG / RPG adventure
+│ ✦ !trabajar — ganar monedas / earn coins
+│ ✦ !inventario — ver inventario / view inventory
 ╰──────────────❦
 
-╭─❦ *STICKERS* ❦
-│ ✦ !s
-│ ✦ !sticker
-│ ✦ !stiker
-│ ✦ !s+a
-│ ✦ !qc
-│ ✦ !qc2
-│ ✦ !texto
-│ ✦ !s-name — nombre del sticker
+╭─❦ *STICKERS / STICKERS* ❦
+│ ✦ !s — crear sticker / create sticker
+│ ✦ !sticker — crear sticker / create sticker
+│ ✦ !stiker — crear sticker / create sticker
+│ ✦ !s+a — sticker con audio / sticker with audio
+│ ✦ !qc — sticker de cita / quote sticker
+│ ✦ !qc2 — sticker de cita / quote sticker
+│ ✦ !texto — texto en sticker / text on sticker
+│ ✦ !s-name — nombre del paquete / sticker pack name
 ╰──────────────❦
 
-╭─❦ *CONVERSIONES* ❦
-│ ✦ !toimg
-│ ✦ !stickertoimg
-│ ✦ !s2img
-│ ✦ !tomp4
-│ ✦ !stickertovideo
-│ ✦ !s2mp4
-│ ✦ !tovideo
-│ ✦ !gifvideo
-│ ✦ !recortar
-│ ✦ !1:1
-│ ✦ !1x1
-│ ✦ !square
-│ ✦ !tomp3
-│ ✦ !toaudio
+╭─❦ *CONVERSIONES / CONVERSIONS* ❦
+│ ✦ !toimg — convertir sticker a imagen / convert sticker to image
+│ ✦ !stickertoimg — convertir sticker a imagen / convert sticker to image
+│ ✦ !s2img — convertir sticker a imagen / convert sticker to image
+│ ✦ !tomp4 — convertir sticker a video / convert sticker to video
+│ ✦ !stickertovideo — convertir sticker a video / convert sticker to video
+│ ✦ !s2mp4 — convertir sticker a MP4 / convert sticker to MP4
+│ ✦ !tovideo — convertir a video / convert to video
+│ ✦ !gifvideo — convertir GIF a video / convert GIF to video
+│ ✦ !recortar — recortar video a 1:1 / crop video to 1:1
+│ ✦ !1:1 — video cuadrado / square video
+│ ✦ !1x1 — video cuadrado / square video
+│ ✦ !square — video cuadrado / square video
+│ ✦ !tomp3 — convertir a MP3 / convert to MP3
+│ ✦ !toaudio — convertir a audio / convert to audio
 ╰──────────────❦
 
-╭─❦ *DESCARGAS* ❦
-│ ✦ !dcg <link> [duración] — sin duración, video completo
-│ ✦ !ytmp3
+╭─❦ *DESCARGAS / DOWNLOADS* ❦
+│ ✦ !dcg <link> [duración] — video completo si se omite / full video if omitted
+│ ✦ !ytmp3 — descargar audio / download audio
 ╰──────────────❦
 
-╭─❦ *ADMINISTRACIÓN DEL DUEÑO* ❦
-│ ✦ !limitesmensaje on/off
-│   Control seguro del límite antispam
-│ ✦ !activar
-│ ✦ !desactivar
-│ ✦ !grupos on/off
-│ ✦ !privado on/off
-│ ✦ !limite on/off
-│ ✦ !stickers
-│ ✦ !descargas
-│ ✦ !saludo on/off
-│ ✦ !newactivar
-│ ✦ !newdesactivar
-│ ✦ !listagrupos
-│ ✦ !permitir
-│ ✦ !quitar
-│ ✦ !sacar @usuario
-│ ✦ !paquete
-│ ✦ !dinamica norte|sur|us
-│ ✦ !cerrarchat
-│ ✦ !abrirchat
-│ ✦ !nombregp
-│ ✦ !promover @usuario
-│ ✦ !degradar @usuario
-│ ✦ !linkgrupo
+╭─❦ *ADMINISTRACIÓN DEL DUEÑO / OWNER CONTROLS* ❦
+│ ✦ !limitesmensaje on/off — límite antispam / anti-spam limit
+│ ✦ !activar — activar bot / enable bot
+│ ✦ !desactivar — desactivar bot / disable bot
+│ ✦ !grupos on/off — activar grupos / toggle groups
+│ ✦ !privado on/off — activar chat privado / toggle private chat
+│ ✦ !limite on/off — límite de comandos / command limit
+│ ✦ !stickers — estado de stickers / sticker status
+│ ✦ !descargas — estado de descargas / download status
+│ ✦ !saludo on/off — saludo diario / daily greeting
+│ ✦ !newactivar — activar perfil de bienvenida / enable welcome profile
+│ ✦ !newdesactivar — desactivar perfil de bienvenida / disable welcome profile
+│ ✦ !listagrupos — listar grupos / list groups
+│ ✦ !permitir — permitir grupo / allow group
+│ ✦ !quitar — quitar grupo permitido / remove allowed group
+│ ✦ !sacar @usuario — expulsar integrante / remove member
+│ ✦ !paquete — configurar paquete de stickers / set sticker pack
+│ ✦ !dinamica norte|sur|us — modo de dinámica / dynamic mode
+│ ✦ !cerrarchat — cerrar chat / close chat
+│ ✦ !abrirchat — abrir chat / open chat
+│ ✦ !nombregp — cambiar nombre del grupo / rename group
+│ ✦ !promover @usuario — hacer administrador / promote to admin
+│ ✦ !degradar @usuario — quitar administrador / remove admin
+│ ✦ !linkgrupo — obtener enlace del grupo / get group link
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
-│ Usa *!cm1* para ver los comandos públicos. │
+│ Usa *!cm1* para ver comandos públicos / public commands. │
 ╰━━━━━━━━━━━━━━━━━━━━╯`;
 const menus = {
   '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n╰───────────',
