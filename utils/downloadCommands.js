@@ -82,7 +82,7 @@ async function downloadForCommand(url, command) {
 }
 
 async function downloadDcg(url, durationSeconds) {
-  if (!/^https?:\/\//i.test(url)) throw new Error('Uso: !dcg <link> <segundos s | minutos m | todo>');
+  if (!/^https?:\/\//i.test(url)) throw new Error('Uso: !dcg <link> [duración]. Sin duración se descarga el video completo.');
   let result;
   try {
     result = await downloadLink(url, {

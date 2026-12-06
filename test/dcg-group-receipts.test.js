@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { parseDcgCommand } = require('../utils/dcgCommand');
-const { originalVideoArgs } = require('../utils/linkMedia');
+const { originalVideoArgs, isPublicIpAddress, validatePublicDownloadUrl } = require('../utils/linkMedia');
 const { createGroupReceiptTracker } = require('../utils/groupReceipts');
 
 const URL = 'https://youtu.be/abcdefghijk';
@@ -36,6 +36,28 @@ test('!dcg usa la mejor pista de video y audio sin selector de resolución', () 
     '--js-runtimes', 'node', '--remote-components', 'ejs:github',
     '-f', 'bv*+ba/b', '--merge-output-format', 'mp4', '--break-match-filters', '!is_live',
   ]);
+});
+
+test('validador !dcg distingue IP públicas de direcciones privadas y reservadas', () => {
+  for (const ip of ['93.184.216.34', '8.8.8.8', '192.0.3.1', '2606:4700:4700::1111', '2001:4860:4860::8888']) {
+    assert.equal(isPublicIpAddress(ip), true, `${ip} debe ser pública`);
+  }
+  for (const ip of [
+    '0.1.2.3', '10.0.0.1', '100.64.0.1', '127.0.0.1', '169.254.1.1',
+    '172.16.0.1', '192.0.0.8', '192.0.2.1', '192.168.1.1', '198.18.0.1',
+    '198.51.100.1', '203.0.113.1', '224.0.0.1', '::1', 'fc00::1', 'fe80::1',
+    '2001:db8::1', '2002::1',
+  ]) {
+    assert.equal(isPublicIpAddress(ip), false, `${ip} no debe admitirse como IP pública`);
+  }
+});
+
+test('!dcg rechaza esquemas, credenciales y destinos locales o reservados', async () => {
+  await assert.rejects(validatePublicDownloadUrl('ftp://example.com/video'), /URL no permitida/);
+  await assert.rejects(validatePublicDownloadUrl('https://user:pass@example.com/video'), /URL no permitida/);
+  await assert.rejects(validatePublicDownloadUrl('http://localhost/video'), /host local/);
+  await assert.rejects(validatePublicDownloadUrl('http://127.0.0.1/video'), /host privado/);
+  await assert.rejects(validatePublicDownloadUrl('http://192.0.2.1/video'), /host privado/);
 });
 
 test('tracker de recibos deduplica usuarios y separa mensajes y grupos', () => {

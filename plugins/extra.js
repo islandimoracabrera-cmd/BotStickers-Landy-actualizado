@@ -139,7 +139,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 ╰──────────────❦
 
 ╭─❦ *DESCARGAS* ❦
-│ ✦ !dcg <link> <duración>
+│ ✦ !dcg <link> [duración] — sin duración, video completo
 │ ✦ !ytmp3
 ╰──────────────❦
 
@@ -224,7 +224,7 @@ function publicCommandsMenu() {
     '╰───────────❦',
   ];
   lines.push('', '╭──❦ *STICKERS SIEMPRE ACTIVOS*', '│ ✦ !s / !s+a / !sticker', '│ ✦ !texto / !qc / !qc2 / !s-name', '╰───────────❦');
-  lines.push('', '╭──❦ *DESCARGAS SIEMPRE ACTIVAS*', '│ ✦ !dcg <link> <5 s | 20 m | todo>', '│ ✦ !ytmp3 <link> (solo audio)', '╰───────────❦');
+  lines.push('', '╭──❦ *DESCARGAS SIEMPRE ACTIVAS*', '│ ✦ !dcg <link> [5 s | 20 m | todo]', '│   Sin duración: video completo; sitios públicos que yt-dlp pueda procesar.', '│ ✦ !ytmp3 <link> (solo audio)', '╰───────────❦');
   lines.push('', '╭━━━━━━━━━━━━━━━━━━╮', '  ✨ Usa !cm1 una vez cada hora.', '  ✨ Disfruta el bot.', '╰━━━━━━━━━━━━━━━━━━╯');
   return lines.join('\n');
 }

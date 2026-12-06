@@ -118,7 +118,7 @@ muestra `✅`; si ocurre un error muestra `❌`.
 | `!recortar` | Recorta las dimensiones de un video a 1:1 |
 | `!s-name "paquete" "autor"` | Cambia el nombre y el autor de un sticker |
 | `!s-name "paquete"` | Cambia el nombre de un sticker y lo deja sin autor |
-| `!dcg <link> <duración>` | Descarga un video conservando la mejor calidad/resolución disponible |
+| `!dcg <link> [duración]` | Descarga un video de un sitio público que yt-dlp pueda procesar; sin duración, baja el video completo |
 | `!perfil @usuario` | Foto pública, nombre, número, XP por mensajes, monedas e inventario |
 | `!parejas` / `!ship` | Elige dos integrantes distintos y los etiqueta al azar |
 | `!trabajar` | Gana monedas; cada cinco usos recibe un objeto emoji |
@@ -130,7 +130,7 @@ solo los puede usar el dueño.
 
 ### Descarga de video
 
-El único comando para descargar videos es `!dcg <link> [duración]`. Si omites
+El único comando para descargar videos es `!dcg <link> [duración]`. Acepta enlaces públicos de YouTube, TikTok, Pinterest y otros sitios que yt-dlp pueda procesar. La compatibilidad varía por sitio y puede cambiar; un extractor listado no garantiza que cada video funcione. Si omites
 la duración (`!dcg <link>`), se descarga el video completo. También puedes indicar
 `5 s`, `8 s`, `20 minutos`, `todo` o `completo`; si se omite la unidad numérica,
 se interpreta en segundos. `todo` y `completo` solicitan el video entero. No se

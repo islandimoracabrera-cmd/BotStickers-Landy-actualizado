@@ -4,12 +4,14 @@
 // Los links de descarga de Instagram prueban yt-dlp primero y conservan Instaloader como respaldo.
 
 const { execFile } = require('child_process');
+const { lookup } = require('node:dns/promises');
 const { existsSync, createWriteStream } = require('fs');
 const fsp = require('fs/promises');
 const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const os = require('os');
 const path = require('path');
+const { isIP } = require('node:net');
 const { filepathTemp } = require('./common');
 const { resolveFfmpegPath } = require('./ffmpegBin');
 const { execFfmpeg } = require('./ffmpegQueue');
@@ -39,6 +41,7 @@ const YOUTUBE_HOSTS = ['youtube.com', 'youtu.be', 'youtube-nocookie.com'];
 // Un video suelto: watch?v=, /shorts/, /live/, /embed/ o youtu.be/<id>. Canales y listas no.
 const YT_ID_RE = /^[\w-]{11}$/;
 const SITES_TEXT = 'TikTok, Facebook, X, YouTube, Instagram o Pinterest';
+const DCG_SITES_TEXT = 'YouTube, TikTok, Pinterest y otros sitios públicos compatibles con yt-dlp';
 const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
 const MAX_YTDLP_SOURCE_BYTES = 512 * 1024 * 1024;
 const MAX_YTDLP_TEMP_BYTES = 768 * 1024 * 1024;
@@ -102,6 +105,59 @@ function isPinterestLink(url) {
 function isAllowedLink(url) {
   return hostMatches(url, ALLOWED_HOSTS) || hostMatches(url, YOUTUBE_HOSTS)
     || isInstagramLink(url) || isPinterestLink(url) || hostMatches(url, ['pin.it']);
+}
+
+function isPublicIpAddress(address) {
+  const version = isIP(address);
+  if (version === 4) {
+    const octets = address.split('.').map(Number);
+    const [a, b, c] = octets;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 192 && ((b === 0 && (c === 0 || c === 2)) || b === 168)) return false;
+    if (a === 192 && b === 88 && c === 99) return false;
+    if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return false;
+    if (a === 203 && b === 0 && c === 113) return false;
+    return true;
+  }
+  if (version === 6) {
+    const words = address.toLowerCase().split(':');
+    const first = Number.parseInt(words[0] || '0', 16);
+    const second = Number.parseInt(words[1] || '0', 16);
+    // Global unicast 2000::/3 only; exclude documentation, reserved and 6to4 ranges.
+    return first >= 0x2000 && first <= 0x3fff
+      && !(first === 0x2001 && (second <= 0x01ff || second === 0x0db8))
+      && first !== 0x2002 && first !== 0x3fff;
+  }
+  return false;
+}
+
+async function validatePublicDownloadUrl(value) {
+  let url;
+  try { url = new URL(value); } catch {
+    throw Object.assign(new Error('Ese link no es válido.'), { userMsg: 'Ese link no es válido.' });
+  }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw Object.assign(new Error('URL no permitida'), { userMsg: 'Usa un enlace público HTTP o HTTPS, sin usuario ni contraseña.' });
+  }
+  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (!hostname || hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local')) {
+    throw Object.assign(new Error('host local no permitido'), { userMsg: 'Por seguridad solo se admiten enlaces a sitios públicos.' });
+  }
+  const literalVersion = isIP(hostname);
+  let addresses;
+  try {
+    addresses = literalVersion
+      ? [{ address: hostname }]
+      : await lookup(hostname, { all: true, verbatim: true });
+  } catch {
+    throw Object.assign(new Error('no se pudo resolver el host'), { userMsg: 'No pude encontrar ese sitio. Revisa el enlace y prueba otra vez.' });
+  }
+  if (!addresses.length || addresses.some(({ address }) => !isPublicIpAddress(address))) {
+    throw Object.assign(new Error('host privado o reservado no permitido'), { userMsg: 'Por seguridad solo se admiten enlaces a sitios públicos.' });
+  }
 }
 
 function isYouTubeVideoLink(url) {
@@ -242,7 +298,7 @@ function downloadError(err, { withSound = false, original = false } = {}) {
     : 'La fuente supera el límite temporal seguro de 512 MiB. Prueba con una versión más ligera del video.';
   else if (msg.includes('http error 429') || msg.includes('http error 403')) e.userMsg = 'El sitio está limitando las descargas. Prueba otra vez en unos minutos.';
   else if (msg.includes('private') || msg.includes('login') || msg.includes('cookies')) e.userMsg = 'Ese video es privado o pide iniciar sesión.';
-  else if (msg.includes('unsupported url')) e.userMsg = `No reconozco ese link. Prueba con ${SITES_TEXT}.`;
+  else if (msg.includes('unsupported url')) e.userMsg = `No reconozco ese link. Prueba con ${original ? DCG_SITES_TEXT : SITES_TEXT}.`;
   else e.userMsg = withSound
     ? 'No pude descargar una pista de audio para !s+a. Prueba con otro video o enlace.'
     : 'No pude bajar ese link. Revisa que sea público y prueba otra vez.';
@@ -255,13 +311,17 @@ function downloadError(err, { withSound = false, original = false } = {}) {
  */
 async function downloadLink(url, { withSound = false, forDownload = false, original = false, durationSeconds = null } = {}) {
   if (!/^https?:\/\//i.test(url)) throw Object.assign(new Error('link inválido'), { userMsg: 'Ese link no es válido.' });
-  if (!isAllowedLink(url)) {
+  if (original) await validatePublicDownloadUrl(url);
+  else if (!isAllowedLink(url)) {
     throw Object.assign(new Error(`sitio no permitido: ${url}`), { userMsg: `Ese sitio no está permitido. Usa ${SITES_TEXT}.` });
   }
   if (isInstagramLink(url) && !forDownload) {
     return downloadInstagram(url, MAX_VIDEO_DOWNLOAD_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
   }
-  if (hostMatches(url, ['pin.it'])) url = await resolvePinShortLink(url);
+  if (hostMatches(url, ['pin.it'])) {
+    url = await resolvePinShortLink(url);
+    if (original) await validatePublicDownloadUrl(url);
+  }
   if (hostMatches(url, YOUTUBE_HOSTS) && !isYouTubeVideoLink(url)) {
     throw Object.assign(new Error(`youtube sin video: ${url}`), { userMsg: 'Ese link de YouTube no es de un video. Usa el link de un video o short.' });
   }
@@ -509,7 +569,7 @@ async function buildLinkFilter(file, full) {
 
 module.exports = {
   findLink, isAllowedLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG,
-  runWithDirectorySizeLimit, saveResponseBodyLimited, originalVideoArgs,
+  runWithDirectorySizeLimit, saveResponseBodyLimited, originalVideoArgs, isPublicIpAddress, validatePublicDownloadUrl,
   SITES_TEXT, videoFormatSelector, stickerDownloadArgs, MAX_YTDLP_SOURCE_BYTES,
   MAX_YTDLP_TEMP_BYTES, MAX_SOUND_STICKER_TEMP_BYTES, MAX_AUDIO_TEMP_BYTES, MAX_DCG_TEMP_BYTES,
 };
