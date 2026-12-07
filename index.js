@@ -8,6 +8,7 @@ const logger = require('./utils/logger');
 const { setPanelConnectionState } = require('./utils/panelStatus');
 require('./utils/quietSignal').installQuietSignal();
 const { getMessageContent } = require('./utils/common');
+const { isReactionOnlyCommand, acknowledgeReactionOnlyCommand } = require('./utils/reactionOnlyCommands');
 const { createLoadingController } = require('./utils/loadingAnimation');
 const { shouldRequestPairingCode, normalizePairingCode } = require('./utils/pairing');
 const { checkRateLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = require('./utils/rateLimit');
@@ -232,8 +233,11 @@ async function handleMessage(message) {
   if (!plugin) return;
 
   const isGroup = chatId.endsWith('@g.us');
+  const reactionOnly = isReactionOnlyCommand(cmd);
+  if (reactionOnly) await acknowledgeReactionOnlyCommand(sock, message, cmd);
   let loading = null;
   const reply = async (txt) => {
+    if (reactionOnly) return;
     if (loading) return loading.reply(txt);
     try {
       return await sock.sendMessage(chatId, { text: `*[bot]* ${txt}` }, { quoted: message });
@@ -267,12 +271,12 @@ async function handleMessage(message) {
 
   try {
     const run = () => plugin.handler(message, sock, reply, isGroup, body);
-    loading = createLoadingController(message, sock);
+    if (!reactionOnly) loading = createLoadingController(message, sock);
     try {
       await (owner ? runWithPriority(run) : run());
-      await loading.finish(true);
+      if (loading) await loading.finish(true);
     } catch (e) {
-      await loading.finish(false);
+      if (loading) await loading.finish(false);
       throw e;
     }
   } catch (e) {

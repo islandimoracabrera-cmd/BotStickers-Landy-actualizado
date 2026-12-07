@@ -1,5 +1,6 @@
 const logger = require('../utils/logger');
 const { getSetting, setSetting, allowGroup, removeGroup } = require('../config/settings');
+const { suppressGroupAction } = require('../utils/groupActionSuppression');
 
 const pendingLimitConfirmation = new Map();
 const LIMIT_WARNING = '⚠️ Desactivar el límite permite que el bot envíe mensajes sin el tope antispam. El spam puede provocar restricciones o el baneo de la cuenta de WhatsApp. Esta acción queda bajo la responsabilidad del dueño.\n\n¿Seguro que quieres desactivar el limitador? Responde exactamente: !límites no / !límites si';
@@ -83,23 +84,22 @@ async function remove(sock, reply, message, isGroup, arg) {
 }
 
 async function removeMember(sock, reply, message, isGroup, body) {
-  if (!isGroup) return reply('!sacar solo funciona dentro de un grupo.');
+  if (!isGroup) return;
   const context = message.message?.extendedTextMessage?.contextInfo;
   const mentioned = context?.mentionedJid?.[0];
   const raw = body.trim().slice('!sacar'.length).trim();
   const number = raw.replace(/\D/g, '');
   const target = mentioned || (number.length >= 8 && number.length <= 15 ? `${number}@s.whatsapp.net` : null);
-  if (!target) return reply('Menciona al integrante: !sacar @usuario');
+  if (!target) return;
   try {
-    await sock.groupParticipantsUpdate(message.key.remoteJid, [target], 'remove');
-    await sock.sendMessage(message.key.remoteJid, {
-      text: `Integrante retirado: @${target.split('@')[0]}`,
-      mentions: [target],
-    }, { quoted: message });
-    return;
+    const jid = message.key.remoteJid;
+    suppressGroupAction(jid, target, 'remove');
+    const results = await sock.groupParticipantsUpdate(jid, [target], 'remove');
+    if (results?.some((result) => String(result.status) !== '200')) {
+      logger.warn(`!sacar no pudo retirar ${target} de ${jid}: ${JSON.stringify(results)}`);
+    }
   } catch (e) {
     logger.error(`Error en !sacar: ${e?.stack || e}`);
-    return reply('No pude retirar al integrante. Asegúrate de que el bot sea administrador.');
   }
 }
 

@@ -7,6 +7,7 @@ const { createLoadingController } = require('../utils/loadingAnimation');
 const { getLaunchCommand } = require('../start');
 const extraPlugin = require('../plugins/extra');
 const { getSetting, setSetting } = require('../config/settings');
+const { suppressGroupAction } = require('../utils/groupActionSuppression');
 
 const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra'];
 
@@ -214,6 +215,53 @@ test('la bienvenida se procesa por grupo activado y envía perfil aunque no haya
     setSetting('groups', previousGroupsEnabled);
     setSetting('allowedGroups', previousAllowed);
     setSetting('newWelcomeGroups', previousWelcome);
+  }
+});
+
+test('la entrada iniciada por !agregar no produce un mensaje de bienvenida automática', async () => {
+  const groupJid = '120363000000000098@g.us';
+  const memberJid = '15550000098@s.whatsapp.net';
+  const previousGroupsEnabled = getSetting('groups');
+  const previousAllowed = getSetting('allowedGroups');
+  const previousWelcome = getSetting('newWelcomeGroups');
+  const sent = [];
+  const sock = { async sendMessage(jid, content) { sent.push({ jid, content }); } };
+  try {
+    setSetting('groups', true);
+    setSetting('allowedGroups', previousAllowed.filter((id) => id !== groupJid));
+    setSetting('newWelcomeGroups', { ...previousWelcome, [groupJid]: true });
+    suppressGroupAction(groupJid, memberJid, 'add');
+    await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [memberJid] }, sock);
+    assert.equal(sent.length, 0);
+  } finally {
+    setSetting('groups', previousGroupsEnabled);
+    setSetting('allowedGroups', previousAllowed);
+    setSetting('newWelcomeGroups', previousWelcome);
+  }
+});
+
+test('la salida iniciada por !sacar no produce una despedida automática', async () => {
+  const groupJid = '120363000000000097@g.us';
+  const memberJid = '15550000097@s.whatsapp.net';
+  const previousGroupsEnabled = getSetting('groups');
+  const previousAllowed = getSetting('allowedGroups');
+  const sent = [];
+  const sock = {
+    async groupMetadata() { return { participants: [] }; },
+    async sendMessage(jid, content) { sent.push({ jid, content }); },
+  };
+  const message = { key: { remoteJid: groupJid, participant: '15550000001@s.whatsapp.net' } };
+  try {
+    setSetting('groups', true);
+    setSetting('allowedGroups', [...new Set([...previousAllowed, groupJid])]);
+    await extraPlugin.handler(message, sock, async () => undefined, true, '!despedida on');
+    suppressGroupAction(groupJid, memberJid, 'remove');
+    await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'remove', participants: [memberJid] }, sock);
+    assert.equal(sent.length, 0);
+  } finally {
+    await extraPlugin.handler(message, sock, async () => undefined, true, '!despedida off');
+    setSetting('groups', previousGroupsEnabled);
+    setSetting('allowedGroups', previousAllowed);
   }
 });
 

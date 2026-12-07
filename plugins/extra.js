@@ -13,6 +13,7 @@ const { convertReplyToMp3 } = require('../utils/convertCommands');
 const { createSingleFlight } = require('../utils/singleFlight');
 const { normalizeJid } = require('../utils/jid');
 const { downloadContentFromMessage } = require('../utils/baileys');
+const { suppressGroupAction, consumeSuppressedGroupAction } = require('../utils/groupActionSuppression');
 
 function validateBotData(value) {
   const isRecord = (item) => item !== null && typeof item === 'object' && !Array.isArray(item);
@@ -802,64 +803,65 @@ async function groupCommand(message, sock, reply, body, cmd) {
 }
 
 async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
-  if (!isGroup) return reply(`${cmd} solo funciona dentro de un grupo.`);
+  if (!isGroup) return;
   const jid = message.key.remoteJid;
   const metadata = await groupMetadata(sock, jid);
-  if (!metadata) return reply('No pude leer los datos del grupo. Intenta de nuevo.');
-  if (!isBotGroupAdmin(metadata, sock)) return reply('El bot debe ser administrador del grupo para usar este comando.');
+  if (!metadata) {
+    logger.warn(`${cmd}: no se pudieron leer los datos del grupo ${jid}.`);
+    return;
+  }
+  if (!isBotGroupAdmin(metadata, sock)) {
+    logger.warn(`${cmd}: el bot no es administrador de ${jid}.`);
+    return;
+  }
 
   if (cmd === '!eliminar') {
     const context = messageContextInfo(message);
     const key = getQuotedMessageKey(message, sock, jid);
-    if (!context?.quotedMessage || !key?.participant) {
-      return reply('Responde al mensaje que quieres borrar y escribe !eliminar.');
-    }
+    if (!context?.quotedMessage || !key?.participant) return;
     try {
       await sock.sendMessage(jid, { delete: key });
-      return reply('Intenté borrar el mensaje para todos. WhatsApp puede impedirlo si el mensaje ya no se puede eliminar.');
+      return;
     } catch (error) {
       logger.warn(`!eliminar no pudo borrar un mensaje en ${jid}: ${error?.message || error}`);
-      return reply('No pude borrar ese mensaje. Verifica que el bot sea administrador y que WhatsApp aún permita eliminarlo.');
+      return;
     }
   }
 
   if (cmd === '!fotogp') {
-    if (typeof sock.updateProfilePicture !== 'function') return reply('Esta conexión no admite cambiar la foto del grupo.');
+    if (typeof sock.updateProfilePicture !== 'function') {
+      logger.warn('!fotogp: la conexión no admite actualizar fotos de grupo.');
+      return;
+    }
     try {
       await updateGroupPicture(sock, jid, message);
-      return reply('Foto del grupo actualizada.');
+      return;
     } catch (error) {
       logger.warn(`!fotogp falló en ${jid}: ${error?.message || error}`);
-      return reply(error?.message || 'No pude cambiar la foto. Comprueba que sea una imagen válida y que el bot tenga permisos.');
+      return;
     }
   }
 
   if (cmd === '!agregar') {
     const raw = text(body, cmd);
     const digits = raw.replace(/\D/g, '');
-    if (!/^\+?[\d\s().-]+$/.test(raw) || digits.length < 8 || digits.length > 15) {
-      return reply('Uso: !agregar <número de WhatsApp con código de país>, por ejemplo: !agregar +50212345678');
-    }
+    if (!/^\+?[\d\s().-]+$/.test(raw) || digits.length < 8 || digits.length > 15) return;
     const target = `${digits}@s.whatsapp.net`;
     try {
+      suppressGroupAction(jid, target, 'add');
       const results = await sock.groupParticipantsUpdate(jid, [target], 'add');
       const result = results?.find((item) => normalizeJid(item?.jid) === normalizeJid(target)) || results?.[0];
       if (!result || String(result.status) !== '200') {
-        const status = result?.status ? ` (código ${result.status})` : '';
-        return reply(`WhatsApp no agregó el número${status}. Puede que la persona limite quién puede añadirla; en ese caso tendrás que enviarle el enlace de invitación.`);
+        logger.warn(`!agregar WhatsApp rechazó ${target} en ${jid}: ${result?.status || 'sin estado'}`);
+        return;
       }
-      let welcomed = true;
-      try { await sendWelcome(sock, jid, result.jid || target); }
-      catch (error) {
-        welcomed = false;
-        logger.warn(`!agregar no pudo enviar la bienvenida en ${jid}: ${error?.message || error}`);
+      if (result.jid && normalizeJid(result.jid) !== normalizeJid(target)) {
+        suppressGroupAction(jid, result.jid, 'add');
       }
-      return reply(welcomed
-        ? `Número agregado y bienvenida enviada: ${mention(result.jid || target)}.`
-        : `El número se agregó, pero no pude enviar la bienvenida: ${mention(result.jid || target)}.`);
+      return;
     } catch (error) {
       logger.warn(`!agregar falló en ${jid}: ${error?.message || error}`);
-      return reply('No pude agregar ese número. Verifica que el bot sea administrador y que el número esté registrado en WhatsApp.');
+      return;
     }
   }
 }
@@ -1016,16 +1018,18 @@ async function onGroupParticipantsUpdate(update, sock) {
   const profileWelcome = state.bienvenida === true || newWelcome;
   const welcomeEnabled = profileWelcome && getSetting('groups') !== false;
   const goodbyeEnabled = state.despedida === true && isChatAllowed(true, jid);
-  if (!welcomeEnabled && !goodbyeEnabled) return;
   const action = update.action;
-  if (action === 'add' && welcomeEnabled) {
+  if (action === 'add') {
     for (const id of update.participants || []) {
+      if (consumeSuppressedGroupAction(jid, id, 'add') || !welcomeEnabled) continue;
       try { await sendWelcome(sock, jid, id); }
       catch (error) { logger.warn(`No se pudo enviar bienvenida en ${jid}: ${error?.message || error}`); }
     }
+    return;
   }
-  if ((action === 'remove' || action === 'leave') && goodbyeEnabled) {
-    const ids = update.participants || [];
+  if (action === 'remove' || action === 'leave') {
+    const ids = (update.participants || []).filter((id) => !consumeSuppressedGroupAction(jid, id, 'remove'));
+    if (!goodbyeEnabled || !ids.length) return;
     await sock.sendMessage(jid, { text: `${ids.map(mention).join(', ')} ha salido del grupo.`, mentions: ids });
   }
 }

@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { isGroupAdmin, shouldDeleteLinkedMessage, handler, updateGroupPicture } = require('../plugins/extra');
+const ownerPlugin = require('../plugins/owner');
 
 const metadata = { participants: [
   { id: '50211111111@s.whatsapp.net', admin: 'admin' },
@@ -74,7 +75,7 @@ test('!eliminar envía la solicitud de borrado para el mensaje citado solo si el
   };
   await handler(message, sock, async (value) => replies.push(value), true, '!eliminar');
   assert.deepEqual(calls[0][1].delete, { remoteJid: jid, id: 'quoted-message-1', participant: target, fromMe: false });
-  assert.match(replies.at(-1), /borrar el mensaje para todos/);
+  assert.equal(replies.length, 0, '!eliminar no debe responder con texto');
 });
 
 test('!eliminar no intenta borrar si falta la respuesta citada o el bot no es admin', async () => {
@@ -88,10 +89,10 @@ test('!eliminar no intenta borrar si falta la respuesta citada o el bot no es ad
   };
   await handler({ key: { remoteJid: jid }, message: {} }, sock, async (value) => replies.push(value), true, '!eliminar');
   assert.equal(calls.length, 0);
-  assert.match(replies.at(-1), /bot debe ser administrador/);
+  assert.equal(replies.length, 0, '!eliminar no debe enviar avisos aunque la acción no se pueda realizar');
 });
 
-test('!agregar valida el teléfono, comprueba resultado de WhatsApp y envía bienvenida al éxito', async () => {
+test('!agregar ejecuta el alta pero no envía confirmación, error ni bienvenida directa', async () => {
   const jid = 'audit-add-group@g.us';
   const bot = '99999999999@s.whatsapp.net';
   const replies = [];
@@ -109,17 +110,17 @@ test('!agregar valida el teléfono, comprueba resultado de WhatsApp y envía bie
   const reply = async (value) => { replies.push(value); };
 
   await handler(message, sock, reply, true, '!agregar +50212345678');
-  assert.match(replies.at(-1), /Número agregado y bienvenida enviada/);
-  assert.ok(sent.some((call) => String(call[1].text || '').includes('¡Bienvenido')));
+  assert.equal(replies.length, 0);
+  assert.equal(sent.length, 0, '!agregar no debe mandar texto ni bienvenida directa');
 
   result = [{ status: '403', jid: '50212345678@s.whatsapp.net' }];
   const before = sent.length;
   await handler(message, sock, reply, true, '!agregar +50212345678');
-  assert.match(replies.at(-1), /WhatsApp no agregó/);
+  assert.equal(replies.length, 0, '!agregar no debe contestar cuando WhatsApp rechaza el alta');
   assert.equal(sent.length, before);
 
   await handler(message, sock, reply, true, '!agregar ABC');
-  assert.match(replies.at(-1), /Uso: !agregar/);
+  assert.equal(replies.length, 0, '!agregar no debe contestar ante argumentos inválidos');
 });
 
 test('!fotogp extrae la imagen adjunta o citada y aplica un límite de 5 MB', async () => {
@@ -138,4 +139,21 @@ test('!fotogp extrae la imagen adjunta o citada y aplica un límite de 5 MB', as
     updateGroupPicture(sock, 'audit-photo@g.us', ownImage, async () => require('node:stream').Readable.from([Buffer.alloc(5 * 1024 * 1024 + 1)])),
     /supera el máximo permitido de 5 MB/,
   );
+});
+
+test('!sacar ejecuta la expulsión y no envía confirmación ni error en texto', async () => {
+  const jid = 'audit-remove-group@g.us';
+  const target = '50233333333@s.whatsapp.net';
+  const actions = [];
+  const messages = [];
+  const replies = [];
+  const sock = {
+    async groupParticipantsUpdate(...args) { actions.push(args); return [{ status: '200', jid: target }]; },
+    async sendMessage(...args) { messages.push(args); },
+  };
+  await ownerPlugin.handler({ key: { remoteJid: jid, participant: '50211111111@s.whatsapp.net' } }, sock,
+    async (value) => replies.push(value), true, '!sacar +50233333333');
+  assert.deepEqual(actions, [[jid, [target], 'remove']]);
+  assert.equal(messages.length, 0);
+  assert.equal(replies.length, 0);
 });

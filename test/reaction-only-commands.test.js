@@ -1,0 +1,40 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  REACTION_ONLY_COMMANDS,
+  isReactionOnlyCommand,
+  acknowledgeReactionOnlyCommand,
+} = require('../utils/reactionOnlyCommands');
+const {
+  suppressGroupAction,
+  consumeSuppressedGroupAction,
+} = require('../utils/groupActionSuppression');
+
+test('los cuatro comandos configurados usan exclusivamente reacción', () => {
+  assert.deepEqual([...REACTION_ONLY_COMMANDS].sort(), ['!agregar', '!eliminar', '!fotogp', '!sacar']);
+  for (const command of REACTION_ONLY_COMMANDS) assert.equal(isReactionOnlyCommand(command), true);
+  assert.equal(isReactionOnlyCommand('!grupo'), false);
+});
+
+test('la reacción de reconocimiento es 😀 y se envía una sola vez', async () => {
+  const calls = [];
+  const sock = { async sendMessage(...args) { calls.push(args); } };
+  const message = { key: { remoteJid: 'reaction-test@g.us', id: 'command-1' } };
+  assert.equal(await acknowledgeReactionOnlyCommand(sock, message, '!fotogp'), true);
+  assert.deepEqual(calls, [[message.key.remoteJid, { react: { text: '😀', key: message.key } }]]);
+  assert.equal(await acknowledgeReactionOnlyCommand(sock, message, '!grupo'), false);
+  assert.equal(calls.length, 1);
+});
+
+test('los eventos de entrada/salida provocados por comandos se suprimen una sola vez', () => {
+  const jid = 'suppression-test@g.us';
+  const participant = '50211111111@s.whatsapp.net';
+  assert.equal(suppressGroupAction(jid, participant, 'add'), true);
+  assert.equal(consumeSuppressedGroupAction(jid, participant, 'add'), true);
+  assert.equal(consumeSuppressedGroupAction(jid, participant, 'add'), false);
+  assert.equal(suppressGroupAction(jid, participant, 'remove'), true);
+  assert.equal(consumeSuppressedGroupAction(jid, participant, 'remove'), true);
+  assert.equal(consumeSuppressedGroupAction(jid, participant, 'remove'), false);
+});
