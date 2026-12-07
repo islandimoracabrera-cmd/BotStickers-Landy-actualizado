@@ -11,6 +11,9 @@ acquire_bot_lock() {
     fi
     pid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
     case "$pid" in ''|*[!0-9]*) pid=0;; esac
+    if [ "$pid" = "$$" ]; then
+      return 0
+    fi
     if [ "$pid" -gt 1 ] && kill -0 "$pid" 2>/dev/null; then
       echo "Ya hay un bot en ejecución en esta carpeta (PID $pid)."
       return 1
@@ -26,21 +29,22 @@ release_bot_lock() {
   [ "$pid" = "$$" ] && rm -rf -- "$LOCK_DIR"
 }
 STOP_REQUESTED=0
+STOP_AFTER_INTERRUPT=0
 handle_stop_signal() {
   STOP_REQUESTED=1
 }
 update_after_interrupt() {
-  [ "$IS_TERMUX" = 1 ] || { echo "Bot detenido. La actualización automática al salir solo está habilitada en Termux."; return 0; }
-  [ -d .git ] || { echo "Bot detenido. No encontré el repositorio Git; no se pudo actualizar."; return 1; }
-  command -v git >/dev/null || { echo "Bot detenido. Falta Git; instala con: pkg install git"; return 1; }
+  [ "$IS_TERMUX" = 1 ] || { echo "Bot detenido. La actualización automática al salir solo está habilitada en Termux."; return 1; }
+  [ -d .git ] || { echo "No encontré el repositorio Git; reiniciaré la versión instalada, sin actualizar."; return 1; }
+  command -v git >/dev/null || { echo "Falta Git; reiniciaré la versión instalada, sin actualizar. Instala con: pkg install git"; return 1; }
   if ! git diff --quiet || ! git diff --cached --quiet; then
-    echo "Bot detenido. Hay cambios locales sin guardar; no actualicé para no sobrescribirlos."
+    echo "Hay cambios locales sin guardar; no actualizaré para no sobrescribirlos. Reiniciaré la versión instalada."
     return 1
   fi
 
   local old_head new_head pull_status
   old_head=$(git rev-parse HEAD 2>/dev/null) || old_head=""
-  echo "Bot detenido. Actualizando desde GitHub antes de salir..."
+  echo "Buscando y actualizando el bot desde GitHub antes de reiniciarlo..."
   if command -v timeout >/dev/null; then
     timeout 45s env GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 pull --ff-only -q
   else
@@ -48,17 +52,46 @@ update_after_interrupt() {
   fi
   pull_status=$?
   if [ "$pull_status" -ne 0 ]; then
-    echo "No se pudo actualizar desde GitHub (sin conexión, cambios divergentes o tiempo agotado). El bot quedó detenido; puedes intentarlo con git pull --ff-only."
+    echo "No se pudo actualizar desde GitHub (sin conexión, cambios divergentes o tiempo agotado). Reiniciaré la versión instalada; puedes revisar luego con git pull --ff-only."
     return 1
   fi
 
   new_head=$(git rev-parse HEAD 2>/dev/null) || new_head=""
   if [ -n "$old_head" ] && [ -n "$new_head" ] && [ "$old_head" != "$new_head" ] && ! git diff --quiet "$old_head" "$new_head" -- package.json package-lock.json; then
     echo "Se actualizaron dependencias del proyecto; instalándolas..."
-    npm install --omit=dev --no-audit --no-fund || { echo "El código se actualizó, pero falló la instalación de dependencias."; return 1; }
+    npm install --omit=dev --no-audit --no-fund || { echo "El código se actualizó, pero falló la instalación de dependencias; intentaré reiniciar el bot."; return 1; }
   fi
-  echo "Bot actualizado desde GitHub. Vuelve a iniciarlo con: bash start.sh"
+  echo "Revisión de GitHub terminada; el bot ya está actualizado."
   return 0
+}
+ask_restart_session_days() {
+  [ "$IS_TERMUX" = 1 ] && [ -t 0 ] || { echo "No hay terminal interactiva; conservaré la vigencia actual."; return 0; }
+  local answer
+  while true; do
+    printf "\n¿Quieres cambiar la vigencia? Escribe 1–1000 días, Enter para mantener la fecha actual, o 'salir' para detener el bot: "
+    if ! IFS= read -r answer; then answer=""; fi
+    case "$answer" in
+      ""|m|M|mantener|Mantener|MANTENER)
+        echo "Se mantiene la vigencia y la fecha de vencimiento actuales."
+        return 0 ;;
+      salir|Salir|SALIR|exit|EXIT)
+        STOP_AFTER_INTERRUPT=1
+        echo "Se detendrá el bot sin volver a conectarlo."
+        return 0 ;;
+      *[!0-9]*)
+        echo "Escribe un número entero entre 1 y 1000, o presiona Enter para mantener." ;;
+      *)
+        if BOT_SESSION_RESTART_DAYS="$answer" node -e '
+          const days = Number(process.env.BOT_SESSION_RESTART_DAYS);
+          if (!Number.isSafeInteger(days) || days < 1 || days > 1000) process.exit(1);
+          require("./config/sessionLicense").setSessionDays(days);
+        '; then
+          echo "Nueva vigencia guardada: $answer días desde que WhatsApp vuelva a conectarse."
+          return 0
+        fi
+        echo "El plazo debe ser un número entero entre 1 y 1000. Inténtalo otra vez." ;;
+    esac
+  done
 }
 acquire_bot_lock || exit 1
 trap release_bot_lock EXIT
@@ -240,12 +273,28 @@ export FFMPEG_MAX_CONCURRENT="${FFMPEG_MAX_CONCURRENT:-3}"
 while true; do
   if [ "$STOP_REQUESTED" -eq 1 ]; then
     update_after_interrupt
+    if [ "$IS_TERMUX" = 1 ]; then
+      ask_restart_session_days
+      [ "$STOP_AFTER_INTERRUPT" -eq 1 ] && break
+      STOP_REQUESTED=0
+      export BOT_NO_UPDATE_CHECK=1
+      echo "Volviendo a iniciar el bot con la sesión guardada; Termux permanecerá abierto."
+      exec bash "$0"
+    fi
     break
   fi
   node index.js
   exit_code=$?
   if [ "$STOP_REQUESTED" -eq 1 ] || [ "$exit_code" -eq 130 ] || [ "$exit_code" -eq 143 ]; then
     update_after_interrupt
+    if [ "$IS_TERMUX" = 1 ]; then
+      ask_restart_session_days
+      [ "$STOP_AFTER_INTERRUPT" -eq 1 ] && break
+      STOP_REQUESTED=0
+      export BOT_NO_UPDATE_CHECK=1
+      echo "Volviendo a iniciar el bot con la sesión guardada; Termux permanecerá abierto."
+      exec bash "$0"
+    fi
     break
   fi
   if [ -f config/session-expired ]; then
@@ -258,6 +307,6 @@ while true; do
     echo "Para volver a vincular una cuenta, inicia de nuevo con: npm start"
     break
   fi
-  echo "El bot se cerró. Reiniciando en 5 s (Ctrl+C para salir)."
+  echo "El bot se cerró. Reiniciando en 5 s (Ctrl+C para actualizar y reconectar)."
   sleep 5
 done

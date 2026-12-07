@@ -26,6 +26,7 @@ const {
   DEFAULT_SESSION_DAYS, MIN_SESSION_DAYS, MAX_SESSION_DAYS, validateSessionDays,
   isSessionExpired, readSessionLicense, setSessionDays, activateSessionLicense, clearSessionLicense,
 } = require('./config/sessionLicense');
+const { createSessionLicenseNotice } = require('./utils/sessionLicenseNotice');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 installFluentFfmpegQueue();
 
@@ -541,6 +542,16 @@ async function connectToWhatsApp() {
         setPanelConnectionState('online');
         logger.info(`La sesión vence el ${new Date(license.expiresAt).toISOString()}.`);
         logger.info('Bot Conectado');
+        const notice = createSessionLicenseNotice(license);
+        if (notice && OWNERS.length) {
+          for (const ownerNumber of OWNERS) {
+            void Promise.resolve()
+              .then(() => currentSock.sendMessage(`${ownerNumber}@s.whatsapp.net`, { text: notice }))
+              .catch((error) => logger.warn(`No se pudo enviar al dueño el aviso de vigencia: ${error?.message || error}`));
+          }
+        } else if (!OWNERS.length) {
+          logger.warn('No hay un dueño configurado para enviar el aviso de vigencia por WhatsApp.');
+        }
         scheduledOwnerVideoService.setSocket(currentSock);
         startTempCleaner();
         extraPlugin.startDailyGreeting?.(currentSock);

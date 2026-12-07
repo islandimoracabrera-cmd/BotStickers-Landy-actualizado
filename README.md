@@ -361,9 +361,9 @@ generar el código, es distinto del número de la cuenta del bot.
 
 ### Detener el bot
 
-Presiona `CTRL` + `C` (la tecla `CTRL` está en la fila de teclas de
-arriba del teclado). Si sale "Reiniciando en 5 s", presiona `CTRL` + `C`
-otra vez antes de que vuelva a arrancar.
+Presiona `CTRL` + `C` para actualizar y volver a conectar el bot sin cerrar
+Termux. Cuando pregunte por la vigencia, escribe 1–1000 para cambiarla, presiona
+Enter para mantenerla o escribe `salir` para detener el bot sin reconectarlo.
 
 Si Android cerró Termux y el bot sigue respondiendo aunque ya no ves su
 sesión, apágalo con:
@@ -390,17 +390,20 @@ iniciar para evitar dos conexiones con la misma sesión.
 
 ### Actualizar el bot
 
-En Termux, al pulsar Ctrl+C el script detiene el bot e intenta actualizar el
-repositorio desde GitHub con `git pull --ff-only`. No lo reinicia automáticamente:
-cuando termine, inicia la versión actualizada con:
-
-```bash
-cd ~/BotStickers-Landy-actualizado && bash start.sh
-```
+En Termux, al pulsar Ctrl+C el script detiene el proceso del bot, busca cambios
+en GitHub e intenta actualizar el repositorio con `git pull --ff-only`. Después
+pregunta si quieres cambiar la vigencia: escribe un número entero de 1 a 1000
+para contar ese plazo desde que WhatsApp vuelva a conectarse, presiona Enter
+para conservar la fecha actual, o escribe `salir` para detenerlo. Luego reinicia el bot dentro del
+mismo Termux y reconecta la sesión guardada; no hace falta volver a vincular la
+cuenta. Cuando WhatsApp se conecte, el bot envía al dueño un aviso privado con
+los días restantes y la fecha de vencimiento. Si no hay conexión o Git no puede
+actualizar, intenta reiniciar la versión instalada sin descartar cambios locales.
+Si falla la instalación de dependencias, revisa el mensaje y vuelve a iniciar
+con `bash start.sh` cuando se resuelva.
 
 Si hay cambios locales, falta conexión a Internet o GitHub no está disponible,
-el bot se detendrá sin sobrescribirlos; podrás actualizarlo manualmente cuando
-resuelvas el problema.
+el bot conserva esos archivos y vuelve a iniciar con la versión ya instalada.
 
 No pierdes la sesión ni tus ajustes: la carpeta `baileys_auth_info`,
 `config/owners.json` y `config/settings.json` no se tocan al actualizar.

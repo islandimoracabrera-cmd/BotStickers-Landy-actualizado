@@ -313,9 +313,9 @@ again. Without an interactive terminal, it uses 365 days by default; set
 
 ### Stop the bot
 
-Press `CTRL` + `C` (the `CTRL` key is in the row of keys above the
-keyboard). If it says "Reiniciando en 5 s", press `CTRL` + `C` again
-before it starts again.
+Press `CTRL` + `C` to update and reconnect the bot without closing Termux.
+At the validity prompt, enter 1–1000 to change the term, press Enter to keep
+the current expiration, or type `salir` to stop without reconnecting.
 
 If Android closed Termux and the bot keeps replying even though you can't
 see its session anymore, stop it with:
@@ -342,16 +342,16 @@ two connections with the same session.
 
 ### Update the bot
 
-On Termux, pressing Ctrl+C stops the bot and attempts `git pull --ff-only`
-from GitHub. It does not restart automatically; when it finishes, start the
-updated version with:
-
-```bash
-cd ~/BotStickers-Landy-actualizado && bash start.sh
-```
-
-If there are local changes, no Internet connection, or GitHub is unavailable,
-the bot stops without overwriting them; update it manually after resolving the issue.
+On Termux, pressing Ctrl+C stops the bot process, checks GitHub and attempts
+`git pull --ff-only`. It then asks whether to change the account's validity:
+enter an integer from 1 to 1000 to start that term when WhatsApp reconnects,
+press Enter to keep the current expiration date, or type `salir` to stop. The script restarts the bot
+inside the same Termux session and reconnects with the saved WhatsApp session;
+you do not need to link the account again. Once connected, the bot sends the
+owner a private message with the remaining days and expiration date. If Git
+cannot update, it keeps local files and restarts the installed version. If
+dependency installation fails, review the error and run `bash start.sh` again
+after fixing it.
 
 You don't lose the session or your settings: the `baileys_auth_info`
 folder, `config/owners.json` and `config/settings.json` aren't touched
