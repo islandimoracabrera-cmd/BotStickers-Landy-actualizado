@@ -37,10 +37,18 @@ async function clearAllGroupHistory(message, sock, reply, arg) {
     pending.timer = setTimeout(() => pendingHistoryClear.delete(ownerKey), HISTORY_CLEAR_CONFIRMATION_TTL_MS);
     pending.timer.unref?.();
     pendingHistoryClear.set(ownerKey, pending);
-    return reply(`⚠️ Esto vaciará el historial local de ${groupIds.length} grupos en la cuenta del bot y sus dispositivos vinculados. No borra mensajes de los teléfonos de los demás integrantes. Para confirmar, escribe exactamente !bh confirmar en este chat privado dentro de 2 minutos. No se borró nada todavía.`);
+    return reply(`⚠️ Esto vaciará el historial local de ${groupIds.length} grupos en la cuenta del bot y sus dispositivos vinculados. No borra mensajes de los teléfonos de los demás integrantes. Para confirmar, escribe !bh si en este chat privado dentro de 2 minutos; para cancelar, escribe !bh no. No se borró nada todavía.`);
   }
 
-  if (arg !== 'confirmar') return reply('Uso: !bh para preparar la operación y !bh confirmar para ejecutarla.');
+  if (arg === 'no') {
+    const pending = pendingHistoryClear.get(ownerKey);
+    pendingHistoryClear.delete(ownerKey);
+    if (pending?.timer) clearTimeout(pending.timer);
+    return reply(pending && pending.expiresAt >= Date.now()
+      ? 'Operación cancelada. No se borró ningún historial.'
+      : 'No hay una confirmación vigente. No se borró ningún historial.');
+  }
+  if (arg !== 'si') return reply('Uso: !bh para preparar la operación, !bh si para confirmar o !bh no para cancelar.');
   const pending = pendingHistoryClear.get(ownerKey);
   pendingHistoryClear.delete(ownerKey);
   if (pending?.timer) clearTimeout(pending.timer);

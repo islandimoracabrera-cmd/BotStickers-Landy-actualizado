@@ -158,7 +158,7 @@ test('!sacar ejecuta la expulsión y no envía confirmación ni error en texto',
   assert.equal(replies.length, 0);
 });
 
-test('!bh primero prepara la operación y limpia los historiales con confirmación privada', async () => {
+test('!bh prepara sin borrar y solo limpia los historiales al confirmar con !bh si', async () => {
   const ownerJid = '50211111111@s.whatsapp.net';
   const cleared = [];
   const reactions = [];
@@ -178,15 +178,38 @@ test('!bh primero prepara la operación y limpia los historiales con confirmaci�
   await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-prepare' } }, sock, reply, false, '!bh');
   assert.equal(cleared.length, 0, 'la primera orden no debe borrar nada');
   assert.match(replies[0], /2 grupos/);
-  assert.match(replies[0], /!bh confirmar/);
+  assert.match(replies[0], /!bh si/);
+  assert.match(replies[0], /!bh no/);
   assert.match(replies[0], /No borra mensajes de los teléfonos de los demás integrantes/);
 
-  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm' } }, sock, reply, false, '!bh confirmar');
+  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm' } }, sock, reply, false, '!bh si');
   assert.deepEqual(cleared, [
     [{ clear: true, lastMessages: [] }, '120000000000001@g.us'],
     [{ clear: true, lastMessages: [] }, '120000000000002@g.us'],
   ]);
   assert.deepEqual(reactions.map((item) => item.content.react.text), ['😀']);
+});
+
+test('!bh no cancela la operación y !bh si después de cancelar no borra nada', async () => {
+  const ownerJid = '50211111113@s.whatsapp.net';
+  const cleared = [];
+  const replies = [];
+  const sock = {
+    async groupFetchAllParticipating() {
+      return { '120000000000005@g.us': { id: '120000000000005@g.us' } };
+    },
+    async chatModify(...args) { cleared.push(args); },
+  };
+  const reply = async (text) => replies.push(text);
+
+  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-prepare-cancel' } }, sock, reply, false, '!bh');
+  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-cancel' } }, sock, reply, false, '!bh no');
+  assert.equal(cleared.length, 0);
+  assert.match(replies[1], /Operación cancelada/);
+
+  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm-after-cancel' } }, sock, reply, false, '!bh si');
+  assert.equal(cleared.length, 0);
+  assert.match(replies[2], /No hay una confirmación vigente/);
 });
 
 test('!bh reacciona 😔 si falla al vaciar cualquier historial', async () => {
@@ -206,7 +229,7 @@ test('!bh reacciona 😔 si falla al vaciar cualquier historial', async () => {
   };
   const reply = async () => {};
   await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-prepare-fail' } }, sock, reply, false, '!bh');
-  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm-fail' } }, sock, reply, false, '!bh confirmar');
+  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm-fail' } }, sock, reply, false, '!bh si');
   assert.deepEqual(reactions.map((item) => item.content.react.text), ['😔']);
 });
 
