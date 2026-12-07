@@ -9,7 +9,7 @@ const extraPlugin = require('../plugins/extra');
 const { getSetting, setSetting } = require('../config/settings');
 const { suppressGroupAction } = require('../utils/groupActionSuppression');
 
-const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra'];
+const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery'];
 
 test('todos los plugins tienen comando, handler y aliases únicos', () => {
   const commands = new Map();
@@ -23,7 +23,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 90);
+  assert.equal(commands.size, 92);
 });
 
 test('los aliases antiguos con # no están registrados', () => {
@@ -40,6 +40,13 @@ test('los comandos nuevos están registrados y !cm1 se conserva como alias', () 
   for (const command of ['!comandos', '!cm1', '!eliminar', '!fotogp', '!agregar']) {
     assert.ok(aliases.has(command), `${command} debe quedar registrado`);
   }
+});
+
+test('!subir tiktok y !tiktoksubir están registrados como un solo plugin privado del dueño', () => {
+  const plugin = require('../plugins/tiktokDelivery');
+  assert.equal(plugin.command, '!subir');
+  assert.ok(plugin.aliases.includes('!tiktoksubir'));
+  assert.equal(plugin.ownerOnly, true);
 });
 
 test('!menu y !menú responden en español; !options responde en inglés', async () => {
@@ -115,7 +122,10 @@ test('la carga alterna reacciones y edita el mismo mensaje con puntos hasta la r
   };
   const message = { key: { remoteJid: 'chat@s.whatsapp.net', id: 'request-1' } };
   const loading = createLoadingController(message, sock, { intervalMs: 8 });
-  await new Promise((resolve) => setTimeout(resolve, 42));
+  const deadline = Date.now() + 1000;
+  while (sent.filter((item) => item.content.react).length < 4 && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
   await loading.reply('respuesta terminada');
   await loading.finish(true);
 

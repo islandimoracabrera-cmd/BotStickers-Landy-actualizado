@@ -380,7 +380,7 @@ function downloadError(err, { withSound = false, original = false } = {}) {
  * Descarga el link a un archivo temporal.
  * @returns {Promise<{ file: string, isVideo: boolean }>}
  */
-async function downloadLink(url, { withSound = false, forDownload = false, original = false, durationSeconds = null } = {}) {
+async function downloadLink(url, { withSound = false, forDownload = false, original = false, durationSeconds = null, maxTempBytes = null } = {}) {
   if (!/^https?:\/\//i.test(url)) throw Object.assign(new Error('link inválido'), { userMsg: 'Ese link no es válido.' });
   if (original) await validatePublicDownloadUrl(url);
   else if (!isAllowedLink(url)) {
@@ -399,6 +399,9 @@ async function downloadLink(url, { withSound = false, forDownload = false, origi
   if (isPinterestLink(url) && !PIN_PATH_RE.test(new URL(url).pathname)) {
     throw Object.assign(new Error(`pinterest sin pin: ${url}`), { userMsg: 'Ese link de Pinterest no es de un pin.' });
   }
+  const originalTempLimit = Number.isSafeInteger(maxTempBytes) && maxTempBytes > 0
+    ? Math.min(maxTempBytes, MAX_DCG_TEMP_BYTES)
+    : MAX_DCG_TEMP_BYTES;
   const base = filepathTemp('stk_link', '');
   const args = [
     '--no-playlist', '--no-warnings', '--no-progress',
@@ -419,7 +422,7 @@ async function downloadLink(url, { withSound = false, forDownload = false, origi
     try {
       out = await runWithDirectorySizeLimit(
         execFile, ytDlpPath(), args, COMMAND_DOWNLOAD_TIMEOUT_MS,
-        path.dirname(base), original ? MAX_DCG_TEMP_BYTES : withSound ? MAX_SOUND_STICKER_TEMP_BYTES : MAX_YTDLP_TEMP_BYTES,
+        path.dirname(base), original ? originalTempLimit : withSound ? MAX_SOUND_STICKER_TEMP_BYTES : MAX_YTDLP_TEMP_BYTES,
         100, `${path.basename(base)}.`,
       );
     } catch (err) {

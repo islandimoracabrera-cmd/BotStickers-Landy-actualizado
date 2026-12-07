@@ -81,7 +81,7 @@ async function downloadForCommand(url, command) {
   return downloadYoutubeAudio(url);
 }
 
-async function downloadDcg(url, durationSeconds) {
+async function downloadDcg(url, durationSeconds, maxBytes = null) {
   if (!/^https?:\/\//i.test(url)) throw new Error('Uso: !dcg <link> [duración]. Sin duración se descarga el video completo.');
   let result;
   try {
@@ -89,9 +89,13 @@ async function downloadDcg(url, durationSeconds) {
       forDownload: true,
       original: true,
       durationSeconds: durationSeconds ?? null,
+      maxTempBytes: Number.isSafeInteger(maxBytes) && maxBytes > 0 ? maxBytes : null,
     });
     if (!result.isVideo || IMAGE_EXTS.has(path.extname(result.file).slice(1).toLowerCase())) {
       throw new Error('Ese enlace no contiene un video descargable.');
+    }
+    if (Number.isSafeInteger(maxBytes) && maxBytes > 0 && (await fs.stat(result.file)).size > maxBytes) {
+      throw new Error(`El video descargado supera el límite de ${Math.floor(maxBytes / (1024 * 1024))} MB.`);
     }
     return result;
   } catch (error) {

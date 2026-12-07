@@ -20,6 +20,7 @@ const { installSendLimiter } = require('./utils/sendLimiter');
 const { installGroupCache, cachedGroupMetadata } = require('./utils/groupCache');
 const { startTempCleaner } = require('./utils/tempCleaner');
 const { normalizeJid } = require('./utils/jid');
+const { scheduledOwnerVideoService } = require('./utils/scheduledOwnerVideo');
 const {
   DEFAULT_SESSION_DAYS, MIN_SESSION_DAYS, MAX_SESSION_DAYS, validateSessionDays,
   isSessionExpired, readSessionLicense, setSessionDays, activateSessionLicense, clearSessionLicense,
@@ -29,7 +30,7 @@ installFluentFfmpegQueue();
 
 const commands = new Map();
 const commandSources = new Map();
-for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra']) {
+for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery']) {
   const plugin = require(`./plugins/${name}`);
   for (const c of [plugin.command, ...(plugin.aliases || [])]) {
     if (!/^[#!][^\s]+$/.test(c)) throw new Error(`Comando inválido en ${name}: ${c}`);
@@ -41,7 +42,7 @@ for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'ow
 const extraPlugin = require('./plugins/extra');
 const OWNER_MENU_COMMANDS = new Set([
   '!menu', '!ayuda', '!help', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
-  '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar',
+  '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar', '!subir', '!tiktoksubir',
 ]);
 const PUBLIC_COMMANDS = new Set([
   '!cm1', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!grupo', '!admins', '!tagall', '!reglas',
@@ -502,6 +503,7 @@ async function connectToWhatsApp() {
 
       if (connection === 'close') {
         if (currentSock !== sock) return;
+        scheduledOwnerVideoService.setSocket(null);
         if (sessionExpired || sessionExpiryInProgress) return;
         const error = lastDisconnect?.error;
         const rawCode = error?.output?.statusCode ?? error?.data?.reason ?? error?.statusCode;
@@ -549,6 +551,7 @@ async function connectToWhatsApp() {
         setPanelConnectionState('online');
         logger.info(`La sesión vence el ${new Date(license.expiresAt).toISOString()}.`);
         logger.info('Bot Conectado');
+        scheduledOwnerVideoService.setSocket(currentSock);
         startTempCleaner();
         extraPlugin.startDailyGreeting?.(currentSock);
       }

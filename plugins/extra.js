@@ -173,6 +173,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 │ ✦ !promover @usuario
 │ ✦ !degradar @usuario
 │ ✦ !linkgrupo
+│ ✦ !subir tiktok <video/link> <descripción> <hora>
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
@@ -281,6 +282,7 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 │ ✦ !eliminar — reply to a message to delete it for everyone (bot admin)
 │ ✦ !fotogp — attach/reply to an image to change group photo (bot admin)
 │ ✦ !agregar <number> — add a member and welcome them (bot admin)
+│ ✦ !subir tiktok <video/link> <caption> <time> — send it privately at the scheduled time
 │ ✦ !paquete — set sticker pack
 │ ✦ !dinamica norte|sur|us — dynamic mode
 │ ✦ !cerrarchat — close chat
@@ -299,7 +301,7 @@ const menus = {
   '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !eliminar — responder al mensaje\n│ !fotogp — adjuntar/responder a imagen\n│ !agregar +códigoPaísNúmero\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n╰───────────',
   '!menuaudio': '╭─❦ MENÚ AUDIO ❦\n│ !tomp3\n│ !toaudio\n╰───────────',
   '!menurpg': '╭─❦ MENÚ RPG ❦\n│ !perfil\n│ !aventura\n│ !trabajar\n│ !inventario\n╰───────────',
-  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ stickers y descargas: siempre activos\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
+  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ stickers y descargas: siempre activos\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !subir tiktok <video/link> <descripción> <hora> — entrega privada programada, publicación manual\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
   '!menufree': '╭─❦ MENÚ FREE ❦\n│ !ping\n│ !info\n│ !s\n│ !toimg\n│ !tomp4\n│ !verdad / !reto\n╰───────────',
 };
 function publicCommandsMenu() {
