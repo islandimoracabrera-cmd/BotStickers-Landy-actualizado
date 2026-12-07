@@ -40,10 +40,10 @@ for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'ow
 const extraPlugin = require('./plugins/extra');
 const OWNER_MENU_COMMANDS = new Set([
   '!menu', '!ayuda', '!help', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
-  '!bienvenida', '!despedida', '!antilink',
+  '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar',
 ]);
 const PUBLIC_COMMANDS = new Set([
-  '!cm1', '!ping', '!speedtest', '!creador', '!info', '!grupo', '!admins', '!tagall', '!reglas',
+  '!cm1', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!grupo', '!admins', '!tagall', '!reglas',
   '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap',
   '!perfil', '!aventura', '!trabajar', '!inventario', '!car',
   '!ytmp3', '!tomp3', '!toaudio', '!dcg',
@@ -250,8 +250,8 @@ async function handleMessage(message) {
       : 'Los comandos por privado están desactivados por el dueño del bot.');
   }
 
-  if (!owner && OWNER_MENU_COMMANDS.has(cmd)) return reply('Este menú y sus opciones solo están disponibles para el dueño del bot. Usa !cm1 para ver los comandos públicos.');
-  if (!owner && !PUBLIC_COMMANDS.has(cmd)) return reply(`Ese comando no está disponible para integrantes. Usa !cm1 para ver los comandos públicos.`);
+  if (!owner && OWNER_MENU_COMMANDS.has(cmd)) return reply('Este menú y sus opciones solo están disponibles para el dueño del bot. Usa !comandos para ver los comandos públicos.');
+  if (!owner && !PUBLIC_COMMANDS.has(cmd)) return reply('Ese comando no está disponible para integrantes. Usa !comandos para ver los comandos públicos.');
 
   const limit = getSetting('rateLimit') === false ? { limited: false } : checkRateLimit(senderId, {
     chatId,

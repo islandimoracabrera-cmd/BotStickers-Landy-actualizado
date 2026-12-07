@@ -22,7 +22,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 86);
+  assert.equal(commands.size, 90);
 });
 
 test('los aliases antiguos con # no están registrados', () => {
@@ -32,6 +32,13 @@ test('los aliases antiguos con # no están registrados', () => {
     for (const command of [plugin.command, ...(plugin.aliases || [])]) commands.add(command);
   }
   for (const command of commands) assert.equal(command.startsWith('#'), false, command);
+});
+
+test('los comandos nuevos están registrados y !cm1 se conserva como alias', () => {
+  const aliases = new Set(extraPlugin.aliases);
+  for (const command of ['!comandos', '!cm1', '!eliminar', '!fotogp', '!agregar']) {
+    assert.ok(aliases.has(command), `${command} debe quedar registrado`);
+  }
 });
 
 test('!menu y !menú responden en español; !options responde en inglés', async () => {
@@ -59,6 +66,15 @@ test('!menu y !menú responden en español; !options responde en inglés', async
   assert.ok(english.includes('!grupo — group data'));
   assert.equal(english.includes('*MENÚ COMPLETO*'), false);
   assert.equal(english.includes('datos del grupo'), false);
+});
+
+test('!comandos documenta stickers, descarga, grupo y todos los juegos RPG solicitados', () => {
+  const menu = extraPlugin.publicCommandsMenu();
+  for (const command of ['!s+a', '!s —', '!dcg <link>', '!grupo —', '!admins —', '!tagall [aviso]', '!reglas —',
+    '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car 1-5',
+    '!perfil', '!aventura', '!trabajar', '!inventario']) {
+    assert.ok(menu.includes(command), `el menú debe describir ${command}`);
+  }
 });
 
 test('el código solo se pide cuando Baileys ya entregó el evento QR', () => {
@@ -171,6 +187,33 @@ test('!bienvenida on publica el perfil completo del nuevo miembro y off la desac
     if (previousChatState === undefined) delete restored[groupJid];
     else restored[groupJid] = previousChatState;
     setSetting('newWelcomeGroups', restored);
+  }
+});
+
+test('la bienvenida se procesa por grupo activado y envía perfil aunque no haya foto pública', async () => {
+  const groupJid = '120363000000000099@g.us';
+  const memberJid = '15550000099@s.whatsapp.net';
+  const previousGroupsEnabled = getSetting('groups');
+  const previousAllowed = getSetting('allowedGroups');
+  const previousWelcome = getSetting('newWelcomeGroups');
+  const sent = [];
+  const sock = {
+    async groupMetadata() { throw new Error('metadata temporalmente indisponible'); },
+    async profilePictureUrl() { throw new Error('la foto no es pública'); },
+    async sendMessage(jid, content) { sent.push({ jid, content }); },
+  };
+  try {
+    setSetting('groups', true);
+    setSetting('allowedGroups', previousAllowed.filter((id) => id !== groupJid));
+    setSetting('newWelcomeGroups', { ...previousWelcome, [groupJid]: true });
+    await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [memberJid] }, sock);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].content.text, /¡Bienvenido/);
+    assert.match(sent[0].content.text, /!comandos/);
+  } finally {
+    setSetting('groups', previousGroupsEnabled);
+    setSetting('allowedGroups', previousAllowed);
+    setSetting('newWelcomeGroups', previousWelcome);
   }
 });
 

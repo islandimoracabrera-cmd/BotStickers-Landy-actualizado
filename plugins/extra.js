@@ -12,6 +12,7 @@ const { createGroupReceiptTracker } = require('../utils/groupReceipts');
 const { convertReplyToMp3 } = require('../utils/convertCommands');
 const { createSingleFlight } = require('../utils/singleFlight');
 const { normalizeJid } = require('../utils/jid');
+const { downloadContentFromMessage } = require('../utils/baileys');
 
 function validateBotData(value) {
   const isRecord = (item) => item !== null && typeof item === 'object' && !Array.isArray(item);
@@ -68,7 +69,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 ❖ *Acceso:* dueño y cuenta del bot
 
 ╭─❦ *INFORMACIÓN* ❦
-│ ✦ !cm1 — comandos públicos
+│ ✦ !comandos — comandos públicos (alias !cm1)
 │ ✦ !ping — estado del bot
 │ ✦ !speedtest — memoria usada
 │ ✦ !creador — información del creador
@@ -91,6 +92,9 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 │ ✦ !bienvenida on/off
 │ ✦ !despedida on/off
 │ ✦ !antilink on/off
+│ ✦ !eliminar — responde al mensaje; el bot lo borra para todos
+│ ✦ !fotogp — adjunta o responde a imagen para cambiar la foto
+│ ✦ !agregar <número> — añade al grupo y da la bienvenida
 ╰──────────────❦
 
 ╭─❦ *JUEGOS Y RPG* ❦
@@ -171,7 +175,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
-│ Usa *!cm1* para ver los comandos públicos. │
+│ Usa *!comandos* (alias *!cm1*) para ver los comandos públicos. │
 ╰━━━━━━━━━━━━━━━━━━━━╯`;
 const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━━━━━━━━╮
 │       *BOT OF ${ownerName}*       │
@@ -182,7 +186,7 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 ❖ *Access:* owner and bot account
 
 ╭─❦ *INFORMATION* ❦
-│ ✦ !cm1 — public commands
+│ ✦ !comandos — public commands (alias !cm1)
 │ ✦ !ping — bot status
 │ ✦ !speedtest — memory usage
 │ ✦ !creador — creator information
@@ -273,6 +277,9 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 │ ✦ !permitir — allow group
 │ ✦ !quitar — remove allowed group
 │ ✦ !sacar @user — remove member
+│ ✦ !eliminar — reply to a message to delete it for everyone (bot admin)
+│ ✦ !fotogp — attach/reply to an image to change group photo (bot admin)
+│ ✦ !agregar <number> — add a member and welcome them (bot admin)
 │ ✦ !paquete — set sticker pack
 │ ✦ !dinamica norte|sur|us — dynamic mode
 │ ✦ !cerrarchat — close chat
@@ -284,14 +291,14 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
-│ Use *!cm1* to view public commands. │
+│ Use *!comandos* (alias *!cm1*) to view public commands. │
 ╰━━━━━━━━━━━━━━━━━━━━╯`;
 
 const menus = {
-  '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n╰───────────',
+  '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !eliminar — responder al mensaje\n│ !fotogp — adjuntar/responder a imagen\n│ !agregar +códigoPaísNúmero\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n╰───────────',
   '!menuaudio': '╭─❦ MENÚ AUDIO ❦\n│ !tomp3\n│ !toaudio\n╰───────────',
   '!menurpg': '╭─❦ MENÚ RPG ❦\n│ !perfil\n│ !aventura\n│ !trabajar\n│ !inventario\n╰───────────',
-  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ stickers y descargas: siempre activos\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
+  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ stickers y descargas: siempre activos\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
   '!menufree': '╭─❦ MENÚ FREE ❦\n│ !ping\n│ !info\n│ !s\n│ !toimg\n│ !tomp4\n│ !verdad / !reto\n╰───────────',
 };
 function publicCommandsMenu() {
@@ -301,34 +308,44 @@ function publicCommandsMenu() {
     '╰━━━━━━━━━━━━━━━━━━╯',
     '',
     '╭──❦ *INFORMACIÓN*',
-    '│ ✦ !cm1 — este menú (1 vez por hora)',
+    '│ ✦ !comandos — este menú (alias !cm1; 1 vez por hora)',
     '│ ✦ !ping — comprobar que estoy activo',
     '│ ✦ !speedtest — ver estado del bot',
     '│ ✦ !creador — información del creador',
     '│ ✦ !info — información técnica',
     '╰───────────❦',
     '',
+    '╭──❦ *STICKERS*',
+    '│ ✦ !s — crea sticker desde imagen/video; responde al medio o adjúntalo.',
+    '│ ✦ !s+a — sticker animado con sonido; responde a video con audio (audio máx. 120 s, video máx. 20 s).',
+    '│ ✦ !sticker / !stiker — alias de !s; !texto / !qc / !qc2 — herramientas de sticker.',
+    '╰───────────❦',
+    '',
+    '╭──❦ *DESCARGA*',
+    '│ ✦ !dcg <link> [duración] — descarga video; ejemplo: !dcg <link> 10 s.',
+    '│   Omite duración para descargarlo completo.',
+    '│ ✦ !ytmp3 <link> — descarga solo el audio.',
+    '╰───────────❦',
+    '',
     '╭──❦ *GRUPO*',
-    '│ ✦ !grupo — datos del grupo',
-    '│ ✦ !admins — ver administradores',
-    '│ ✦ !tagall — mencionar integrantes',
-    '│ ✦ !reglas — ver las reglas',
+    '│ ✦ !grupo — muestra nombre, miembros, admins y recibos/vistas.',
+    '│ ✦ !admins — lista administradores del grupo.',
+    '│ ✦ !tagall [aviso] — menciona a todos; requiere que quien lo use sea admin.',
+    '│ ✦ !reglas — muestra las reglas configuradas; responde si no hay reglas.',
     '╰───────────❦',
     '',
-    '╭──❦ *MINI JUEGOS*',
-    '│ ✦ !verdad / !reto',
-    '│ ✦ !personalidad',
-    '│ ✦ !parejas / !ship',
-    '│ ✦ !kiss / !slap',
-    '│ ✦ !topkiss / !topslap',
-    '│ ✦ !car 1-5 — carrera de carros',
-    '╰───────────❦',
-    '',
-    '╭──❦ *RPG Y PERFIL*',
-    '│ ✦ !perfil @usuario',
-    '│ ✦ !aventura',
-    '│ ✦ !trabajar',
-    '│ ✦ !inventario',
+    '╭──❦ *JUEGOS Y RPG*',
+    '│ ✦ !verdad — pregunta de verdad aleatoria.',
+    '│ ✦ !reto — reto aleatorio para el grupo.',
+    '│ ✦ !personalidad — resultado de personalidad aleatorio.',
+    '│ ✦ !parejas / !ship — pareja aleatoria y compatibilidad.',
+    '│ ✦ !kiss / !slap — acción amistosa aleatoria a un miembro.',
+    '│ ✦ !topkiss / !topslap — muestra una lista de participantes.',
+    '│ ✦ !car 1-5 — vota por un carro en la carrera grupal.',
+    '│ ✦ !perfil [@usuario] — muestra perfil; sin mención, muestra el tuyo.',
+    '│ ✦ !aventura — gana XP y monedas de RPG.',
+    '│ ✦ !trabajar — gana monedas; cada 5 trabajos da un objeto.',
+    '│ ✦ !inventario — consulta tus objetos del RPG.',
     '╰───────────❦',
     '',
     '╭──❦ *CONVERTIDORES*',
@@ -337,9 +354,8 @@ function publicCommandsMenu() {
     '│ ✦ !tovideo / !gifvideo / !recortar',
     '╰───────────❦',
   ];
-  lines.push('', '╭──❦ *STICKERS SIEMPRE ACTIVOS*', '│ ✦ !s / !s+a / !sticker', '│ ✦ !texto / !qc / !qc2 / !s-name', '╰───────────❦');
-  lines.push('', '╭──❦ *DESCARGAS SIEMPRE ACTIVAS*', '│ ✦ !dcg <link> [5 s | 20 m | todo]', '│   Sin duración: video completo; sitios públicos que yt-dlp pueda procesar.', '│ ✦ !ytmp3 <link> (solo audio)', '╰───────────❦');
-  lines.push('', '╭━━━━━━━━━━━━━━━━━━╮', '  ✨ Usa !cm1 una vez cada hora.', '  ✨ Disfruta el bot.', '╰━━━━━━━━━━━━━━━━━━╯');
+  lines.push('', '╭──❦ *OTRAS HERRAMIENTAS DE STICKER*', '│ ✦ !s-name — asigna el nombre del paquete.', '│ ✦ !s2img / !tomp4 / !tovideo y demás convertidores.', '╰───────────❦');
+  lines.push('', '╭━━━━━━━━━━━━━━━━━━╮', '  ✨ Usa !comandos (alias !cm1) una vez cada hora.', '  ✨ Disfruta el bot.', '╰━━━━━━━━━━━━━━━━━━╯');
   return lines.join('\n');
 }
 
@@ -456,6 +472,105 @@ async function sendProfileCard(sock, chatId, identity, { quoted, heading, footer
     text: `${caption}\nFoto: no es pública o WhatsApp no permitió consultarla.`,
     mentions: [identity.jid],
   }, options);
+}
+
+function messageContextInfo(message) {
+  const own = unwrapMessage(message?.message);
+  for (const value of Object.values(own || {})) {
+    if (value?.contextInfo) return value.contextInfo;
+  }
+  return null;
+}
+
+function isBotGroupAdmin(metadata, sock) {
+  const botIds = [sock?.user?.id, sock?.user?.lid, sock?.user?.jid]
+    .filter(Boolean).map(normalizeJid);
+  return (metadata?.participants || []).some((participant) => participant?.admin
+    && [participant.id, participant.jid, participant.phoneNumber, participant.lid]
+      .filter(Boolean).map(normalizeJid).some((id) => botIds.includes(id)));
+}
+
+function getQuotedMessageKey(message, sock, groupJid) {
+  const context = messageContextInfo(message);
+  if (!context?.stanzaId) return null;
+  const participant = context.participant || context.participantPn || context.participantLid;
+  const botIds = [sock?.user?.id, sock?.user?.lid, sock?.user?.jid]
+    .filter(Boolean).map((id) => String(id).replace(/:\d+(?=@)/, ''));
+  const cleanParticipant = String(participant || '').replace(/:\d+(?=@)/, '');
+  return {
+    remoteJid: groupJid,
+    id: context.stanzaId,
+    ...(participant ? { participant } : {}),
+    fromMe: !!cleanParticipant && botIds.includes(cleanParticipant),
+  };
+}
+
+function imageMessageForGroupPhoto(message) {
+  const own = unwrapMessage(message?.message);
+  if (own?.imageMessage) return own.imageMessage;
+  const quoted = unwrapMessage(messageContextInfo(message)?.quotedMessage);
+  return quoted?.imageMessage || null;
+}
+
+async function readLimitedStream(stream, maxBytes) {
+  const chunks = [];
+  let total = 0;
+  try {
+    for await (const chunk of stream) {
+      const data = Buffer.from(chunk);
+      total += data.length;
+      if (total > maxBytes) throw new Error('La imagen supera el máximo permitido de 5 MB.');
+      chunks.push(data);
+    }
+  } catch (error) {
+    stream?.destroy?.();
+    throw error;
+  }
+  if (!total) throw new Error('La imagen está vacía o no se pudo descargar.');
+  return Buffer.concat(chunks, total);
+}
+
+async function updateGroupPicture(sock, groupJid, message, downloader = downloadContentFromMessage) {
+  const image = imageMessageForGroupPhoto(message);
+  if (!image) throw new Error('Adjunta una imagen con !fotogp o responde a una imagen con !fotogp.');
+  const stream = await downloader(image, 'image');
+  const buffer = await readLimitedStream(stream, 5 * 1024 * 1024);
+  await sock.updateProfilePicture(groupJid, buffer);
+}
+
+const recentWelcomeMessages = new Map();
+async function sendWelcome(sock, groupJid, requestedJid) {
+  const key = `${groupJid}:${String(requestedJid || '').replace(/:\d+(?=@)/, '')}`;
+  const now = Date.now();
+  if (now - (recentWelcomeMessages.get(key) || 0) < 60 * 1000) return false;
+  recentWelcomeMessages.set(key, now);
+  if (recentWelcomeMessages.size > 500) {
+    for (const [oldKey, timestamp] of recentWelcomeMessages) {
+      if (now - timestamp > 5 * 60 * 1000) recentWelcomeMessages.delete(oldKey);
+    }
+  }
+  try {
+    const identity = await resolveIdentity(sock, groupJid, requestedJid);
+    const greetingName = String(identity.name || '').replace(/[\r\n*]/g, ' ').trim() || mention(identity.jid);
+    await sendProfileCard(sock, groupJid, identity, {
+      heading: `*[BOT]* ¡Bienvenido ${greetingName}!`,
+      footer: 'Escribe !perfil para ver tu perfil y !comandos para consultar comandos.',
+    });
+    return true;
+  } catch (error) {
+    try {
+      const id = String(requestedJid || '').replace(/:\d+(?=@)/, '');
+      await sock.sendMessage(groupJid, {
+        text: `*[BOT]* ¡Bienvenido ${mention(id)} al grupo! Escribe !perfil y !comandos para empezar.`,
+        mentions: [id],
+      });
+      logger.warn(`Se envió bienvenida simple en ${groupJid}: ${error?.message || error}`);
+      return true;
+    } catch (fallbackError) {
+      recentWelcomeMessages.delete(key);
+      throw fallbackError;
+    }
+  }
 }
 
 function recordMessage(message) {
@@ -686,6 +801,69 @@ async function groupCommand(message, sock, reply, body, cmd) {
   }
 }
 
+async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
+  if (!isGroup) return reply(`${cmd} solo funciona dentro de un grupo.`);
+  const jid = message.key.remoteJid;
+  const metadata = await groupMetadata(sock, jid);
+  if (!metadata) return reply('No pude leer los datos del grupo. Intenta de nuevo.');
+  if (!isBotGroupAdmin(metadata, sock)) return reply('El bot debe ser administrador del grupo para usar este comando.');
+
+  if (cmd === '!eliminar') {
+    const context = messageContextInfo(message);
+    const key = getQuotedMessageKey(message, sock, jid);
+    if (!context?.quotedMessage || !key?.participant) {
+      return reply('Responde al mensaje que quieres borrar y escribe !eliminar.');
+    }
+    try {
+      await sock.sendMessage(jid, { delete: key });
+      return reply('Intenté borrar el mensaje para todos. WhatsApp puede impedirlo si el mensaje ya no se puede eliminar.');
+    } catch (error) {
+      logger.warn(`!eliminar no pudo borrar un mensaje en ${jid}: ${error?.message || error}`);
+      return reply('No pude borrar ese mensaje. Verifica que el bot sea administrador y que WhatsApp aún permita eliminarlo.');
+    }
+  }
+
+  if (cmd === '!fotogp') {
+    if (typeof sock.updateProfilePicture !== 'function') return reply('Esta conexión no admite cambiar la foto del grupo.');
+    try {
+      await updateGroupPicture(sock, jid, message);
+      return reply('Foto del grupo actualizada.');
+    } catch (error) {
+      logger.warn(`!fotogp falló en ${jid}: ${error?.message || error}`);
+      return reply(error?.message || 'No pude cambiar la foto. Comprueba que sea una imagen válida y que el bot tenga permisos.');
+    }
+  }
+
+  if (cmd === '!agregar') {
+    const raw = text(body, cmd);
+    const digits = raw.replace(/\D/g, '');
+    if (!/^\+?[\d\s().-]+$/.test(raw) || digits.length < 8 || digits.length > 15) {
+      return reply('Uso: !agregar <número de WhatsApp con código de país>, por ejemplo: !agregar +50212345678');
+    }
+    const target = `${digits}@s.whatsapp.net`;
+    try {
+      const results = await sock.groupParticipantsUpdate(jid, [target], 'add');
+      const result = results?.find((item) => normalizeJid(item?.jid) === normalizeJid(target)) || results?.[0];
+      if (!result || String(result.status) !== '200') {
+        const status = result?.status ? ` (código ${result.status})` : '';
+        return reply(`WhatsApp no agregó el número${status}. Puede que la persona limite quién puede añadirla; en ese caso tendrás que enviarle el enlace de invitación.`);
+      }
+      let welcomed = true;
+      try { await sendWelcome(sock, jid, result.jid || target); }
+      catch (error) {
+        welcomed = false;
+        logger.warn(`!agregar no pudo enviar la bienvenida en ${jid}: ${error?.message || error}`);
+      }
+      return reply(welcomed
+        ? `Número agregado y bienvenida enviada: ${mention(result.jid || target)}.`
+        : `El número se agregó, pero no pude enviar la bienvenida: ${mention(result.jid || target)}.`);
+    } catch (error) {
+      logger.warn(`!agregar falló en ${jid}: ${error?.message || error}`);
+      return reply('No pude agregar ese número. Verifica que el bot sea administrador y que el número esté registrado en WhatsApp.');
+    }
+  }
+}
+
 function isGroupAdmin(metadata, message) {
   const key = message?.key || {};
   const senderIds = [key.participant, key.participantAlt, key.participantPn, key.participantLid]
@@ -761,8 +939,8 @@ async function game(message, sock, reply, body, cmd) {
 }
 async function handler(message, sock, reply, isGroup, body) {
   const cmd = body.trim().split(/\s+/, 1)[0].toLowerCase();
-  if (cmd === '!cm1') {
-    if (!isGroup) return reply('!cm1 solo funciona dentro de un grupo.');
+  if (cmd === '!cm1' || cmd === '!comandos') {
+    if (!isGroup) return reply(`${cmd} solo funciona dentro de un grupo.`);
     const jid = message.key.remoteJid;
     const user = message.key.participant || jid;
     const state = chatState(jid);
@@ -771,7 +949,7 @@ async function handler(message, sock, reply, isGroup, body) {
     const remaining = 60 * 60 * 1000 - (Date.now() - last);
     if (remaining > 0) {
       const minutes = Math.ceil(remaining / 60000);
-      return reply(`Ya usaste !cm1. Podrás volver a usarlo en aproximadamente ${minutes} minuto${minutes === 1 ? '' : 's'}.`);
+      return reply(`Ya usaste ${cmd}. Podrás volver a usarlo en aproximadamente ${minutes} minuto${minutes === 1 ? '' : 's'}.`);
     }
     state.cm1Uses[user] = Date.now();
     save();
@@ -780,6 +958,7 @@ async function handler(message, sock, reply, isGroup, body) {
   if (cmd === '!menu' || cmd === '!menú' || cmd === '!ayuda' || cmd === '!help') return reply(menu(ownerDisplayName(sock)));
   if (cmd === '!options') return reply(menuEnglish(ownerDisplayName(sock)));
   if (menus[cmd]) return reply(menus[cmd]);
+  if (['!eliminar', '!fotogp', '!agregar'].includes(cmd)) return ownerGroupCommand(message, sock, reply, body, cmd, isGroup);
   if (cmd === '!ping') return reply('Pong. Bot activo.');
   if (cmd === '!speedtest') return reply(`Bot activo. Memoria usada: ${(process.memoryUsage().rss / 1048576).toFixed(1)} MB.`);
   if (cmd === '!creador') return reply('╭──❦ *BOT* ❦\n│ ✦ Creado para stickers, descargas, juegos y automatizaciones.\n│ ✦ Prefijo oficial: !\n╰───────────❦');
@@ -831,23 +1010,21 @@ async function handler(message, sock, reply, isGroup, body) {
 }
 async function onGroupParticipantsUpdate(update, sock) {
   const jid = update?.id;
+  if (!jid) return;
   const state = data.chat[jid] || {};
   const newWelcome = getSetting('newWelcomeGroups')?.[jid] === true;
   const profileWelcome = state.bienvenida === true || newWelcome;
-  if (!jid || !isChatAllowed(true, jid) || (!profileWelcome && !state.despedida)) return;
+  const welcomeEnabled = profileWelcome && getSetting('groups') !== false;
+  const goodbyeEnabled = state.despedida === true && isChatAllowed(true, jid);
+  if (!welcomeEnabled && !goodbyeEnabled) return;
   const action = update.action;
-  if (action === 'add' && profileWelcome) {
+  if (action === 'add' && welcomeEnabled) {
     for (const id of update.participants || []) {
-      const identity = await resolveIdentity(sock, jid, id);
-      const userMention = mention(identity.jid);
-      const greetingName = String(identity.name || '').replace(/[\r\n*]/g, ' ').trim() || userMention;
-      await sendProfileCard(sock, jid, identity, {
-        heading: `*[BOT]* ¡Bienvenido ${greetingName}!`,
-        footer: 'Escribe !cm1 para ver los comandos públicos.',
-      });
+      try { await sendWelcome(sock, jid, id); }
+      catch (error) { logger.warn(`No se pudo enviar bienvenida en ${jid}: ${error?.message || error}`); }
     }
   }
-  if ((action === 'remove' || action === 'leave') && state.despedida) {
+  if ((action === 'remove' || action === 'leave') && goodbyeEnabled) {
     const ids = update.participants || [];
     await sock.sendMessage(jid, { text: `${ids.map(mention).join(', ')} ha salido del grupo.`, mentions: ids });
   }
@@ -911,8 +1088,8 @@ function startDailyGreeting(sock) {
 module.exports = {
   command: '!menu',
   aliases: [
-    '!ayuda', '!help', '!menú', '!options', '!cm1', '!ping', '!speedtest', '!creador', '!info', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
-    '!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!perfil', '!aventura', '!trabajar', '!inventario',
+    '!ayuda', '!help', '!menú', '!options', '!cm1', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
+    '!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!perfil', '!aventura', '!trabajar', '!inventario',
     '!car', '!dcg', '!ytmp3', '!tomp3', '!toaudio',
   ],
   handler,
@@ -923,6 +1100,8 @@ module.exports = {
   runDailyGreeting,
   runDailyGreetingOnce,
   isGroupAdmin,
+  publicCommandsMenu,
+  updateGroupPicture,
   validateBotData,
   shouldDeleteLinkedMessage,
 };
