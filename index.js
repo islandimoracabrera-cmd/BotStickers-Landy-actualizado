@@ -262,7 +262,7 @@ async function handleMessage(message) {
 
   try {
     const run = () => plugin.handler(message, sock, reply, isGroup, body);
-    if (!reactionOnly) loading = createLoadingController(message, sock);
+    if (!reactionOnly && cmd !== '!bh') loading = createLoadingController(message, sock);
     try {
       await (owner ? runWithPriority(run) : run());
       if (loading) await loading.finish(true);

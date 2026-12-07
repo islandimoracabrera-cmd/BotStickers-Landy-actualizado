@@ -16,6 +16,7 @@ test('los cuatro comandos configurados usan exclusivamente reacción', () => {
   assert.deepEqual([...REACTION_ONLY_COMMANDS].sort(), ['!agregar', '!eliminar', '!fotogp', '!sacar']);
   for (const command of REACTION_ONLY_COMMANDS) assert.equal(isReactionOnlyCommand(command), true);
   assert.equal(isReactionOnlyCommand('!grupo'), false);
+  assert.equal(isReactionOnlyCommand('!bh'), false, '!bh solo reacciona después de completar la operación');
 });
 
 test('la reacción de reconocimiento es 😀 y se envía una sola vez', async () => {

@@ -159,6 +159,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 │ ✦ !degradar @usuario
 │ ✦ !linkgrupo
 │ ✦ !subir tiktok <video/link> <descripción> <hora>
+│ ✦ !bh — prepara el borrado de historiales de grupos; requiere !bh confirmar
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮

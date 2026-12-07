@@ -157,3 +157,65 @@ test('!sacar ejecuta la expulsión y no envía confirmación ni error en texto',
   assert.equal(messages.length, 0);
   assert.equal(replies.length, 0);
 });
+
+test('!bh primero prepara la operación y limpia los historiales con confirmación privada', async () => {
+  const ownerJid = '50211111111@s.whatsapp.net';
+  const cleared = [];
+  const reactions = [];
+  const replies = [];
+  const sock = {
+    async groupFetchAllParticipating() {
+      return {
+        '120000000000001@g.us': { id: '120000000000001@g.us', subject: 'Grupo A' },
+        '120000000000002@g.us': { id: '120000000000002@g.us', subject: 'Grupo B' },
+        'status@broadcast': { id: 'status@broadcast' },
+      };
+    },
+    async chatModify(...args) { cleared.push(args); },
+    async sendMessage(jid, content) { reactions.push({ jid, content }); },
+  };
+  const reply = async (text) => replies.push(text);
+  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-prepare' } }, sock, reply, false, '!bh');
+  assert.equal(cleared.length, 0, 'la primera orden no debe borrar nada');
+  assert.match(replies[0], /2 grupos/);
+  assert.match(replies[0], /!bh confirmar/);
+  assert.match(replies[0], /No borra mensajes de los teléfonos de los demás integrantes/);
+
+  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm' } }, sock, reply, false, '!bh confirmar');
+  assert.deepEqual(cleared, [
+    [{ clear: true, lastMessages: [] }, '120000000000001@g.us'],
+    [{ clear: true, lastMessages: [] }, '120000000000002@g.us'],
+  ]);
+  assert.deepEqual(reactions.map((item) => item.content.react.text), ['😀']);
+});
+
+test('!bh reacciona 😔 si falla al vaciar cualquier historial', async () => {
+  const ownerJid = '50211111112@s.whatsapp.net';
+  const reactions = [];
+  const sock = {
+    async groupFetchAllParticipating() {
+      return {
+        '120000000000003@g.us': { id: '120000000000003@g.us' },
+        '120000000000004@g.us': { id: '120000000000004@g.us' },
+      };
+    },
+    async chatModify(_mod, jid) {
+      if (jid === '120000000000004@g.us') throw new Error('ack de WhatsApp rechazado');
+    },
+    async sendMessage(jid, content) { reactions.push({ jid, content }); },
+  };
+  const reply = async () => {};
+  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-prepare-fail' } }, sock, reply, false, '!bh');
+  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm-fail' } }, sock, reply, false, '!bh confirmar');
+  assert.deepEqual(reactions.map((item) => item.content.react.text), ['😔']);
+});
+
+test('!bh bloquea la preparación desde un grupo', async () => {
+  let groupLookups = 0;
+  const replies = [];
+  const sock = { async groupFetchAllParticipating() { groupLookups++; return {}; } };
+  await ownerPlugin.handler({ key: { remoteJid: 'audit-bh-group@g.us', participant: '50211111111@s.whatsapp.net' } }, sock,
+    async (text) => replies.push(text), true, '!bh');
+  assert.equal(groupLookups, 0);
+  assert.match(replies[0], /chat privado/);
+});

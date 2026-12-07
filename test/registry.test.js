@@ -24,7 +24,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 76);
+  assert.equal(commands.size, 77);
   for (const removed of ['!cm1', '!sticker', '!stiker', '!q', '!qc', '!qc2', '!texto', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!stickertoimg', '!s2img', '!1:1', '!1x1', '!square', '!toaudio']) {
     assert.equal(commands.has(removed), false, `${removed} no debe seguir registrado`);
   }
@@ -46,6 +46,12 @@ test('!comandos está registrado y !cm1 fue eliminado por completo', () => {
     assert.ok(aliases.has(command), `${command} debe quedar registrado`);
   }
   assert.equal(aliases.has('!cm1'), false);
+});
+
+test('!bh está registrado dentro del plugin exclusivo del dueño', () => {
+  const ownerPlugin = require('../plugins/owner');
+  assert.ok(ownerPlugin.aliases.includes('!bh'));
+  assert.equal(ownerPlugin.ownerOnly, true);
 });
 
 test('solo los comandos públicos reciben acceso; los demás y los owner-only requieren reacción de error', () => {

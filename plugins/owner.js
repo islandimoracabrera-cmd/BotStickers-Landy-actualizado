@@ -1,9 +1,70 @@
 const logger = require('../utils/logger');
 const { getSetting, setSetting, allowGroup, removeGroup } = require('../config/settings');
 const { suppressGroupAction } = require('../utils/groupActionSuppression');
+const { sendReaction } = require('../utils/common');
 
 const pendingLimitConfirmation = new Map();
+const pendingHistoryClear = new Map();
+const HISTORY_CLEAR_CONFIRMATION_TTL_MS = 2 * 60 * 1000;
+const HISTORY_CLEAR_GROUP_DELAY_MS = 200;
 const LIMIT_WARNING = '⚠️ Desactivar el límite permite que el bot envíe mensajes sin el tope antispam. El spam puede provocar restricciones o el baneo de la cuenta de WhatsApp. Esta acción queda bajo la responsabilidad del dueño.\n\n¿Seguro que quieres desactivar el limitador? Responde exactamente: !límites no / !límites si';
+
+function participatingGroupIds(groups) {
+  return [...new Set(Object.entries(groups || {})
+    .map(([jid, group]) => group?.id || jid)
+    .filter((jid) => typeof jid === 'string' && jid.endsWith('@g.us')))]
+    .sort();
+}
+
+async function clearAllGroupHistory(message, sock, reply, arg) {
+  const chat = message.key.remoteJid || '';
+  if (chat.endsWith('@g.us')) {
+    return reply('Por seguridad, usa !bh desde el chat privado del bot; no se ejecuta desde un grupo.');
+  }
+  const ownerKey = message.key.participant || chat;
+  if (!arg) {
+    let groupIds;
+    try {
+      groupIds = participatingGroupIds(await sock.groupFetchAllParticipating());
+    } catch (error) {
+      logger.error(`!bh no pudo consultar los grupos: ${error?.stack || error}`);
+      return reply('No pude consultar los grupos del bot. No se borró ningún historial.');
+    }
+    if (!groupIds.length) return reply('El bot no está en ningún grupo; no hay historiales para borrar.');
+    const previous = pendingHistoryClear.get(ownerKey);
+    if (previous?.timer) clearTimeout(previous.timer);
+    const pending = { groupIds, expiresAt: Date.now() + HISTORY_CLEAR_CONFIRMATION_TTL_MS, timer: null };
+    pending.timer = setTimeout(() => pendingHistoryClear.delete(ownerKey), HISTORY_CLEAR_CONFIRMATION_TTL_MS);
+    pending.timer.unref?.();
+    pendingHistoryClear.set(ownerKey, pending);
+    return reply(`⚠️ Esto vaciará el historial local de ${groupIds.length} grupos en la cuenta del bot y sus dispositivos vinculados. No borra mensajes de los teléfonos de los demás integrantes. Para confirmar, escribe exactamente !bh confirmar en este chat privado dentro de 2 minutos. No se borró nada todavía.`);
+  }
+
+  if (arg !== 'confirmar') return reply('Uso: !bh para preparar la operación y !bh confirmar para ejecutarla.');
+  const pending = pendingHistoryClear.get(ownerKey);
+  pendingHistoryClear.delete(ownerKey);
+  if (pending?.timer) clearTimeout(pending.timer);
+  if (!pending || pending.expiresAt < Date.now()) {
+    return reply('No hay una confirmación vigente. Escribe !bh para preparar una nueva operación.');
+  }
+
+  let succeeded = 0;
+  for (const jid of pending.groupIds) {
+    try {
+      if (typeof sock.chatModify !== 'function') throw new Error('Baileys no ofrece chatModify para vaciar el historial.');
+      await sock.chatModify({ clear: true, lastMessages: [] }, jid);
+      succeeded++;
+    } catch (error) {
+      logger.warn(`!bh no pudo vaciar el historial de ${jid}: ${error?.message || error}`);
+    }
+    if (jid !== pending.groupIds.at(-1)) {
+      await new Promise((resolve) => setTimeout(resolve, HISTORY_CLEAR_GROUP_DELAY_MS));
+    }
+  }
+  const complete = pending.groupIds.length > 0 && succeeded === pending.groupIds.length;
+  logger.info(`!bh terminó: ${succeeded}/${pending.groupIds.length} historiales vaciados.`);
+  await sendReaction(sock, message, complete ? '😀' : '😔');
+}
 
 const OPTIONS = {
   '!grupos': {
@@ -213,6 +274,7 @@ function setPack(reply, body) {
 const handler = async (message, sock, reply, isGroup, body) => {
   if (body.trim().split(/\s+/, 1)[0].toLowerCase() === '!paquete') return setPack(reply, body);
   const [cmd, arg] = body.trim().toLowerCase().split(/\s+/);
+  if (cmd === '!bh') return clearAllGroupHistory(message, sock, reply, arg);
   const sender = message.key.participant || message.key.remoteJid;
   if (cmd === '!limitesmensaje' || cmd === '!limtesmensaje' || cmd === '!limites') {
     if (!['on', 'off'].includes(arg)) {
@@ -296,7 +358,7 @@ const handler = async (message, sock, reply, isGroup, body) => {
 
 module.exports = {
   command: '!grupos',
-  aliases: ['!privado', '!limite', '!stickers', '!descargas', '!saludo', '!limitesmensaje', '!limtesmensaje', '!limites', '!límites', '!newactivar', '!newdesactivar', '!listagrupos', '!permitir', '!quitar', '!sacar', '!paquete', '!activar', '!desactivar', '!dinamica', '!cerrarchat', '!abrirchat', '!nombregp', '!promover', '!degradar', '!linkgrupo'],
+  aliases: ['!privado', '!limite', '!stickers', '!descargas', '!saludo', '!limitesmensaje', '!limtesmensaje', '!limites', '!límites', '!newactivar', '!newdesactivar', '!listagrupos', '!permitir', '!quitar', '!sacar', '!paquete', '!activar', '!desactivar', '!dinamica', '!cerrarchat', '!abrirchat', '!nombregp', '!promover', '!degradar', '!linkgrupo', '!bh'],
   ownerOnly: true,
   handler,
 };
