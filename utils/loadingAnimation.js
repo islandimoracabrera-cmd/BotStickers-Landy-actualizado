@@ -8,16 +8,51 @@ function isFailureReply(text) {
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function createLoadingController(message, sock, { burstIntervalMs = 200, pauseMs = 3000 } = {}) {
+function createLoadingController(message, sock, {
+  burstIntervalMs = 200,
+  pauseMs = 3000,
+  progressIntervalMs = 1000,
+} = {}) {
   let active = true;
   let replyFailed = false;
   let cycleTimer = null;
+  let progressTimer = null;
   let burstPromise;
+  let progressPromise = Promise.resolve();
+  let dots = 1;
+  let statusKey = null;
+
+  const statusPromise = Promise.resolve()
+    .then(() => sock.sendMessage(message.key.remoteJid, { text: '*[bot]* Cargando.' }, { quoted: message }))
+    .then((sent) => { statusKey = sent?.key || null; })
+    .catch(() => {});
+
+  const updateStatus = async (text) => {
+    await statusPromise;
+    if (!statusKey) return;
+    try {
+      await sock.sendMessage(message.key.remoteJid, { text, edit: statusKey });
+    } catch {}
+  };
+
+  const scheduleProgress = () => {
+    if (!active) return;
+    progressTimer = setTimeout(() => {
+      if (!active) return;
+      const currentDots = '.'.repeat(dots);
+      dots = (dots % 3) + 1;
+      progressPromise = updateStatus(`*[bot]* Cargando${currentDots}`);
+      void progressPromise.finally(scheduleProgress);
+    }, progressIntervalMs);
+    progressTimer.unref?.();
+  };
+  scheduleProgress();
 
   const runBurst = async () => {
-    for (let index = 0; index < 4 && active; index++) {
-      await sendReaction(sock, message, '⏳', { force: true });
-      if (index < 3 && active) await delay(burstIntervalMs);
+    const emojis = ['⌛', '⏳', '⌛', '⏳'];
+    for (let index = 0; index < emojis.length && active; index++) {
+      await sendReaction(sock, message, emojis[index], { force: true });
+      if (index < emojis.length - 1 && active) await delay(burstIntervalMs);
     }
   };
 
@@ -50,10 +85,13 @@ function createLoadingController(message, sock, { burstIntervalMs = 200, pauseMs
       if (!active) return;
       active = false;
       if (cycleTimer) clearTimeout(cycleTimer);
-      await burstPromise;
+      if (progressTimer) clearTimeout(progressTimer);
+      await Promise.all([burstPromise, progressPromise, statusPromise]);
+      const finalSuccess = success && !replyFailed;
+      await updateStatus(finalSuccess ? '*[bot]* Listo.' : '*[bot]* Error.');
       const current = getReactionState(message);
       if (current === '✅' || current === '❌') return;
-      await sendReaction(sock, message, success && !replyFailed ? '✅' : '❌');
+      await sendReaction(sock, message, finalSuccess ? '✅' : '❌');
     },
   };
 }

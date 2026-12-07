@@ -115,7 +115,7 @@ test('npm start usa start.sh en Termux/Linux y mantiene Node directo en Windows'
   assert.match(windows.args[0], /index\.js$/);
 });
 
-test('la carga envía ráfagas de cuatro ⏳ y termina con una única reacción final', async () => {
+test('la carga alterna cuatro relojes, anima puntos y termina con una única reacción final', async () => {
   const sent = [];
   let id = 0;
   const sock = {
@@ -125,7 +125,7 @@ test('la carga envía ráfagas de cuatro ⏳ y termina con una única reacción 
     },
   };
   const message = { key: { remoteJid: 'chat@s.whatsapp.net', id: 'request-1' } };
-  const loading = createLoadingController(message, sock, { burstIntervalMs: 1, pauseMs: 10 });
+  const loading = createLoadingController(message, sock, { burstIntervalMs: 1, pauseMs: 10, progressIntervalMs: 4 });
   const firstBurstDeadline = Date.now() + 1000;
   while (sent.filter((item) => item.content.react).length < 4 && Date.now() < firstBurstDeadline) {
     await new Promise((resolve) => setTimeout(resolve, 2));
@@ -137,24 +137,28 @@ test('la carga envía ráfagas de cuatro ⏳ y termina con una única reacción 
   await loading.finish(true);
 
   const reactions = sent.filter((item) => item.content.react).map((item) => item.content.react.text);
-  assert.deepEqual(reactions, ['⏳', '⏳', '⏳', '⏳', '⏳', '⏳', '⏳', '⏳', '✅']);
-  assert.equal(sent.some((item) => item.content.edit), false);
-  assert.equal(sent.filter((item) => item.content.text).length, 1);
-  assert.equal(sent.find((item) => item.content.text)?.content.text, '*[bot]* respuesta terminada');
+  assert.deepEqual(reactions, ['⌛', '⏳', '⌛', '⏳', '⌛', '⏳', '⌛', '⏳', '✅']);
+  const edits = sent.filter((item) => item.content.edit).map((item) => item.content.text);
+  assert.ok(edits.includes('*[bot]* Cargando.'));
+  assert.ok(edits.includes('*[bot]* Cargando..'));
+  assert.ok(edits.includes('*[bot]* Cargando...'));
+  assert.equal(edits.at(-1), '*[bot]* Listo.');
+  assert.ok(sent.some((item) => item.content.text === '*[bot]* respuesta terminada'));
 });
 
 test('una respuesta de error termina con ❌ aunque el handler no lance una excepción', async () => {
   const sent = [];
   const sock = { async sendMessage(jid, content) { sent.push({ jid, content }); return { key: { remoteJid: jid, id: 'status' } }; } };
   const message = { key: { remoteJid: 'chat@s.whatsapp.net', id: 'request-error' } };
-  const loading = createLoadingController(message, sock, { burstIntervalMs: 1, pauseMs: 1000 });
+  const loading = createLoadingController(message, sock, { burstIntervalMs: 1, pauseMs: 1000, progressIntervalMs: 1000 });
   const burstDeadline = Date.now() + 1000;
   while (sent.filter((item) => item.content.react).length < 4 && Date.now() < burstDeadline) {
     await new Promise((resolve) => setTimeout(resolve, 2));
   }
   await loading.reply('No se pudo convertir el archivo.');
   await loading.finish(true);
-  assert.deepEqual(sent.filter((item) => item.content.react).map((item) => item.content.react.text), ['⏳', '⏳', '⏳', '⏳', '❌']);
+  assert.deepEqual(sent.filter((item) => item.content.react).map((item) => item.content.react.text), ['⌛', '⏳', '⌛', '⏳', '❌']);
+  assert.equal(sent.filter((item) => item.content.edit).at(-1)?.content.text, '*[bot]* Error.');
 });
 
 test('!bienvenida on publica el perfil completo del nuevo miembro y off la desactiva', async () => {
