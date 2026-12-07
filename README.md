@@ -390,11 +390,17 @@ iniciar para evitar dos conexiones con la misma sesión.
 
 ### Actualizar el bot
 
-Cuando haya una versión nueva, detén el bot y escribe:
+En Termux, al pulsar Ctrl+C el script detiene el bot e intenta actualizar el
+repositorio desde GitHub con `git pull --ff-only`. No lo reinicia automáticamente:
+cuando termine, inicia la versión actualizada con:
 
 ```bash
-cd ~/BotStickers-Landy-actualizado && git pull && npm install --omit=dev --no-audit --no-fund && bash start.sh
+cd ~/BotStickers-Landy-actualizado && bash start.sh
 ```
+
+Si hay cambios locales, falta conexión a Internet o GitHub no está disponible,
+el bot se detendrá sin sobrescribirlos; podrás actualizarlo manualmente cuando
+resuelvas el problema.
 
 No pierdes la sesión ni tus ajustes: la carpeta `baileys_auth_info`,
 `config/owners.json` y `config/settings.json` no se tocan al actualizar.

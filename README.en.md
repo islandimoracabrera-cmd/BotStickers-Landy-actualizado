@@ -342,11 +342,16 @@ two connections with the same session.
 
 ### Update the bot
 
-When there's a new version, stop the bot and type:
+On Termux, pressing Ctrl+C stops the bot and attempts `git pull --ff-only`
+from GitHub. It does not restart automatically; when it finishes, start the
+updated version with:
 
 ```bash
-cd ~/BotStickers-Landy-actualizado && git pull && npm install --omit=dev --no-audit --no-fund && bash start.sh
+cd ~/BotStickers-Landy-actualizado && bash start.sh
 ```
+
+If there are local changes, no Internet connection, or GitHub is unavailable,
+the bot stops without overwriting them; update it manually after resolving the issue.
 
 You don't lose the session or your settings: the `baileys_auth_info`
 folder, `config/owners.json` and `config/settings.json` aren't touched

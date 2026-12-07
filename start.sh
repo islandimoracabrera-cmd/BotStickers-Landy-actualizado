@@ -25,8 +25,44 @@ release_bot_lock() {
   pid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
   [ "$pid" = "$$" ] && rm -rf -- "$LOCK_DIR"
 }
+STOP_REQUESTED=0
+handle_stop_signal() {
+  STOP_REQUESTED=1
+}
+update_after_interrupt() {
+  [ "$IS_TERMUX" = 1 ] || { echo "Bot detenido. La actualización automática al salir solo está habilitada en Termux."; return 0; }
+  [ -d .git ] || { echo "Bot detenido. No encontré el repositorio Git; no se pudo actualizar."; return 1; }
+  command -v git >/dev/null || { echo "Bot detenido. Falta Git; instala con: pkg install git"; return 1; }
+  if ! git diff --quiet || ! git diff --cached --quiet; then
+    echo "Bot detenido. Hay cambios locales sin guardar; no actualicé para no sobrescribirlos."
+    return 1
+  fi
+
+  local old_head new_head pull_status
+  old_head=$(git rev-parse HEAD 2>/dev/null) || old_head=""
+  echo "Bot detenido. Actualizando desde GitHub antes de salir..."
+  if command -v timeout >/dev/null; then
+    timeout 45s env GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 pull --ff-only -q
+  else
+    GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 pull --ff-only -q
+  fi
+  pull_status=$?
+  if [ "$pull_status" -ne 0 ]; then
+    echo "No se pudo actualizar desde GitHub (sin conexión, cambios divergentes o tiempo agotado). El bot quedó detenido; puedes intentarlo con git pull --ff-only."
+    return 1
+  fi
+
+  new_head=$(git rev-parse HEAD 2>/dev/null) || new_head=""
+  if [ -n "$old_head" ] && [ -n "$new_head" ] && [ "$old_head" != "$new_head" ] && ! git diff --quiet "$old_head" "$new_head" -- package.json package-lock.json; then
+    echo "Se actualizaron dependencias del proyecto; instalándolas..."
+    npm install --omit=dev --no-audit --no-fund || { echo "El código se actualizó, pero falló la instalación de dependencias."; return 1; }
+  fi
+  echo "Bot actualizado desde GitHub. Vuelve a iniciarlo con: bash start.sh"
+  return 0
+}
 acquire_bot_lock || exit 1
-trap release_bot_lock EXIT HUP INT TERM
+trap release_bot_lock EXIT
+trap handle_stop_signal INT TERM HUP
 
 IS_TERMUX=0
 [ -n "$PREFIX" ] && [ "${PREFIX#*com.termux}" != "$PREFIX" ] && IS_TERMUX=1
@@ -202,8 +238,16 @@ export FFMPEG_MAX_CONCURRENT="${FFMPEG_MAX_CONCURRENT:-3}"
 [ -t 1 ] && { clear 2>/dev/null || printf '\033c'; }
 
 while true; do
+  if [ "$STOP_REQUESTED" -eq 1 ]; then
+    update_after_interrupt
+    break
+  fi
   node index.js
   exit_code=$?
+  if [ "$STOP_REQUESTED" -eq 1 ] || [ "$exit_code" -eq 130 ] || [ "$exit_code" -eq 143 ]; then
+    update_after_interrupt
+    break
+  fi
   if [ -f config/session-expired ]; then
     echo "El plazo de uso terminó. El bot quedó desconectado y no se reiniciará automáticamente."
     echo "Para volver a vincular una cuenta, inicia de nuevo con: npm start"
