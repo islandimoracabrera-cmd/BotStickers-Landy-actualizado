@@ -95,7 +95,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 │ ✦ !antilink on/off
 │ ✦ !eliminar — responde al mensaje; el bot lo borra para todos
 │ ✦ !fotogp — adjunta o responde a imagen para cambiar la foto
-│ ✦ !agregar <número> — añade al grupo y da la bienvenida
+│ ✦ !agregar <número> — intenta añadir el número al grupo (requiere admin)
 ╰──────────────❦
 
 ╭─❦ *JUEGOS Y RPG* ❦
@@ -116,31 +116,16 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 ╰──────────────❦
 
 ╭─❦ *STICKERS* ❦
-│ ✦ !s
-│ ✦ !sticker
-│ ✦ !stiker
-│ ✦ !s+a
-│ ✦ !qc
-│ ✦ !qc2
-│ ✦ !texto
-│ ✦ !s-name — nombre del sticker
+│ ✦ !s — crea un sticker desde imagen/video; responde al medio o adjúntalo
+│ ✦ !s+a — crea sticker animado con audio desde un video con sonido
+│ ✦ !s-name — cambia el nombre y autor del paquete de un sticker respondido
 ╰──────────────❦
 
 ╭─❦ *CONVERSIONES* ❦
-│ ✦ !toimg
-│ ✦ !stickertoimg
-│ ✦ !s2img
-│ ✦ !tomp4
-│ ✦ !stickertovideo
-│ ✦ !s2mp4
-│ ✦ !tovideo
-│ ✦ !gifvideo
-│ ✦ !recortar
-│ ✦ !1:1
-│ ✦ !1x1
-│ ✦ !square
-│ ✦ !tomp3
-│ ✦ !toaudio
+│ ✦ !toimg — convierte un sticker respondido a imagen
+│ ✦ !mp4 — convierte un sticker animado respondido a video MP4
+│ ✦ !recortar [barras|blur] — convierte un video respondido a formato cuadrado 1:1
+│ ✦ !tomp3 — extrae el audio de un medio respondido
 ╰──────────────❦
 
 ╭─❦ *DESCARGAS* ❦
@@ -231,31 +216,16 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 ╰──────────────❦
 
 ╭─❦ *STICKERS* ❦
-│ ✦ !s — create sticker
-│ ✦ !sticker — create sticker
-│ ✦ !stiker — create sticker
-│ ✦ !s+a — sticker with audio
-│ ✦ !qc — quote sticker
-│ ✦ !qc2 — quote sticker
-│ ✦ !texto — add text to a sticker
-│ ✦ !s-name — sticker pack name
+│ ✦ !s — create a sticker from an image/video; reply to or attach media
+│ ✦ !s+a — create an animated sticker with sound from a video
+│ ✦ !s-name — change the pack name and author of a replied sticker
 ╰──────────────❦
 
 ╭─❦ *CONVERSIONS* ❦
-│ ✦ !toimg — convert sticker to image
-│ ✦ !stickertoimg — convert sticker to image
-│ ✦ !s2img — convert sticker to image
-│ ✦ !tomp4 — convert sticker to video
-│ ✦ !stickertovideo — convert sticker to video
-│ ✦ !s2mp4 — convert sticker to MP4
-│ ✦ !tovideo — convert to video
-│ ✦ !gifvideo — convert GIF to video
-│ ✦ !recortar — crop video to 1:1
-│ ✦ !1:1 — square video
-│ ✦ !1x1 — square video
-│ ✦ !square — square video
-│ ✦ !tomp3 — convert to MP3
-│ ✦ !toaudio — convert to audio
+│ ✦ !toimg — convert a replied sticker to an image
+│ ✦ !mp4 — convert a replied animated sticker to MP4 video
+│ ✦ !recortar [barras|blur] — convert a replied video to square 1:1
+│ ✦ !tomp3 — extract audio from replied media
 ╰──────────────❦
 
 ╭─❦ *DOWNLOADS* ❦
@@ -299,10 +269,10 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 
 const menus = {
   '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !eliminar — responder al mensaje\n│ !fotogp — adjuntar/responder a imagen\n│ !agregar +códigoPaísNúmero\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n╰───────────',
-  '!menuaudio': '╭─❦ MENÚ AUDIO ❦\n│ !tomp3\n│ !toaudio\n╰───────────',
+  '!menuaudio': '╭─❦ MENÚ AUDIO ❦\n│ !tomp3 — extrae el audio de un medio respondido\n╰───────────',
   '!menurpg': '╭─❦ MENÚ RPG ❦\n│ !perfil\n│ !aventura\n│ !trabajar\n│ !inventario\n╰───────────',
   '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ stickers y descargas: siempre activos\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !subir tiktok <video/link> <descripción> <hora> — entrega privada programada, publicación manual\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
-  '!menufree': '╭─❦ MENÚ FREE ❦\n│ !ping\n│ !info\n│ !s\n│ !toimg\n│ !tomp4\n│ !verdad / !reto\n╰───────────',
+  '!menufree': '╭─❦ MENÚ FREE ❦\n│ !ping — comprueba que el bot está activo\n│ !info — muestra información técnica\n│ !s — crea stickers desde imágenes/videos\n│ !toimg — convierte sticker a imagen\n│ !mp4 — convierte sticker animado a video\n│ !verdad / !reto — juegos de grupo\n╰───────────',
 };
 function publicCommandsMenu() {
   const lines = [
@@ -321,7 +291,7 @@ function publicCommandsMenu() {
     '╭──❦ *STICKERS*',
     '│ ✦ !s — crea sticker desde imagen/video; responde al medio o adjúntalo.',
     '│ ✦ !s+a — sticker animado con sonido; responde a video con audio (audio máx. 120 s, video máx. 20 s).',
-    '│ ✦ !sticker / !stiker — alias de !s; !texto / !qc / !qc2 — herramientas de sticker.',
+    '│ ✦ !s-name — cambia el nombre y autor del paquete del sticker respondido.',
     '╰───────────❦',
     '',
     '╭──❦ *DESCARGA*',
@@ -352,12 +322,13 @@ function publicCommandsMenu() {
     '╰───────────❦',
     '',
     '╭──❦ *CONVERTIDORES*',
-    '│ ✦ !toimg / !tomp4',
-    '│ ✦ !tomp3 / !toaudio',
-    '│ ✦ !tovideo / !gifvideo / !recortar',
+    '│ ✦ !toimg — convierte un sticker a imagen.',
+    '│ ✦ !mp4 — convierte un sticker animado a video MP4.',
+    '│ ✦ !recortar [modo] — convierte un video respondido a formato 1:1.',
+    '│ ✦ !tomp3 — extrae el audio de un medio respondido.',
     '╰───────────❦',
   ];
-  lines.push('', '╭──❦ *OTRAS HERRAMIENTAS DE STICKER*', '│ ✦ !s-name — asigna el nombre del paquete.', '│ ✦ !s2img / !tomp4 / !tovideo y demás convertidores.', '╰───────────❦');
+  lines.push('', '╭──❦ *OTRAS HERRAMIENTAS DE STICKER*', '│ ✦ !s-name — cambia el nombre y autor del paquete.', '╰───────────❦');
   lines.push('', '╭━━━━━━━━━━━━━━━━━━╮', '  ✨ Usa !comandos (alias !cm1) una vez cada hora.', '  ✨ Disfruta el bot.', '╰━━━━━━━━━━━━━━━━━━╯');
   return lines.join('\n');
 }
@@ -1010,7 +981,7 @@ async function handler(message, sock, reply, isGroup, body) {
     }
     return;
   }
-  if (cmd === '!tomp3' || cmd === '!toaudio') return convertReplyToMp3(message, sock, reply);
+  if (cmd === '!tomp3') return convertReplyToMp3(message, sock, reply);
 }
 async function onGroupParticipantsUpdate(update, sock) {
   const jid = update?.id;
@@ -1096,7 +1067,7 @@ module.exports = {
   aliases: [
     '!ayuda', '!help', '!menú', '!options', '!cm1', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
     '!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!perfil', '!aventura', '!trabajar', '!inventario',
-    '!car', '!dcg', '!ytmp3', '!tomp3', '!toaudio',
+    '!car', '!dcg', '!ytmp3', '!tomp3',
   ],
   handler,
   onGroupParticipantsUpdate,

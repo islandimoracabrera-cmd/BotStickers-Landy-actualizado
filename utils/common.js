@@ -1,12 +1,28 @@
 const fs = require('fs');
 const path = require('path');
 
+const reactionStates = new Map();
+
+function reactionKey(message) {
+  const key = message?.key || {};
+  return `${key.remoteJid || ''}:${key.id || ''}`;
+}
+
 async function sendReaction(sock, message, emoji) {
+  const id = reactionKey(message);
+  if (!id || id === ':') return;
+  if (reactionStates.get(id) === emoji) return;
+  reactionStates.set(id, emoji);
+  if (reactionStates.size > 2000) reactionStates.delete(reactionStates.keys().next().value);
   try {
     await sock.sendMessage(message.key.remoteJid, {
       react: { text: emoji, key: message.key },
     });
   } catch {}
+}
+
+function getReactionState(message) {
+  return reactionStates.get(reactionKey(message)) || null;
 }
 
 function unwrapMessage(m) {
@@ -44,4 +60,4 @@ function filepathTemp(prefix, ext = '.tmp') {
   return path.join(dir, name);
 }
 
-module.exports = { sendReaction, getMessageContent, unwrapMessage, filepathTemp };
+module.exports = { sendReaction, getReactionState, getMessageContent, unwrapMessage, filepathTemp };

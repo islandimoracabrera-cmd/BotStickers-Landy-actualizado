@@ -41,9 +41,9 @@ administrador para ejecutar cambios del grupo.
 
 ## Stickers y conversiones
 
-`!s` convierte foto o video en sticker; `!s+a` convierte video con sonido; `!texto`, `!qc` y `!qc2` agregan texto al medio respondido. También están `!toimg`, `!tomp4`, `!tovideo`, `!gifvideo`, `!tomp3` y `!toaudio` según el tipo de medio.
+`!s` convierte foto o video en sticker y permite añadir texto con `!s "texto"`; `!s+a` crea un sticker de video con sonido. `!toimg` convierte un sticker a imagen; `!mp4` convierte sticker animado a video; `!recortar [barras|blur]` crea video 1:1; `!tomp3` extrae audio. Los aliases duplicados `!sticker`, `!stiker`, `!q`, `!qc`, `!qc2`, `!texto`, `!tomp4`, `!tovideo`, `!gifvideo`, `!toaudio` y equivalentes ya no están registrados.
 
-Los integrantes pueden usar `!s`, `!s+a` y `!texto` siempre. Estas funciones permanecen activas y solo siguen sujetas a los límites anti-spam del bot.
+Los integrantes pueden usar `!s` y `!s+a` siempre. Estas funciones permanecen activas y solo siguen sujetas a los límites anti-spam del bot.
 
 ## Descargas
 
@@ -94,4 +94,4 @@ El saludo diario se intenta desde las 8:00 AM hasta antes del mediodía, usando 
 
 No se incluyen comandos de ventas, facturas, catálogos ni archivos de ventas.
 
-Durante una acción lenta el bot reacciona con `🕛`, `🕒`, `🕕` y `🕘` cada 0,5 segundos, en ese orden. Ya no usa `⌛` ni `⏳`.
+Durante una acción lenta el bot reacciona una vez con `⏳`; al terminar reacciona con `✅` o `❌` si falla. No se editan mensajes ni se anima la carga.

@@ -80,7 +80,7 @@ function runFfmpeg(args) {
 
 async function convertReplyToMp3(message, sock, reply) {
   const media = quotedMedia(message);
-  if (!media) return reply('Responde a un video o audio con !tomp3 o !toaudio.');
+  if (!media) return reply('Responde a un video o audio con !tomp3.');
   const input = filepathTemp('tomp3_in', '.media');
   const output = filepathTemp('tomp3_out', '.mp3');
   try {

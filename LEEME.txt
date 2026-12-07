@@ -3,10 +3,9 @@ BOT DE STICKERS PARA TERMUX
 Qué hace el bot:
   !s+a                       convierte un video en sticker con sonido
   !s                         convierte una foto o video en sticker
-                             (también sirve !sticker o !stiker)
   !s "hola"                  hace el sticker con el texto "hola" abajo
   !toimg                     convierte un sticker en imagen
-  !tomp4                     convierte un sticker animado en video
+  !mp4                       convierte un sticker animado en video MP4
   !recortar [barras|blur]    deja un video en 1:1 (recorta los lados,
                              barras negras o fondo difuminado)
   !s-name "paquete" "autor"  le cambia el nombre y el autor a un sticker

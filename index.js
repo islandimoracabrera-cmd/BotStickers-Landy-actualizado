@@ -48,9 +48,8 @@ const PUBLIC_COMMANDS = new Set([
   '!cm1', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!grupo', '!admins', '!tagall', '!reglas',
   '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap',
   '!perfil', '!aventura', '!trabajar', '!inventario', '!car',
-  '!ytmp3', '!tomp3', '!toaudio', '!dcg',
-  '!s', '!sticker', '!stiker', '!s+a', '!qc', '!qc2', '!texto', '!toimg', '!stickertoimg', '!s2img',
-  '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!recortar', '!1:1', '!1x1', '!square', '!s-name',
+  '!ytmp3', '!tomp3', '!dcg',
+  '!s', '!s+a', '!toimg', '!mp4', '!recortar', '!s-name',
 ]);
 
 const AUTH_DIR = path.join(__dirname, 'baileys_auth_info');

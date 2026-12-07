@@ -8,7 +8,7 @@ Qué hace
 
 - Se conecta a tu WhatsApp como dispositivo vinculado, igual que
   WhatsApp Web.
-- Responde a comandos autorizados como !s, !s+a, !toimg, !tomp4,
+- Responde a comandos autorizados como !s, !s+a, !toimg, !mp4,
   !recortar, !s-name y los del dueño. El saludo diario solo se envía si
   el dueño activa !saludo on.
 - Los comandos del dueño (!grupos, !privado, !limite, !stickers,

@@ -23,7 +23,11 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 92);
+  assert.equal(commands.size, 77);
+  for (const removed of ['!sticker', '!stiker', '!q', '!qc', '!qc2', '!texto', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!stickertoimg', '!s2img', '!1:1', '!1x1', '!square', '!toaudio']) {
+    assert.equal(commands.has(removed), false, `${removed} no debe seguir registrado`);
+  }
+  assert.ok(commands.has('!mp4'));
 });
 
 test('los aliases antiguos con # no están registrados', () => {
@@ -79,7 +83,7 @@ test('!menu y !menú responden en español; !options responde en inglés', async
 test('!comandos documenta stickers, descarga, grupo y todos los juegos RPG solicitados', () => {
   const menu = extraPlugin.publicCommandsMenu();
   for (const command of ['!s+a', '!s —', '!dcg <link>', '!grupo —', '!admins —', '!tagall [aviso]', '!reglas —',
-    '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car 1-5',
+    '!mp4 —', '!recortar [modo]', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car 1-5',
     '!perfil', '!aventura', '!trabajar', '!inventario']) {
     assert.ok(menu.includes(command), `el menú debe describir ${command}`);
   }
@@ -111,7 +115,7 @@ test('npm start usa start.sh en Termux/Linux y mantiene Node directo en Windows'
   assert.match(windows.args[0], /index\.js$/);
 });
 
-test('la carga alterna reacciones y edita el mismo mensaje con puntos hasta la respuesta final', async () => {
+test('la carga reacciona una vez con ⏳ y una vez al terminar, sin animación ni mensaje de estado', async () => {
   const sent = [];
   let id = 0;
   const sock = {
@@ -121,19 +125,25 @@ test('la carga alterna reacciones y edita el mismo mensaje con puntos hasta la r
     },
   };
   const message = { key: { remoteJid: 'chat@s.whatsapp.net', id: 'request-1' } };
-  const loading = createLoadingController(message, sock, { intervalMs: 8 });
-  const deadline = Date.now() + 1000;
-  while (sent.filter((item) => item.content.react).length < 4 && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
+  const loading = createLoadingController(message, sock);
   await loading.reply('respuesta terminada');
   await loading.finish(true);
 
   const reactions = sent.filter((item) => item.content.react).map((item) => item.content.react.text);
-  assert.deepEqual(reactions.slice(0, 4), ['🕛', '🕒', '🕕', '🕘']);
-  assert.ok(sent.some((item) => item.content.edit && /\.{1,3}$/.test(item.content.text)));
-  assert.ok(sent.some((item) => item.content.edit && item.content.text === '*[bot]* respuesta terminada'));
-  assert.equal(reactions.at(-1), '✅');
+  assert.deepEqual(reactions, ['⏳', '✅']);
+  assert.equal(sent.some((item) => item.content.edit), false);
+  assert.equal(sent.filter((item) => item.content.text).length, 1);
+  assert.equal(sent.find((item) => item.content.text)?.content.text, '*[bot]* respuesta terminada');
+});
+
+test('una respuesta de error termina con ❌ aunque el handler no lance una excepción', async () => {
+  const sent = [];
+  const sock = { async sendMessage(jid, content) { sent.push({ jid, content }); return { key: { remoteJid: jid, id: 'status' } }; } };
+  const message = { key: { remoteJid: 'chat@s.whatsapp.net', id: 'request-error' } };
+  const loading = createLoadingController(message, sock);
+  await loading.reply('No se pudo convertir el archivo.');
+  await loading.finish(true);
+  assert.deepEqual(sent.filter((item) => item.content.react).map((item) => item.content.react.text), ['⏳', '❌']);
 });
 
 test('!bienvenida on publica el perfil completo del nuevo miembro y off la desactiva', async () => {

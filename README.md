@@ -15,7 +15,7 @@ así que puedes abrirlos y leer lo que hacen.
 - Se conecta a tu WhatsApp como dispositivo vinculado, igual que
   WhatsApp Web.
 - Responde solo cuando alguien manda un comando (!s, !s+a, !toimg,
-  !tomp4, !recortar, !s-name y los del dueño). Nunca manda mensajes por
+  !mp4, !recortar, !s-name y los del dueño). Nunca manda mensajes por
   su cuenta ni publica estados.
 - Los comandos del dueño (!grupos, !activar, !desactivar, !privado, !limite,
   !stickers, !descargas, !saludo, !listagrupos, !permitir, !quitar, !sacar,
@@ -101,9 +101,8 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 
 ## Comandos
 
-Si una acción tarda más de un instante, el bot reacciona con `🕛`, `🕒`, `🕕`
-y `🕘`, en ese orden, cambiando cada 0,5 segundos mientras trabaja. Al terminar
-muestra `✅`; si ocurre un error muestra `❌`.
+Cuando un comando tarda, el bot reacciona con `⏳` al iniciar y cambia a `✅`
+al completarlo o a `❌` si falla; no usa animaciones ni edita mensajes de carga.
 
 | Comando | Qué hace |
 | --- | --- |
@@ -113,9 +112,10 @@ muestra `✅`; si ocurre un error muestra `❌`.
 | `!s <link> completo` | Igual, pero con el video completo centrado (sin recortar) |
 | `!s+a` | Sticker de video con sonido |
 | `!s+a <link>` | Sticker con sonido desde un link |
-| `!toimg` | Sticker a imagen |
-| `!tomp4` | Sticker animado a video |
-| `!recortar` | Recorta las dimensiones de un video a 1:1 |
+| `!toimg` | Convierte un sticker respondido a imagen JPEG |
+| `!mp4` | Convierte un sticker animado respondido a video MP4 |
+| `!recortar [barras|blur]` | Convierte un video respondido a 1:1; recorta o conserva todo con barras/fondo difuminado |
+| `!tomp3` | Extrae a MP3 el audio del video o audio respondido |
 | `!s-name "paquete" "autor"` | Cambia el nombre y el autor de un sticker |
 | `!s-name "paquete"` | Cambia el nombre de un sticker y lo deja sin autor |
 | `!dcg <link> [duración]` | Descarga un video de un sitio público que yt-dlp pueda procesar; sin duración, baja el video completo |
@@ -143,7 +143,7 @@ todo el archivo en memoria, pero WhatsApp puede rechazar archivos que excedan
 sus límites aplicables; deja espacio libre en Termux y usa una conexión estable.
 Sin Internet no se puede descargar ni enviar hasta que vuelva la conexión.
 
-Todos los comandos usan el prefijo `!`, incluidos los stickers `!s` y `!s+a`. Manda el comando junto con la foto o el video, o respondiendo a un mensaje. Para añadir texto, responde a la foto o video con `!s "hola"`, `!qc "hola"` o `!texto "hola"`; estos comandos no crean stickers desde texto sin una imagen o video.
+Todos los comandos usan el prefijo `!`, incluidos los stickers `!s` y `!s+a`. Manda el comando junto con la foto o el video, o respondiendo a un mensaje. Para añadir texto al sticker, responde al medio con `!s "hola"`; los comandos retirados `!sticker`, `!stiker`, `!q`, `!qc`, `!qc2` y `!texto` ya no funcionan.
 
 ### Comandos para el dueño
 
@@ -203,7 +203,7 @@ con `!limite off`.
 | Límite | Qué pasa si alguien se pasa |
 | --- | --- |
 | 3 s entre un comando y otro | El bot ignora el comando |
-| 15 s entre conversiones pesadas (`!s+a`, `!tomp4`, `!recortar`, `!s <link>`) | El bot ignora el comando |
+| 15 s entre conversiones pesadas (`!s+a`, `!mp4`, `!recortar`, `!s <link>`) | El bot ignora el comando |
 | 10 comandos cada 10 s por persona | Avisa cuánto falta |
 | 3 conversiones pesadas por minuto | Avisa cuánto falta |
 | 10 stickers por hora por persona | Avisa en cuántos minutos puede hacer más |

@@ -15,7 +15,7 @@ so you can open them and read what they do.
 #### What it does
 
 - Connects to your WhatsApp as a linked device, just like WhatsApp Web.
-- Only replies when someone sends a command (!s, !s+a, !toimg, !tomp4,
+- Only replies when someone sends a command (!s, !s+a, !toimg, !mp4,
   !recortar, !s-name and the owner commands). It never sends messages on
   its own or posts statuses.
 - The owner commands (!grupos, !privado, !limite, !listagrupos, !permitir,
@@ -108,14 +108,18 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 | `!s <link> completo` | Same, but with the whole video centered (not cropped) |
 | `!s+a` | Video sticker with sound |
 | `!s+a <link>` | Sticker with sound from a link |
-| `!toimg` | Sticker to image |
-| `!tomp4` | Animated sticker to video |
-| `!recortar` | Crops a video to 1:1 |
+| `!toimg` | Converts a replied sticker to a JPEG image |
+| `!mp4` | Converts a replied animated sticker to MP4 video |
+| `!recortar [barras|blur]` | Converts a replied video to 1:1; crop or preserve full frame with bars/blurred background |
+| `!tomp3` | Extracts MP3 audio from replied video/audio |
 | `!s-name "pack" "author"` | Changes a sticker's pack name and author |
 | `!s-name "pack"` | Changes a sticker's pack name and leaves it with no author |
 
 Send the command together with the photo or video, or as a reply to a
 message.
+
+For slow commands, the bot reacts with `⏳` when work starts, then `✅` when
+complete or `❌` if it fails. There is no loading animation or edited status message.
 
 ### Owner commands
 
@@ -165,7 +169,7 @@ small group you trust use it, you'll barely notice them.
 | Limit | What happens if someone goes over it |
 | --- | --- |
 | 3 s between commands | The bot ignores the command |
-| 15 s between heavy conversions (`!s+a`, `!tomp4`, `!recortar`, `!s <link>`) | The bot ignores the command |
+| 15 s between heavy conversions (`!s+a`, `!mp4`, `!recortar`, `!s <link>`) | The bot ignores the command |
 | 10 commands every 10 s per person | It says how long to wait |
 | 3 heavy conversions per minute | It says how long to wait |
 | 10 stickers per hour per person | It says in how many minutes they can make more |

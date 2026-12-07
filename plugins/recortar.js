@@ -149,7 +149,6 @@ async function downloadToFile(media, type, filePath, maxBytes) {
 
 module.exports = {
   command: '!recortar',
-  aliases: ['!1:1', '!1x1', '!square'],
   handler: async (message, sock, reply) => {
     const body   = getMessageContent(message);
     const chat   = message.key.remoteJid;

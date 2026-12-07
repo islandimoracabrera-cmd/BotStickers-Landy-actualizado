@@ -156,7 +156,7 @@ function buildDrawtextFilter(text) {
 }
 
 function parseOverlayText(body) {
-  const command = '!(?:s|sticker|stiker|qc2?|texto)(?:ticker|tiker|\\+a)?';
+  const command = '!(?:s|s\\+a)';
   const match = body.match(new RegExp(`^${command}\\s+["“”]([^"“”]+)["“”]`, 'iu'))
     || body.match(new RegExp(`^${command}\\s+(.+)`, 'iu'));
   return match?.[1]?.trim() || null;
@@ -447,7 +447,7 @@ async function stickerFromLink({ message, sock, reply, fail, link, body, withSou
     toldMissing.add(`${sender}|${missing}`);
     return fail(missing);
   }
-  if (activeJobs >= MAX_STICKER_JOBS && !hasPriority()) return sendReaction(sock, message, '🕘');
+  if (activeJobs >= MAX_STICKER_JOBS && !hasPriority()) return sendReaction(sock, message, '❌');
   activeJobs++;
   let input = null;
   try {
@@ -468,7 +468,7 @@ async function stickerFromLink({ message, sock, reply, fail, link, body, withSou
       });
     });
   } catch (error) {
-    if (error instanceof FfmpegBusyError) return sendReaction(sock, message, '🕘');
+    if (error instanceof FfmpegBusyError) return sendReaction(sock, message, '❌');
     logger.error(`Error en !s con link: ${error?.stack || error}`);
     if (error?.userMsg === MISSING_MSG || error?.userMsg === IG_MISSING_MSG) toldMissing.add(`${sender}|${error.userMsg}`);
     await fail(getErrorMessage(error));
@@ -513,7 +513,7 @@ const handler = async (message, sock, reply) => {
   const declaredSize = Number(media.content.fileLength) || 0;
   if (declaredSize > maxFileSize) return fail(sizeText(declaredSize, maxFileSize));
 
-  if (activeJobs >= MAX_STICKER_JOBS && !hasPriority()) return sendReaction(sock, message, '🕘');
+  if (activeJobs >= MAX_STICKER_JOBS && !hasPriority()) return sendReaction(sock, message, '❌');
   activeJobs++;
 
   const input = filepathTemp('stk_in', `.${media.ext}`);
@@ -526,8 +526,8 @@ const handler = async (message, sock, reply) => {
     }));
   } catch (error) {
     if (error.code === 'EMEDIA_TOO_LARGE') return await fail(sizeText(error.actualBytes || maxFileSize + 1, maxFileSize));
-    if (error instanceof FfmpegBusyError) return sendReaction(sock, message, '🕘');
-    logger.error(`Error en !sticker: ${error?.stack || error}`);
+    if (error instanceof FfmpegBusyError) return sendReaction(sock, message, '❌');
+    logger.error(`Error en !s: ${error?.stack || error}`);
     await fail(getErrorMessage(error));
   } finally {
     activeJobs--;
@@ -537,7 +537,7 @@ const handler = async (message, sock, reply) => {
 
 module.exports = {
   command: '!s',
-  aliases: ['!sticker', '!stiker', '!s+a', '!qc', '!qc2', '!texto'],
+  aliases: ['!s+a'],
   handler,
   wrapText,
 };
