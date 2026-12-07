@@ -27,6 +27,7 @@ const {
   isSessionExpired, readSessionLicense, setSessionDays, activateSessionLicense, clearSessionLicense,
 } = require('./config/sessionLicense');
 const { createSessionLicenseNotice } = require('./utils/sessionLicenseNotice');
+const { normalizeTagallCommand } = require('./utils/tagallCommand');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 installFluentFfmpegQueue();
 
@@ -219,7 +220,9 @@ async function handleMessage(message) {
 
   const body = getMessageContent(message);
   if (!body) return;
-  const cmd = body.split(/\s+/, 1)[0].toLowerCase();
+  const tagallBody = normalizeTagallCommand(body);
+  const commandBody = tagallBody || body;
+  const cmd = tagallBody ? '!tagall' : body.split(/\s+/, 1)[0].toLowerCase();
   const senderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
   const owner = isSessionIdentity(message) || isOwnerMessage(message.key, senderId);
   const plugin = commands.get(cmd);
@@ -262,7 +265,7 @@ async function handleMessage(message) {
   }
 
   try {
-    const run = () => plugin.handler(message, sock, reply, isGroup, body);
+    const run = () => plugin.handler(message, sock, reply, isGroup, commandBody);
     if (!reactionOnly && cmd !== '!bh') loading = createLoadingController(message, sock);
     try {
       await (owner ? runWithPriority(run) : run());
