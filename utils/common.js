@@ -8,10 +8,10 @@ function reactionKey(message) {
   return `${key.remoteJid || ''}:${key.id || ''}`;
 }
 
-async function sendReaction(sock, message, emoji) {
+async function sendReaction(sock, message, emoji, { force = false } = {}) {
   const id = reactionKey(message);
   if (!id || id === ':') return;
-  if (reactionStates.get(id) === emoji) return;
+  if (!force && reactionStates.get(id) === emoji) return;
   reactionStates.set(id, emoji);
   if (reactionStates.size > 2000) reactionStates.delete(reactionStates.keys().next().value);
   try {

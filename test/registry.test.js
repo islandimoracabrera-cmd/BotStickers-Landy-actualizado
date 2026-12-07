@@ -115,7 +115,7 @@ test('npm start usa start.sh en Termux/Linux y mantiene Node directo en Windows'
   assert.match(windows.args[0], /index\.js$/);
 });
 
-test('la carga reacciona una vez con ⏳ y una vez al terminar, sin animación ni mensaje de estado', async () => {
+test('la carga envía ráfagas de cuatro ⏳ y termina con una única reacción final', async () => {
   const sent = [];
   let id = 0;
   const sock = {
@@ -125,12 +125,19 @@ test('la carga reacciona una vez con ⏳ y una vez al terminar, sin animación n
     },
   };
   const message = { key: { remoteJid: 'chat@s.whatsapp.net', id: 'request-1' } };
-  const loading = createLoadingController(message, sock);
+  const loading = createLoadingController(message, sock, { burstIntervalMs: 1, pauseMs: 10 });
+  const firstBurstDeadline = Date.now() + 1000;
+  while (sent.filter((item) => item.content.react).length < 4 && Date.now() < firstBurstDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+  assert.equal(sent.filter((item) => item.content.react).length, 4);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  assert.equal(sent.filter((item) => item.content.react).length, 8, 'debe repetir cuatro reacciones tras la pausa');
   await loading.reply('respuesta terminada');
   await loading.finish(true);
 
   const reactions = sent.filter((item) => item.content.react).map((item) => item.content.react.text);
-  assert.deepEqual(reactions, ['⏳', '✅']);
+  assert.deepEqual(reactions, ['⏳', '⏳', '⏳', '⏳', '⏳', '⏳', '⏳', '⏳', '✅']);
   assert.equal(sent.some((item) => item.content.edit), false);
   assert.equal(sent.filter((item) => item.content.text).length, 1);
   assert.equal(sent.find((item) => item.content.text)?.content.text, '*[bot]* respuesta terminada');
@@ -140,10 +147,14 @@ test('una respuesta de error termina con ❌ aunque el handler no lance una exce
   const sent = [];
   const sock = { async sendMessage(jid, content) { sent.push({ jid, content }); return { key: { remoteJid: jid, id: 'status' } }; } };
   const message = { key: { remoteJid: 'chat@s.whatsapp.net', id: 'request-error' } };
-  const loading = createLoadingController(message, sock);
+  const loading = createLoadingController(message, sock, { burstIntervalMs: 1, pauseMs: 1000 });
+  const burstDeadline = Date.now() + 1000;
+  while (sent.filter((item) => item.content.react).length < 4 && Date.now() < burstDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
   await loading.reply('No se pudo convertir el archivo.');
   await loading.finish(true);
-  assert.deepEqual(sent.filter((item) => item.content.react).map((item) => item.content.react.text), ['⏳', '❌']);
+  assert.deepEqual(sent.filter((item) => item.content.react).map((item) => item.content.react.text), ['⏳', '⏳', '⏳', '⏳', '❌']);
 });
 
 test('!bienvenida on publica el perfil completo del nuevo miembro y off la desactiva', async () => {
