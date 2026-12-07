@@ -7,8 +7,9 @@ const qrcode = require('qrcode-terminal');
 const logger = require('./utils/logger');
 const { setPanelConnectionState } = require('./utils/panelStatus');
 require('./utils/quietSignal').installQuietSignal();
-const { getMessageContent } = require('./utils/common');
+const { getMessageContent, sendReaction } = require('./utils/common');
 const { isReactionOnlyCommand, acknowledgeReactionOnlyCommand } = require('./utils/reactionOnlyCommands');
+const { shouldReactWithCommandError } = require('./utils/commandPolicy');
 const { createLoadingController } = require('./utils/loadingAnimation');
 const { shouldRequestPairingCode, normalizePairingCode } = require('./utils/pairing');
 const { checkRateLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = require('./utils/rateLimit');
@@ -40,17 +41,6 @@ for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'ow
   }
 }
 const extraPlugin = require('./plugins/extra');
-const OWNER_MENU_COMMANDS = new Set([
-  '!menu', '!ayuda', '!help', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
-  '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar', '!subir', '!tiktoksubir',
-]);
-const PUBLIC_COMMANDS = new Set([
-  '!cm1', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!grupo', '!admins', '!tagall', '!reglas',
-  '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap',
-  '!perfil', '!aventura', '!trabajar', '!inventario', '!car',
-  '!ytmp3', '!tomp3', '!dcg',
-  '!s', '!s+a', '!toimg', '!mp4', '!recortar', '!s-name',
-]);
 
 const AUTH_DIR = path.join(__dirname, 'baileys_auth_info');
 const QR_FILE = path.join(__dirname, 'qr.txt');
@@ -229,8 +219,16 @@ async function handleMessage(message) {
   const body = getMessageContent(message);
   if (!body) return;
   const cmd = body.split(/\s+/, 1)[0].toLowerCase();
+  const senderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
+  const owner = isSessionIdentity(message) || isOwnerMessage(message.key, senderId);
   const plugin = commands.get(cmd);
-  if (!plugin) return;
+  if (shouldReactWithCommandError(cmd, plugin, owner)) {
+    await sendReaction(sock, message, '❌');
+    return;
+  }
+  if (!plugin) {
+    return;
+  }
 
   const isGroup = chatId.endsWith('@g.us');
   const reactionOnly = isReactionOnlyCommand(cmd);
@@ -245,18 +243,11 @@ async function handleMessage(message) {
       logger.error(`Error en reply: ${err.message}`);
     }
   };
-  const senderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
-  const owner = isSessionIdentity(message) || isOwnerMessage(message.key, senderId);
-  if (!owner && plugin.ownerOnly) return reply('Este comando solo está disponible para el dueño del bot.');
   if (!owner && !isChatAllowed(isGroup, chatId)) {
     return reply(isGroup
       ? 'El bot está conectado, pero este grupo no está autorizado. Pide al dueño que escriba !permitir aquí (o !permitir <número> desde privado); el dueño puede consultar !listagrupos.'
       : 'Los comandos por privado están desactivados por el dueño del bot.');
   }
-
-  if (!owner && OWNER_MENU_COMMANDS.has(cmd)) return reply('Este menú y sus opciones solo están disponibles para el dueño del bot. Usa !comandos para ver los comandos públicos.');
-  if (!owner && !PUBLIC_COMMANDS.has(cmd)) return reply('Ese comando no está disponible para integrantes. Usa !comandos para ver los comandos públicos.');
-
   const limit = getSetting('rateLimit') === false ? { limited: false } : checkRateLimit(senderId, {
     chatId,
     isGroup,

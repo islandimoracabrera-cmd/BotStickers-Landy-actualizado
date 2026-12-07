@@ -8,6 +8,7 @@ const { getLaunchCommand } = require('../start');
 const extraPlugin = require('../plugins/extra');
 const { getSetting, setSetting } = require('../config/settings');
 const { suppressGroupAction } = require('../utils/groupActionSuppression');
+const { PUBLIC_COMMANDS, shouldReactWithCommandError } = require('../utils/commandPolicy');
 
 const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery'];
 
@@ -23,8 +24,8 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 77);
-  for (const removed of ['!sticker', '!stiker', '!q', '!qc', '!qc2', '!texto', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!stickertoimg', '!s2img', '!1:1', '!1x1', '!square', '!toaudio']) {
+  assert.equal(commands.size, 76);
+  for (const removed of ['!cm1', '!sticker', '!stiker', '!q', '!qc', '!qc2', '!texto', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!stickertoimg', '!s2img', '!1:1', '!1x1', '!square', '!toaudio']) {
     assert.equal(commands.has(removed), false, `${removed} no debe seguir registrado`);
   }
   assert.ok(commands.has('!mp4'));
@@ -39,11 +40,26 @@ test('los aliases antiguos con # no están registrados', () => {
   for (const command of commands) assert.equal(command.startsWith('#'), false, command);
 });
 
-test('los comandos nuevos están registrados y !cm1 se conserva como alias', () => {
+test('!comandos está registrado y !cm1 fue eliminado por completo', () => {
   const aliases = new Set(extraPlugin.aliases);
-  for (const command of ['!comandos', '!cm1', '!eliminar', '!fotogp', '!agregar']) {
+  for (const command of ['!comandos', '!eliminar', '!fotogp', '!agregar']) {
     assert.ok(aliases.has(command), `${command} debe quedar registrado`);
   }
+  assert.equal(aliases.has('!cm1'), false);
+});
+
+test('solo los comandos públicos reciben acceso; los demás y los owner-only requieren reacción de error', () => {
+  for (const command of ['!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3', '!grupo', '!admins', '!tagall', '!reglas',
+    '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car', '!perfil',
+    '!aventura', '!trabajar', '!inventario', '!toimg', '!mp4', '!recortar', '!tomp3']) {
+    assert.ok(PUBLIC_COMMANDS.has(command), `${command} debe estar permitido`);
+    assert.equal(shouldReactWithCommandError(command, {}, false), false, `${command} no debe rechazarse`);
+  }
+  assert.equal(shouldReactWithCommandError('!cm1', undefined, false), true);
+  assert.equal(shouldReactWithCommandError('!activar', { ownerOnly: true }, false), true);
+  assert.equal(shouldReactWithCommandError('!menufree', {}, false), true);
+  assert.equal(shouldReactWithCommandError('!cualquiercosa', undefined, false), true);
+  assert.equal(shouldReactWithCommandError('!activar', { ownerOnly: true }, true), false);
 });
 
 test('!subir tiktok y !tiktoksubir están registrados como un solo plugin privado del dueño', () => {
@@ -83,9 +99,14 @@ test('!menu y !menú responden en español; !options responde en inglés', async
 test('!comandos documenta stickers, descarga, grupo y todos los juegos RPG solicitados', () => {
   const menu = extraPlugin.publicCommandsMenu();
   for (const command of ['!s+a', '!s —', '!dcg <link>', '!grupo —', '!admins —', '!tagall [aviso]', '!reglas —',
-    '!mp4 —', '!recortar [modo]', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car 1-5',
-    '!perfil', '!aventura', '!trabajar', '!inventario']) {
+    '!mp4 —', '!recortar [modo]', '!tomp3 —', '!toimg —', '!ytmp3 <link>', '!s-name', '!verdad', '!reto', '!personalidad',
+    '!parejas / !ship', '!kiss / !slap', '!topkiss / !topslap', '!car 1-5', '!perfil [@usuario]', '!aventura', '!trabajar', '!inventario']) {
     assert.ok(menu.includes(command), `el menú debe describir ${command}`);
+  }
+  assert.match(menu, /Usa !comandos una vez cada hora/);
+  assert.equal(menu.includes('!cm1'), false);
+  for (const privateCommand of ['!activar', '!eliminar', '!fotogp', '!agregar', '!subir tiktok']) {
+    assert.equal(menu.includes(privateCommand), false, `${privateCommand} no debe figurar en el menú público`);
   }
 });
 

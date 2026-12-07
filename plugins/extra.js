@@ -70,7 +70,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 ❖ *Acceso:* dueño y cuenta del bot
 
 ╭─❦ *INFORMACIÓN* ❦
-│ ✦ !comandos — comandos públicos (alias !cm1)
+│ ✦ !comandos — comandos públicos
 │ ✦ !ping — estado del bot
 │ ✦ !speedtest — memoria usada
 │ ✦ !creador — información del creador
@@ -162,7 +162,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
-│ Usa *!comandos* (alias *!cm1*) para ver los comandos públicos. │
+│ Usa *!comandos* para ver los comandos públicos. │
 ╰━━━━━━━━━━━━━━━━━━━━╯`;
 const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━━━━━━━━╮
 │       *BOT OF ${ownerName}*       │
@@ -173,7 +173,7 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 ❖ *Access:* owner and bot account
 
 ╭─❦ *INFORMATION* ❦
-│ ✦ !comandos — public commands (alias !cm1)
+│ ✦ !comandos — public commands
 │ ✦ !ping — bot status
 │ ✦ !speedtest — memory usage
 │ ✦ !creador — creator information
@@ -264,7 +264,7 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
-│ Use *!comandos* (alias *!cm1*) to view public commands. │
+│ Use *!comandos* to view public commands. │
 ╰━━━━━━━━━━━━━━━━━━━━╯`;
 
 const menus = {
@@ -279,14 +279,6 @@ function publicCommandsMenu() {
     '╭━━━━━━━━━━━━━━━━━━╮',
     '   ❦ MENÚ PÚBLICO ❦',
     '╰━━━━━━━━━━━━━━━━━━╯',
-    '',
-    '╭──❦ *INFORMACIÓN*',
-    '│ ✦ !comandos — este menú (alias !cm1; 1 vez por hora)',
-    '│ ✦ !ping — comprobar que estoy activo',
-    '│ ✦ !speedtest — ver estado del bot',
-    '│ ✦ !creador — información del creador',
-    '│ ✦ !info — información técnica',
-    '╰───────────❦',
     '',
     '╭──❦ *STICKERS*',
     '│ ✦ !s — crea sticker desde imagen/video; responde al medio o adjúntalo.',
@@ -328,8 +320,7 @@ function publicCommandsMenu() {
     '│ ✦ !tomp3 — extrae el audio de un medio respondido.',
     '╰───────────❦',
   ];
-  lines.push('', '╭──❦ *OTRAS HERRAMIENTAS DE STICKER*', '│ ✦ !s-name — cambia el nombre y autor del paquete.', '╰───────────❦');
-  lines.push('', '╭━━━━━━━━━━━━━━━━━━╮', '  ✨ Usa !comandos (alias !cm1) una vez cada hora.', '  ✨ Disfruta el bot.', '╰━━━━━━━━━━━━━━━━━━╯');
+  lines.push('', '╭━━━━━━━━━━━━━━━━━━╮', '  ✨ Usa !comandos una vez cada hora.', '  ✨ Disfruta el bot.', '╰━━━━━━━━━━━━━━━━━━╯');
   return lines.join('\n');
 }
 
@@ -914,19 +905,18 @@ async function game(message, sock, reply, body, cmd) {
 }
 async function handler(message, sock, reply, isGroup, body) {
   const cmd = body.trim().split(/\s+/, 1)[0].toLowerCase();
-  if (cmd === '!cm1' || cmd === '!comandos') {
-    if (!isGroup) return reply(`${cmd} solo funciona dentro de un grupo.`);
+  if (cmd === '!comandos') {
     const jid = message.key.remoteJid;
     const user = message.key.participant || jid;
     const state = chatState(jid);
-    if (!state.cm1Uses || typeof state.cm1Uses !== 'object') state.cm1Uses = {};
-    const last = Number(state.cm1Uses[user]) || 0;
+    if (!state.commandsMenuUses || typeof state.commandsMenuUses !== 'object') state.commandsMenuUses = {};
+    const last = Number(state.commandsMenuUses[user]) || 0;
     const remaining = 60 * 60 * 1000 - (Date.now() - last);
     if (remaining > 0) {
       const minutes = Math.ceil(remaining / 60000);
       return reply(`Ya usaste ${cmd}. Podrás volver a usarlo en aproximadamente ${minutes} minuto${minutes === 1 ? '' : 's'}.`);
     }
-    state.cm1Uses[user] = Date.now();
+    state.commandsMenuUses[user] = Date.now();
     save();
     return reply(publicCommandsMenu());
   }
@@ -1065,7 +1055,7 @@ function startDailyGreeting(sock) {
 module.exports = {
   command: '!menu',
   aliases: [
-    '!ayuda', '!help', '!menú', '!options', '!cm1', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
+    '!ayuda', '!help', '!menú', '!options', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
     '!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!perfil', '!aventura', '!trabajar', '!inventario',
     '!car', '!dcg', '!ytmp3', '!tomp3',
   ],
