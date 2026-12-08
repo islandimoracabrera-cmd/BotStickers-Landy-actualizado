@@ -66,6 +66,8 @@ test('solo los comandos públicos reciben acceso; los demás y los owner-only re
   assert.equal(shouldReactWithCommandError('!menufree', {}, false), true);
   assert.equal(shouldReactWithCommandError('!cualquiercosa', undefined, false), true);
   assert.equal(shouldReactWithCommandError('!activar', { ownerOnly: true }, true), false);
+  assert.equal(shouldReactWithCommandError('hola', undefined, false, { isCommand: false }), false);
+  assert.equal(shouldReactWithCommandError('!menufree', {}, false, { botActive: false }), false);
 });
 
 test('!subir tiktok y !tiktoksubir están registrados como un solo plugin privado del dueño', () => {

@@ -226,7 +226,9 @@ async function handleMessage(message) {
   const senderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
   const owner = isSessionIdentity(message) || isOwnerMessage(message.key, senderId);
   const plugin = commands.get(cmd);
-  if (shouldReactWithCommandError(cmd, plugin, owner)) {
+  const isCommand = /^[!#][^\s]+/.test(body.trim());
+  const botActive = isChatAllowed(autoIsGroup, chatId);
+  if (shouldReactWithCommandError(cmd, plugin, owner, { isCommand, botActive })) {
     await sendReaction(sock, message, '❌');
     return;
   }

@@ -8,7 +8,8 @@ const PUBLIC_COMMANDS = new Set([
   '!toimg', '!mp4', '!recortar', '!tomp3',
 ]);
 
-function shouldReactWithCommandError(command, plugin, owner) {
+function shouldReactWithCommandError(command, plugin, owner, { isCommand = true, botActive = true } = {}) {
+  if (!isCommand || !botActive) return false;
   return !owner && (!plugin || plugin.ownerOnly === true || !PUBLIC_COMMANDS.has(command));
 }
 
