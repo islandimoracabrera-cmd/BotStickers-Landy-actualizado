@@ -251,7 +251,9 @@ async function handleMessage(message) {
   };
   if (!owner && !isChatAllowed(isGroup, chatId)) {
     return reply(isGroup
-      ? 'El uso del bot en grupos está desactivado globalmente. El dueño puede reactivarlo con !grupos on o !activar.'
+      ? getSetting('groups') === false
+        ? 'El uso del bot en grupos está pausado globalmente. El dueño puede reactivarlo con !grupos on o !activar.'
+        : 'Este grupo no está autorizado. Pide al dueño que use !permitir aquí; puede consultar los grupos con !listagrupos.'
       : 'Los comandos por privado están desactivados por el dueño del bot.');
   }
   const limit = getSetting('rateLimit') === false ? { limited: false } : checkRateLimit(senderId, {

@@ -19,18 +19,18 @@ test('usa defaults solo si el archivo de ajustes todavía no existe', () => {
   }
 });
 
-test('todos los grupos funcionan sin lista manual y el interruptor global aún se respeta', () => {
+test('solo funcionan los grupos autorizados y el interruptor global también se respeta', () => {
   const previousGroups = getSetting('groups');
   const previousAllowedGroups = getSetting('allowedGroups');
   try {
-    setSetting('allowedGroups', []);
+    setSetting('allowedGroups', ['grupo-uno@g.us', 'grupo-dos@g.us']);
     setSetting('groups', true);
-    for (const jid of ['grupo-uno@g.us', 'grupo-dos@g.us', 'grupo-cien@g.us']) {
-      assert.equal(isChatAllowed(true, jid), true);
-    }
+    assert.equal(isChatAllowed(true, 'grupo-uno@g.us'), true);
+    assert.equal(isChatAllowed(true, 'grupo-dos@g.us'), true);
+    assert.equal(isChatAllowed(true, 'grupo-cien@g.us'), false);
     assert.equal(isChatAllowed(false, 'persona@s.whatsapp.net'), true);
     setSetting('groups', false);
-    assert.equal(isChatAllowed(true, 'grupo-no-listado@g.us'), false);
+    assert.equal(isChatAllowed(true, 'grupo-uno@g.us'), false);
   } finally {
     setSetting('groups', previousGroups);
     setSetting('allowedGroups', previousAllowedGroups);
