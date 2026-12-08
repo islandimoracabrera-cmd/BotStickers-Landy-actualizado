@@ -105,12 +105,11 @@ async function fetchGroups(sock) {
 async function listGroups(sock, reply) {
   const groups = await fetchGroups(sock);
   if (!groups.length) return reply('El bot no está en ningún grupo.');
-  const allowed = getSetting('allowedGroups');
-  const lines = groups.map((g, i) => `${i + 1}. ${g.name}${allowed.includes(g.id) ? ' ✅' : ''}`);
-  let footer = allowed.length
-    ? '✅ = el bot funciona ahí. Usa "!permitir <número>" o "!quitar <número>".'
-    : 'No hay grupos permitidos. Usa "!permitir <número>" para activar uno.';
-  if (getSetting('groups') === false) footer = 'Ahora el bot no funciona en ningún grupo. Usa "!grupos on" para encenderlo.';
+  const enabled = getSetting('groups') !== false;
+  const lines = groups.map((g, i) => `${i + 1}. ${g.name}${enabled ? ' ✅' : ' (desactivado)'}`);
+  const footer = enabled
+    ? 'El bot funciona en todos los grupos donde está agregado. Usa "!grupos off" para pausarlo en todos o "!grupos on" para reactivarlo.'
+    : 'El bot está pausado en todos los grupos. Usa "!grupos on" para reactivarlo.';
   return reply(`Grupos donde está el bot:\n${lines.join('\n')}\n\n${footer}`);
 }
 
@@ -136,20 +135,13 @@ async function pickGroup(sock, reply, message, isGroup, arg, cmd) {
 async function permit(sock, reply, message, isGroup, arg) {
   const group = await pickGroup(sock, reply, message, isGroup, arg, '!permitir');
   if (!group) return;
-  const first = !getSetting('allowedGroups').length;
-  if (!allowGroup(group.id)) return reply(`"${group.name}" ya estaba permitido.`);
-  return reply(first
-    ? `Listo, ahora el bot solo funciona en "${group.name}". En los otros grupos ya no va a funcionar.`
-    : `Listo, el bot también funciona en "${group.name}".`);
+  return reply(`El bot ya funciona en todos los grupos donde está agregado, incluido "${group.name}". No hace falta autorizar cada grupo.`);
 }
 
 async function remove(sock, reply, message, isGroup, arg) {
   const group = await pickGroup(sock, reply, message, isGroup, arg, '!quitar');
   if (!group) return;
-  if (!removeGroup(group.id)) return reply(`"${group.name}" no estaba en los grupos permitidos.`);
-  return reply(getSetting('allowedGroups').length
-    ? `Listo, el bot ya no funciona en "${group.name}".`
-    : `Listo, quité "${group.name}". Ya no hay grupos permitidos.`);
+  return reply(`El bot funciona automáticamente en todos los grupos. Para pausarlo en todos, usa "!grupos off"; para excluir solo un grupo, quita el bot de ese grupo.`);
 }
 
 async function removeMember(sock, reply, message, isGroup, body) {

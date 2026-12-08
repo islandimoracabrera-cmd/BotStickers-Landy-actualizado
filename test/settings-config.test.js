@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { loadSettings } = require('../config/settings');
+const { loadSettings, getSetting, setSetting, isChatAllowed } = require('../config/settings');
 
 test('usa defaults solo si el archivo de ajustes todavía no existe', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-config-'));
@@ -16,6 +16,24 @@ test('usa defaults solo si el archivo de ajustes todavía no existe', () => {
     assert.deepEqual(settings.dailyGreetingGroups, {});
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('todos los grupos funcionan sin lista manual y el interruptor global aún se respeta', () => {
+  const previousGroups = getSetting('groups');
+  const previousAllowedGroups = getSetting('allowedGroups');
+  try {
+    setSetting('allowedGroups', []);
+    setSetting('groups', true);
+    for (const jid of ['grupo-uno@g.us', 'grupo-dos@g.us', 'grupo-cien@g.us']) {
+      assert.equal(isChatAllowed(true, jid), true);
+    }
+    assert.equal(isChatAllowed(false, 'persona@s.whatsapp.net'), true);
+    setSetting('groups', false);
+    assert.equal(isChatAllowed(true, 'grupo-no-listado@g.us'), false);
+  } finally {
+    setSetting('groups', previousGroups);
+    setSetting('allowedGroups', previousAllowedGroups);
   }
 });
 
