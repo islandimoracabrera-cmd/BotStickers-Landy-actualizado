@@ -11,6 +11,7 @@ const { parseDcgCommand } = require('../utils/dcgCommand');
 const { createGroupReceiptTracker } = require('../utils/groupReceipts');
 const { convertReplyToMp3 } = require('../utils/convertCommands');
 const { createSingleFlight } = require('../utils/singleFlight');
+const { createSemaphore } = require('../utils/semaphore');
 const { normalizeJid } = require('../utils/jid');
 const { downloadContentFromMessage } = require('../utils/baileys');
 const { suppressGroupAction, consumeSuppressedGroupAction } = require('../utils/groupActionSuppression');
@@ -38,7 +39,8 @@ const store = createStore('bot-data.json', {
 const data = store.data;
 const lastLinkWarning = new Map();
 let greetingTimer = null;
-let activeDownloadCommand = false;
+const videoDownloadSemaphore = createSemaphore(10);
+let activeAudioDownload = false;
 const carTimers = new Map();
 const groupReceiptTracker = createGroupReceiptTracker();
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -937,8 +939,7 @@ async function handler(message, sock, reply, isGroup, body) {
     let request;
     try { request = parseDcgCommand(body); }
     catch (error) { return reply(error.message); }
-    if (activeDownloadCommand) return reply('Ya hay una descarga en curso. Espera a que termine.');
-    activeDownloadCommand = true;
+    const releaseDownloadSlot = await videoDownloadSemaphore.acquire();
     let result;
     try {
       result = await downloadDcg(request.url, request.durationSeconds);
@@ -949,15 +950,15 @@ async function handler(message, sock, reply, isGroup, body) {
       return reply(err.message || 'No se pudo descargar el enlace.');
     } finally {
       await removeDownloaded(result);
-      activeDownloadCommand = false;
+      releaseDownloadSlot();
     }
     return;
   }
   if (cmd === '!ytmp3') {
     const url = findLink(body);
     if (!url) return reply('Uso: !ytmp3 <link>');
-    if (activeDownloadCommand) return reply('Ya hay una descarga en curso. Espera a que termine.');
-    activeDownloadCommand = true;
+    if (activeAudioDownload) return reply('Ya hay una descarga de audio en curso. Espera a que termine.');
+    activeAudioDownload = true;
     let result;
     try {
       result = await downloadForCommand(url, '!ytmp3');
@@ -968,7 +969,7 @@ async function handler(message, sock, reply, isGroup, body) {
       return reply(err.message || 'No se pudo descargar el audio.');
     } finally {
       await removeDownloaded(result);
-      activeDownloadCommand = false;
+      activeAudioDownload = false;
     }
     return;
   }
