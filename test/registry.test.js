@@ -257,7 +257,11 @@ test('!bienvenida on publica el perfil completo del nuevo miembro y off la desac
 
 test('la bienvenida se procesa por grupo activado y envía perfil aunque no haya foto pública', async () => {
   const groupJid = '120363000000000099@g.us';
-  const memberJid = '15550000099@s.whatsapp.net';
+  const member = {
+    id: 'lid-fallback@lid',
+    phoneNumber: '15550000099@s.whatsapp.net',
+    name: 'Integrante del evento',
+  };
   const previousGroupsEnabled = getSetting('groups');
   const previousAllowed = getSetting('allowedGroups');
   const previousWelcome = getSetting('newWelcomeGroups');
@@ -271,10 +275,55 @@ test('la bienvenida se procesa por grupo activado y envía perfil aunque no haya
     setSetting('groups', true);
     setSetting('allowedGroups', previousAllowed.filter((id) => id !== groupJid));
     setSetting('newWelcomeGroups', { ...previousWelcome, [groupJid]: true });
-    await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [memberJid] }, sock);
+    await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [member] }, sock);
     assert.equal(sent.length, 1);
-    assert.match(sent[0].content.text, /¡Bienvenido/);
+    assert.match(sent[0].content.text, /¡Bienvenido Integrante del evento!/);
+    assert.match(sent[0].content.text, /Número: \+15550000099/);
     assert.match(sent[0].content.text, /!comandos/);
+  } finally {
+    setSetting('groups', previousGroupsEnabled);
+    setSetting('allowedGroups', previousAllowed);
+    setSetting('newWelcomeGroups', previousWelcome);
+  }
+});
+
+test('!bienvenida usa el Contact de cada participante y no reutiliza un perfil para varios ingresos', async () => {
+  const groupJid = '120363000000000096@g.us';
+  const previousGroupsEnabled = getSetting('groups');
+  const previousAllowed = getSetting('allowedGroups');
+  const previousWelcome = getSetting('newWelcomeGroups');
+  const sent = [];
+  const first = {
+    id: 'lid-first@lid', phoneNumber: '15550000101@s.whatsapp.net',
+    name: 'Ana Primera', notify: 'Ana',
+  };
+  const second = {
+    id: 'lid-second@lid', phoneNumber: '15550000202@s.whatsapp.net',
+    name: 'Luis Segundo', notify: 'Luis',
+  };
+  const sock = {
+    async groupMetadata() { return { participants: [first, second] }; },
+    async onWhatsApp() { return []; },
+    async fetchStatus(jid) { return { status: jid === first.id ? 'Estado de Ana' : 'Estado de Luis' }; },
+    async profilePictureUrl() { throw new Error('Foto privada'); },
+    async sendMessage(jid, content) { sent.push({ jid, content }); },
+  };
+  try {
+    setSetting('groups', true);
+    setSetting('allowedGroups', [...new Set([...previousAllowed, groupJid])]);
+    setSetting('newWelcomeGroups', { ...previousWelcome, [groupJid]: true });
+    await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [first, second] }, sock);
+    assert.equal(sent.length, 2, 'cada integrante nuevo debe recibir un mensaje propio');
+    const firstWelcome = sent[0].content.text;
+    const secondWelcome = sent[1].content.text;
+    assert.match(firstWelcome, /¡Bienvenido Ana Primera!/);
+    assert.match(firstWelcome, /Número: \+15550000101/);
+    assert.match(firstWelcome, /Estado: Estado de Ana/);
+    assert.match(secondWelcome, /¡Bienvenido Luis Segundo!/);
+    assert.match(secondWelcome, /Número: \+15550000202/);
+    assert.match(secondWelcome, /Estado: Estado de Luis/);
+    assert.doesNotMatch(firstWelcome, /Luis Segundo|15550000202|Estado de Luis/);
+    assert.doesNotMatch(secondWelcome, /Ana Primera|15550000101|Estado de Ana/);
   } finally {
     setSetting('groups', previousGroupsEnabled);
     setSetting('allowedGroups', previousAllowed);

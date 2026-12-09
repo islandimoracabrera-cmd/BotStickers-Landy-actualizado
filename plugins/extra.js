@@ -371,18 +371,42 @@ function cleanJid(jid) {
   return String(jid || '').replace(/:\d+(?=@)/, '');
 }
 
+function participantJids(contact) {
+  const values = typeof contact === 'string'
+    ? [contact]
+    : ['id', 'jid', 'lid', 'phoneNumber', 'pn'].map((key) => contact?.[key]);
+  return [...new Set(values.filter((value) => typeof value === 'string' && value.trim())
+    .map((value) => {
+      const cleaned = cleanJid(value.trim());
+      return cleaned.includes('@') ? cleaned : /^\d{8,15}$/.test(cleaned) ? `${cleaned}@s.whatsapp.net` : '';
+    }).filter(Boolean))];
+}
+
+function primaryParticipantJid(contact) {
+  return participantJids(contact)[0] || '';
+}
+
 function participantMatches(participant, target) {
-  return cleanJid(participant?.id) === cleanJid(target)
-    || cleanJid(participant?.jid) === cleanJid(target)
-    || String(participant?.phoneNumber || '').replace(/\D/g, '') === String(target || '').split('@')[0].replace(/\D/g, '');
+  const candidateIds = participantJids(participant);
+  const targetIds = participantJids(target);
+  if (candidateIds.some((id) => targetIds.includes(id))) return true;
+  const candidateNumber = String(participant?.phoneNumber || participant?.pn || '').replace(/\D/g, '');
+  const targetNumber = String(target?.phoneNumber || target?.pn || '').replace(/\D/g, '')
+    || targetIds.find((id) => id.endsWith('@s.whatsapp.net'))?.split('@')[0];
+  return !!candidateNumber && !!targetNumber && candidateNumber === targetNumber;
 }
 
 async function resolveIdentity(sock, groupJid, requested, fallbackName = '') {
   const group = groupJid?.endsWith('@g.us') ? await groupMetadata(sock, groupJid) : null;
   const member = group?.participants?.find((item) => participantMatches(item, requested));
-  const jid = cleanJid(member?.id || requested);
-  let number = String(member?.phoneNumber || (jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0] : '')).replace(/\D/g, '');
-  let name = member?.name || member?.notify || member?.verifiedName || member?.vname || fallbackName || '';
+  const requestedJid = primaryParticipantJid(requested);
+  const jid = cleanJid(member?.id || member?.jid || member?.lid || requestedJid);
+  const phoneJid = [member?.phoneNumber, member?.pn, requested?.phoneNumber, requested?.pn,
+    ...participantJids(requested)].find((value) => typeof value === 'string' && value.includes('@s.whatsapp.net'));
+  let number = String(member?.phoneNumber || member?.pn || requested?.phoneNumber || requested?.pn
+    || (phoneJid ? phoneJid.split('@')[0] : jid.endsWith('@s.whatsapp.net') ? jid.split('@')[0] : '')).replace(/\D/g, '');
+  let name = member?.name || member?.notify || member?.verifiedName || member?.vname
+    || requested?.name || requested?.notify || requested?.verifiedName || fallbackName || '';
   if (number) {
     try {
       const known = await sock.onWhatsApp(number);
@@ -508,7 +532,9 @@ async function updateGroupPicture(sock, groupJid, message, downloader = download
 
 const recentWelcomeMessages = new Map();
 async function sendWelcome(sock, groupJid, requestedJid) {
-  const key = `${groupJid}:${String(requestedJid || '').replace(/:\d+(?=@)/, '')}`;
+  const participantId = primaryParticipantJid(requestedJid);
+  if (!participantId) throw new Error('WhatsApp no proporcionó un identificador válido del nuevo integrante.');
+  const key = `${groupJid}:${participantId}`;
   const now = Date.now();
   if (now - (recentWelcomeMessages.get(key) || 0) < 60 * 1000) return false;
   recentWelcomeMessages.set(key, now);
@@ -527,7 +553,7 @@ async function sendWelcome(sock, groupJid, requestedJid) {
     return true;
   } catch (error) {
     try {
-      const id = String(requestedJid || '').replace(/:\d+(?=@)/, '');
+      const id = participantId;
       await sock.sendMessage(groupJid, {
         text: `*[BOT]* ¡Bienvenido ${mention(id)} al grupo! Escribe !perfil y !comandos para empezar.`,
         mentions: [id],
@@ -985,15 +1011,20 @@ async function onGroupParticipantsUpdate(update, sock) {
   const goodbyeEnabled = state.despedida === true && isChatAllowed(true, jid);
   const action = update.action;
   if (action === 'add') {
-    for (const id of update.participants || []) {
-      if (consumeSuppressedGroupAction(jid, id, 'add') || !welcomeEnabled) continue;
-      try { await sendWelcome(sock, jid, id); }
+    for (const participant of update.participants || []) {
+      const participantId = primaryParticipantJid(participant);
+      const suppressed = participantJids(participant)
+        .some((id) => consumeSuppressedGroupAction(jid, id, 'add'));
+      if (suppressed || !welcomeEnabled || !participantId) continue;
+      try { await sendWelcome(sock, jid, participant); }
       catch (error) { logger.warn(`No se pudo enviar bienvenida en ${jid}: ${error?.message || error}`); }
     }
     return;
   }
   if (action === 'remove' || action === 'leave') {
-    const ids = (update.participants || []).filter((id) => !consumeSuppressedGroupAction(jid, id, 'remove'));
+    const ids = (update.participants || []).filter((participant) => !participantJids(participant)
+      .some((id) => consumeSuppressedGroupAction(jid, id, 'remove')))
+      .map(primaryParticipantJid).filter(Boolean);
     if (!goodbyeEnabled || !ids.length) return;
     await sock.sendMessage(jid, { text: `${ids.map(mention).join(', ')} ha salido del grupo.`, mentions: ids });
   }
