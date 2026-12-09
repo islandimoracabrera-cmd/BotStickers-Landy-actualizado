@@ -29,11 +29,12 @@ const {
 const { createSessionLicenseNotice } = require('./utils/sessionLicenseNotice');
 const { normalizeTagallCommand } = require('./utils/tagallCommand');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
+const engagementPlugin = require('./plugins/engagement');
 installFluentFfmpegQueue();
 
 const commands = new Map();
 const commandSources = new Map();
-for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery']) {
+for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement']) {
   const plugin = require(`./plugins/${name}`);
   for (const c of [plugin.command, ...(plugin.aliases || [])]) {
     if (!/^[#!][^\s]+$/.test(c)) throw new Error(`Comando inválido en ${name}: ${c}`);
@@ -502,6 +503,7 @@ async function connectToWhatsApp() {
       if (connection === 'close') {
         if (currentSock !== sock) return;
         scheduledOwnerVideoService.setSocket(null);
+        engagementPlugin.setSocket(null);
         if (sessionExpired || sessionExpiryInProgress) return;
         const error = lastDisconnect?.error;
         const rawCode = error?.output?.statusCode ?? error?.data?.reason ?? error?.statusCode;
@@ -560,6 +562,7 @@ async function connectToWhatsApp() {
           logger.warn('No hay un dueño configurado para enviar el aviso de vigencia por WhatsApp.');
         }
         scheduledOwnerVideoService.setSocket(currentSock);
+        engagementPlugin.setSocket(currentSock);
         startTempCleaner();
         extraPlugin.startDailyGreeting?.(currentSock);
       }

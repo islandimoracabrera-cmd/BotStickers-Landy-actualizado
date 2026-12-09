@@ -98,6 +98,9 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 │ ✦ !eliminar — responde al mensaje; el bot lo borra para todos
 │ ✦ !fotogp — adjunta o responde a imagen para cambiar la foto
 │ ✦ !agregar <número> — intenta añadir el número al grupo (requiere admin)
+│ ✦ !encuesta <pregunta> | <opción 1> | <opción 2> — crea una encuesta
+│ ✦ !recordatorio <tiempo> <aviso> — programa un aviso (ej.: 10m tomar agua)
+│ ✦ !recordatorios / !cancelarrecordatorio <id> — consulta o cancela tus avisos
 ╰──────────────❦
 
 ╭─❦ *JUEGOS Y RPG* ❦
@@ -133,6 +136,8 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 ╭─❦ *DESCARGAS* ❦
 │ ✦ !dcg <link> [duración] — sin duración, video completo
 │ ✦ !ytmp3
+│ ✦ !videoinfo <link> — métricas públicas del video (también !video info)
+│ ✦ !perfilinfo <link> — métricas públicas del perfil o creador
 ╰──────────────❦
 
 ╭─❦ *ADMINISTRACIÓN DEL DUEÑO* ❦
@@ -234,6 +239,8 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 ╭─❦ *DOWNLOADS* ❦
 │ ✦ !dcg <link> [duration] — full video if duration is omitted
 │ ✦ !ytmp3 — download audio
+│ ✦ !videoinfo <link> — public video metrics (also !video info)
+│ ✦ !perfilinfo <link> — public creator profile metrics
 ╰──────────────❦
 
 ╭─❦ *OWNER CONTROLS* ❦
@@ -293,6 +300,8 @@ function publicCommandsMenu() {
     '│ ✦ !dcg <link> [duración] — descarga video; ejemplo: !dcg <link> 10 s.',
     '│   Omite duración para descargarlo completo.',
     '│ ✦ !ytmp3 <link> — descarga solo el audio.',
+    '│ ✦ !videoinfo <link> — consulta métricas públicas del video (también !video info <link>).',
+    '│ ✦ !perfilinfo <link> — consulta métricas públicas del perfil o del creador del video.',
     '╰───────────❦',
     '',
     '╭──❦ *GRUPO*',
@@ -300,6 +309,10 @@ function publicCommandsMenu() {
     '│ ✦ !admins — lista administradores del grupo.',
     '│ ✦ !tagall [aviso] — menciona a todos; requiere que quien lo use sea admin.',
     '│ ✦ !reglas — muestra las reglas configuradas; responde si no hay reglas.',
+    '│ ✦ !encuesta <pregunta> | <opción 1> | <opción 2> — crea una encuesta en el grupo.',
+    '│ ✦ !recordatorio <tiempo> <aviso> — programa un aviso (ej.: 10m tomar agua).',
+    '│ ✦ !recordatorios — consulta tus avisos pendientes en este chat.',
+    '│ ✦ !cancelarrecordatorio <id> — cancela uno de tus avisos.',
     '╰───────────❦',
     '',
     '╭──❦ *JUEGOS Y RPG*',

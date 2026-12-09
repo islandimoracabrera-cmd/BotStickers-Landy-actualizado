@@ -10,7 +10,7 @@ const { getSetting, setSetting } = require('../config/settings');
 const { suppressGroupAction } = require('../utils/groupActionSuppression');
 const { PUBLIC_COMMANDS, shouldReactWithCommandError } = require('../utils/commandPolicy');
 
-const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery'];
+const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement'];
 
 test('todos los plugins tienen comando, handler y aliases únicos', () => {
   const commands = new Map();
@@ -24,7 +24,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 77);
+  assert.equal(commands.size, 84);
   for (const removed of ['!cm1', '!sticker', '!stiker', '!q', '!qc', '!qc2', '!texto', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!stickertoimg', '!s2img', '!1:1', '!1x1', '!square', '!toaudio']) {
     assert.equal(commands.has(removed), false, `${removed} no debe seguir registrado`);
   }
@@ -56,6 +56,7 @@ test('!bh está registrado dentro del plugin exclusivo del dueño', () => {
 
 test('solo los comandos públicos reciben acceso; los demás y los owner-only requieren reacción de error', () => {
   for (const command of ['!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3', '!grupo', '!admins', '!tagall', '!reglas',
+    '!videoinfo', '!video', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta',
     '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car', '!perfil',
     '!aventura', '!trabajar', '!inventario', '!toimg', '!mp4', '!recortar', '!tomp3']) {
     assert.ok(PUBLIC_COMMANDS.has(command), `${command} debe estar permitido`);
@@ -107,6 +108,7 @@ test('!menu y !menú responden en español; !options responde en inglés', async
 test('!comandos documenta stickers, descarga, grupo y todos los juegos RPG solicitados', () => {
   const menu = extraPlugin.publicCommandsMenu();
   for (const command of ['!s+a', '!s —', '!dcg <link>', '!grupo —', '!admins —', '!tagall [aviso]', '!reglas —',
+    '!videoinfo <link>', '!perfilinfo <link>', '!encuesta <pregunta>', '!recordatorio <tiempo>', '!recordatorios', '!cancelarrecordatorio <id>',
     '!mp4 —', '!recortar [modo]', '!tomp3 —', '!toimg —', '!ytmp3 <link>', '!s-name', '!verdad', '!reto', '!personalidad',
     '!parejas / !ship', '!kiss / !slap', '!topkiss / !topslap', '!car 1-5', '!perfil [@usuario]', '!aventura', '!trabajar', '!inventario']) {
     assert.ok(menu.includes(command), `el menú debe describir ${command}`);
