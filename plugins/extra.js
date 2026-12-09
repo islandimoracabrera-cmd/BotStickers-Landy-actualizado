@@ -419,7 +419,10 @@ async function resolveIdentity(sock, groupJid, requested, fallbackName = '') {
   if (typeof sock.fetchStatus === 'function') {
     try {
       const status = await sock.fetchStatus(jid);
-      about = String(status?.status || status?.[0]?.status || '').trim();
+      const value = typeof status === 'string' ? status
+        : typeof status?.status === 'string' ? status.status
+          : typeof status?.[0]?.status === 'string' ? status[0].status : '';
+      about = value.trim();
     } catch {}
   }
   return { jid, number, name: name || 'Sin nombre disponible', about };
@@ -431,7 +434,10 @@ function profileCaption(identity, heading = '*[BOT]* Perfil', footer = '') {
   const phone = identity.number ? `+${identity.number}` : 'No disponible desde este grupo';
   const userMention = mention(target);
   const displayName = identity.name === 'Sin nombre disponible' ? userMention : identity.name;
-  const about = identity.about ? `\nEstado: ${identity.about}` : '';
+  const state = typeof identity.connectionState === 'string'
+    ? identity.connectionState
+    : typeof identity.about === 'string' ? identity.about : '';
+  const about = state ? `\nEstado: ${state}` : '';
   const lines = [
     heading,
     `Nombre: ${displayName}`,
@@ -445,25 +451,43 @@ function profileCaption(identity, heading = '*[BOT]* Perfil', footer = '') {
   return lines.join('\n');
 }
 
-async function sendProfileCard(sock, chatId, identity, { quoted, heading, footer } = {}) {
-  const caption = profileCaption(identity, heading, footer);
+async function sendProfileCard(sock, chatId, identity, {
+  quoted, heading, footer, connectionState, includeContent = false,
+} = {}) {
+  const cardIdentity = connectionState ? { ...identity, connectionState } : identity;
+  const caption = profileCaption(cardIdentity, heading, footer);
   const options = quoted ? { quoted } : undefined;
+  let content = null;
+  let photoFooter = '\nFoto: no es pública o WhatsApp no permitió consultarla.';
   try {
     const picture = await sock.profilePictureUrl(identity.jid, 'image');
     const response = await fetch(picture, { signal: AbortSignal.timeout(30 * 1000) });
     if (response.ok) {
-      return sock.sendMessage(chatId, {
+      photoFooter = '\nFoto: imagen de perfil adjunta';
+      content = {
         image: Buffer.from(await response.arrayBuffer()),
         mimetype: 'image/jpeg',
-        caption: `${caption}\nFoto: imagen de perfil adjunta`,
+        caption: `${caption}${photoFooter}`,
         mentions: [identity.jid],
-      }, options);
+      };
     }
   } catch {}
-  return sock.sendMessage(chatId, {
-    text: `${caption}\nFoto: no es pública o WhatsApp no permitió consultarla.`,
-    mentions: [identity.jid],
-  }, options);
+  if (!content) {
+    content = {
+      text: `${caption}${photoFooter}`,
+      mentions: [identity.jid],
+    };
+  }
+  let sent;
+  try {
+    sent = await sock.sendMessage(chatId, content, options);
+  } catch (error) {
+    if (!content.image) throw error;
+    photoFooter = '\nFoto: no es pública o WhatsApp no permitió consultarla.';
+    content = { text: `${caption}${photoFooter}`, mentions: [identity.jid] };
+    sent = await sock.sendMessage(chatId, content, options);
+  }
+  return includeContent ? { sent, content, photoFooter } : sent;
 }
 
 function messageContextInfo(message) {
@@ -531,6 +555,25 @@ async function updateGroupPicture(sock, groupJid, message, downloader = download
 }
 
 const recentWelcomeMessages = new Map();
+async function updateWelcomeConnectionState(sock, groupJid, participant, identity, card, heading, footer) {
+  const recipientIds = [
+    ...participantJids(participant),
+    identity.jid,
+    ...(identity.number ? [`${identity.number}@s.whatsapp.net`] : []),
+  ];
+  const state = groupReceiptTracker.hasReceipt(card.sent.key, recipientIds) ? 'conectado' : 'desconectado';
+  const updatedIdentity = { ...identity, about: '', connectionState: state };
+  const updatedContent = { ...card.content, edit: card.sent.key };
+  const profile = profileCaption(updatedIdentity, heading, footer);
+  if (Object.hasOwn(updatedContent, 'caption')) updatedContent.caption = `${profile}${card.photoFooter}`;
+  else updatedContent.text = `${profile}${card.photoFooter}`;
+  try {
+    await sock.sendMessage(groupJid, updatedContent);
+  } catch (error) {
+    logger.warn(`No se pudo actualizar el estado de bienvenida en ${groupJid}: ${error?.message || error}`);
+  }
+}
+
 async function sendWelcome(sock, groupJid, requestedJid) {
   const participantId = primaryParticipantJid(requestedJid);
   if (!participantId) throw new Error('WhatsApp no proporcionó un identificador válido del nuevo integrante.');
@@ -546,10 +589,21 @@ async function sendWelcome(sock, groupJid, requestedJid) {
   try {
     const identity = await resolveIdentity(sock, groupJid, requestedJid);
     const greetingName = String(identity.name || '').replace(/[\r\n*]/g, ' ').trim() || mention(identity.jid);
-    await sendProfileCard(sock, groupJid, identity, {
-      heading: `*[BOT]* ¡Bienvenido ${greetingName}!`,
-      footer: 'Escribe !perfil para ver tu perfil y !comandos para consultar comandos.',
+    const heading = `*[BOT]* ¡Bienvenido ${greetingName}!`;
+    const footer = 'Escribe !perfil para ver tu perfil y !comandos para consultar comandos.';
+    const card = await sendProfileCard(sock, groupJid, identity, {
+      heading,
+      footer,
+      connectionState: 'consultando',
+      includeContent: true,
     });
+    if (card.sent?.key) {
+      rememberSentMessage(card.sent.key);
+      const timer = setTimeout(() => {
+        void updateWelcomeConnectionState(sock, groupJid, requestedJid, identity, card, heading, footer);
+      }, 5000);
+      timer.unref?.();
+    }
     return true;
   } catch (error) {
     try {

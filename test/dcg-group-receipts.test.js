@@ -100,8 +100,11 @@ test('tracker de recibos deduplica usuarios y separa mensajes y grupos', () => {
   assert.equal(tracker.count(first), 2);
   assert.equal(tracker.count(second), 1);
   assert.equal(tracker.count(otherGroup), 1);
+  assert.equal(tracker.hasReceipt(first, ['111@s.whatsapp.net', '111@lid']), true);
+  assert.equal(tracker.hasReceipt(first, ['999@s.whatsapp.net']), false);
   clock += 1001;
   assert.equal(tracker.count(first), 0);
+  assert.equal(tracker.hasReceipt(first, '111@s.whatsapp.net'), false);
 });
 
 test('tracker restringe almacenamiento al máximo configurado', () => {

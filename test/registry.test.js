@@ -225,7 +225,7 @@ test('!bienvenida on publica el perfil completo del nuevo miembro y off la desac
     await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [memberJid] }, sock);
     const welcome = sent.at(-1).content.text;
     assert.ok(welcome.startsWith('*[BOT]* ¡Bienvenido Nuevo integrante!'));
-    for (const field of ['Nombre: Nuevo integrante', 'Número: +15551234567', 'Usuario: @15551234567', 'Estado: Aquí estoy', 'XP: 0', 'Monedas: 0', 'Inventario: 0 items recolectados', 'Foto: no es pública']) {
+    for (const field of ['Nombre: Nuevo integrante', 'Número: +15551234567', 'Usuario: @15551234567', 'Estado: consultando', 'XP: 0', 'Monedas: 0', 'Inventario: 0 items recolectados', 'Foto: no es pública']) {
       assert.ok(welcome.includes(field), `la bienvenida debe incluir: ${field}`);
     }
     setSetting('allowedGroups', [...new Set([...(getSetting('allowedGroups') || []), otherGroupJid])]);
@@ -235,10 +235,12 @@ test('!bienvenida on publica el perfil completo del nuevo miembro y off la desac
     const profileMessage = { key: { remoteJid: groupJid, participant: memberJid }, pushName: 'Nuevo integrante' };
     await extraPlugin.handler(profileMessage, sock, reply, true, '!perfil');
     const profile = sent.at(-1).content.text;
-    for (const field of ['Nombre: Nuevo integrante', 'Número: +15551234567', 'Usuario: @15551234567', 'Estado: Aquí estoy', 'XP: 0', 'Monedas: 0', 'Inventario: 0 items recolectados']) {
+    for (const field of ['Nombre: Nuevo integrante', 'Número: +15551234567', 'Usuario: @15551234567', 'XP: 0', 'Monedas: 0', 'Inventario: 0 items recolectados']) {
       assert.ok(profile.includes(field), `!perfil debe incluir: ${field}`);
       assert.ok(welcome.includes(field), `la bienvenida debe coincidir con !perfil: ${field}`);
     }
+    assert.ok(profile.includes('Estado: Aquí estoy'));
+    assert.ok(welcome.includes('Estado: consultando'));
 
     await extraPlugin.handler(message, sock, reply, true, '!bienvenida off');
     assert.equal(getSetting('newWelcomeGroups')[groupJid], false);
@@ -318,13 +320,81 @@ test('!bienvenida usa el Contact de cada participante y no reutiliza un perfil p
     const secondWelcome = sent[1].content.text;
     assert.match(firstWelcome, /¡Bienvenido Ana Primera!/);
     assert.match(firstWelcome, /Número: \+15550000101/);
-    assert.match(firstWelcome, /Estado: Estado de Ana/);
+    assert.match(firstWelcome, /Estado: consultando/);
     assert.match(secondWelcome, /¡Bienvenido Luis Segundo!/);
     assert.match(secondWelcome, /Número: \+15550000202/);
-    assert.match(secondWelcome, /Estado: Estado de Luis/);
-    assert.doesNotMatch(firstWelcome, /Luis Segundo|15550000202|Estado de Luis/);
-    assert.doesNotMatch(secondWelcome, /Ana Primera|15550000101|Estado de Ana/);
+    assert.match(secondWelcome, /Estado: consultando/);
+    assert.doesNotMatch(firstWelcome, /Luis Segundo|15550000202/);
+    assert.doesNotMatch(secondWelcome, /Ana Primera|15550000101/);
   } finally {
+    setSetting('groups', previousGroupsEnabled);
+    setSetting('allowedGroups', previousAllowed);
+    setSetting('newWelcomeGroups', previousWelcome);
+  }
+});
+
+test('!bienvenida actualiza Estado a los cinco segundos según el recibo del nuevo integrante', async () => {
+  const timers = [];
+  const originalSetTimeout = global.setTimeout;
+  const originalFetch = global.fetch;
+  const groupJid = '120363000000000095@g.us';
+  const connected = { id: '15550000303@s.whatsapp.net', name: 'Conectado' };
+  const disconnected = { id: '15550000404@s.whatsapp.net', name: 'Desconectado' };
+  const previousGroupsEnabled = getSetting('groups');
+  const previousAllowed = getSetting('allowedGroups');
+  const previousWelcome = getSetting('newWelcomeGroups');
+  const sent = [];
+  let id = 0;
+  const sock = {
+    async groupMetadata() { return { participants: [connected, disconnected] }; },
+    async profilePictureUrl() { return 'https://example.test/profile.jpg'; },
+    async sendMessage(jid, content, options) {
+      const key = { remoteJid: jid, id: `welcome-status-${++id}`, fromMe: true };
+      sent.push({ jid, content, options, key });
+      return { key };
+    },
+  };
+  try {
+    global.setTimeout = (callback, delay) => {
+      const timer = { callback, delay, unref() {} };
+      timers.push(timer);
+      return timer;
+    };
+    global.fetch = async () => ({ ok: true, arrayBuffer: async () => Buffer.from('foto de perfil') });
+    setSetting('groups', true);
+    setSetting('allowedGroups', [...new Set([...previousAllowed, groupJid])]);
+    setSetting('newWelcomeGroups', { ...previousWelcome, [groupJid]: true });
+
+    await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [connected] }, sock);
+    const connectedWelcome = sent[0];
+    assert.match(connectedWelcome.content.caption, /Estado: consultando/);
+    assert.ok(Buffer.isBuffer(connectedWelcome.content.image));
+    extraPlugin.onMessageReceiptUpdate([{
+      key: connectedWelcome.key,
+      receipt: { userJid: connected.id, receiptTimestamp: 123 },
+    }]);
+    assert.equal(timers[0].delay, 5000);
+    timers[0].callback();
+    await new Promise((resolve) => setImmediate(resolve));
+    const connectedEdit = sent.at(-1);
+    assert.deepEqual(connectedEdit.content.edit, connectedWelcome.key);
+    assert.match(connectedEdit.content.caption, /Estado: conectado/);
+    assert.deepEqual(connectedEdit.content.image, connectedWelcome.content.image);
+
+    await extraPlugin.onGroupParticipantsUpdate({ id: groupJid, action: 'add', participants: [disconnected] }, sock);
+    const disconnectedWelcome = sent.at(-1);
+    assert.match(disconnectedWelcome.content.caption, /Estado: consultando/);
+    assert.ok(Buffer.isBuffer(disconnectedWelcome.content.image));
+    assert.equal(timers[1].delay, 5000);
+    timers[1].callback();
+    await new Promise((resolve) => setImmediate(resolve));
+    const disconnectedEdit = sent.at(-1);
+    assert.deepEqual(disconnectedEdit.content.edit, disconnectedWelcome.key);
+    assert.match(disconnectedEdit.content.caption, /Estado: desconectado/);
+    assert.deepEqual(disconnectedEdit.content.image, disconnectedWelcome.content.image);
+  } finally {
+    global.setTimeout = originalSetTimeout;
+    global.fetch = originalFetch;
     setSetting('groups', previousGroupsEnabled);
     setSetting('allowedGroups', previousAllowed);
     setSetting('newWelcomeGroups', previousWelcome);

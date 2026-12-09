@@ -35,14 +35,15 @@ function createGroupReceiptTracker({ now = Date.now, ttlMs = RECEIPT_TTL_MS, max
       const key = update?.key;
       if (!String(key?.remoteJid || '').endsWith('@g.us')) continue;
       const id = receiptMessageId(key);
-      const user = update?.receipt?.userJid || update?.receipt?.userPn || update?.receipt?.userLid;
-      if (!id || !user) continue;
+      const users = [update?.receipt?.userJid, update?.receipt?.userPn, update?.receipt?.userLid]
+        .filter((user) => typeof user === 'string' && user);
+      if (!id || !users.length) continue;
       let entry = messages.get(id);
       if (!entry) {
         entry = { users: new Set(), at: now() };
         messages.set(id, entry);
       }
-      entry.users.add(normalizeJid(user));
+      for (const user of users) entry.users.add(normalizeJid(user));
       entry.at = now();
     }
     prune();
@@ -54,7 +55,17 @@ function createGroupReceiptTracker({ now = Date.now, ttlMs = RECEIPT_TTL_MS, max
     return id ? (messages.get(id)?.users.size || 0) : 0;
   }
 
-  return { rememberSent, rememberUpdates, count, size: () => messages.size };
+  function hasReceipt(key, users) {
+    prune();
+    const id = receiptMessageId(key);
+    const entry = id ? messages.get(id) : null;
+    const candidates = (Array.isArray(users) ? users : [users])
+      .filter((user) => typeof user === 'string' && user)
+      .map(normalizeJid);
+    return !!entry && candidates.some((user) => entry.users.has(user));
+  }
+
+  return { rememberSent, rememberUpdates, count, hasReceipt, size: () => messages.size };
 }
 
 module.exports = { createGroupReceiptTracker, receiptMessageId, RECEIPT_TTL_MS, MAX_TRACKED_MESSAGES };
