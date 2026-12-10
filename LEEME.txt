@@ -25,7 +25,7 @@ Qué hace el bot:
   !sacar @integrante       (solo el dueño) expulsa si el bot es administrador
   !perfil @integrante      muestra foto, nombre, XP, monedas e inventario
   !parejas                 etiqueta a dos integrantes aleatorios
-  !cm1                     muestra comandos públicos, una vez por hora
+  !comandos                muestra comandos públicos, una vez por hora
 
 Envía la foto o el video con el comando escrito, o responde a un mensaje
 con el comando.
@@ -41,16 +41,12 @@ CÓMO INSTALARLO
    da errores al instalar paquetes:
      https://play.google.com/store/apps/details?id=com.termux
 
-2. Copia el archivo botstickers.zip a la carpeta Descargas
-   del teléfono.
+2. Abre Termux y copia y pega esta línea:
 
-3. Abre Termux, copia y pega esta línea:
+     pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado ~/BotStickers-Landy-actualizado && cd ~/BotStickers-Landy-actualizado && bash start.sh
 
-     pkg update -y && pkg install -y unzip && termux-setup-storage && cd ~ && unzip /sdcard/Download/botstickers.zip -d botstickers && cd botstickers && bash start.sh
-
-   termux-setup-storage pide permiso para ver tus archivos: acepta.
-   La primera vez, start.sh descarga todo lo que el bot necesita.
-   Tarda unos minutos.
+   La primera vez, start.sh instala las dependencias necesarias.
+   Tarda unos minutos y requiere conexión a Internet.
 
 4. Te pregunta cómo vincular el bot. Escribe 1 o 2:
 
@@ -68,8 +64,9 @@ CÓMO INSTALARLO
      el WhatsApp del bot, en Dispositivos vinculados > Vincular un
      dispositivo.
 
-5. Te pide tu número personal. Desde ese número puedes hacer stickers
-   sin límite. Si no quieres, déjalo vacío y presiona Enter.
+5. Te pide tu número personal para habilitar los comandos del dueño.
+   Aunque el dueño no tiene los límites individuales, el bot conserva
+   un máximo global de 20 stickers por minuto.
 
 Listo. El bot ya responde los comandos.
 
@@ -78,9 +75,10 @@ CÓMO VOLVER A INICIARLO
 
 Abre Termux y escribe:
 
-     cd ~/botstickers && bash start.sh
+     cd ~/BotStickers-Landy-actualizado && bash start.sh
 
-No vuelve a descargar nada ni a pedir el código.
+No vuelve a pedir el código. Al presionar Ctrl+C, sigue las opciones de
+Termux; escribe "salir" cuando pregunte si quieres detener el bot.
 
 
 COSAS QUE DEBES SABER

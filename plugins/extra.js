@@ -12,6 +12,7 @@ const { createGroupReceiptTracker } = require('../utils/groupReceipts');
 const { convertReplyToMp3 } = require('../utils/convertCommands');
 const { createSingleFlight } = require('../utils/singleFlight');
 const { createSemaphore } = require('../utils/semaphore');
+const { createGroupQuizService } = require('../utils/groupQuiz');
 const { normalizeJid } = require('../utils/jid');
 const { downloadContentFromMessage } = require('../utils/baileys');
 const { suppressGroupAction, consumeSuppressedGroupAction } = require('../utils/groupActionSuppression');
@@ -43,6 +44,11 @@ const videoDownloadSemaphore = createSemaphore(10);
 let activeAudioDownload = false;
 const carTimers = new Map();
 const groupReceiptTracker = createGroupReceiptTracker();
+const groupQuiz = createGroupQuizService({
+  onFinish: (groupJid, result, sock) => sock?.sendMessage?.(groupJid, {
+    text: `TRIVIA FINALIZADA\nRespuesta: ${result.answer}) ${result.answerText}\nAciertos: ${result.correctVotes}/${result.totalVotes} votos.`,
+  }),
+});
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const jidNumber = (jid) => String(jid || '').split('@')[0].split(':')[0];
 const mention = (jid) => `@${jidNumber(jid)}`;
@@ -216,6 +222,7 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 │ ✦ !slap — friendly slap
 │ ✦ !topkiss — top kisses
 │ ✦ !topslap — top friendly slaps
+│ ✦ !quiz — cooperative group trivia
 │ ✦ !car 1-5 — car race
 │ ✦ !perfil — view profile
 │ ✦ !aventura — RPG adventure
@@ -322,6 +329,7 @@ function publicCommandsMenu() {
     '│ ✦ !parejas / !ship — pareja aleatoria y compatibilidad.',
     '│ ✦ !kiss / !slap — acción amistosa aleatoria a un miembro.',
     '│ ✦ !topkiss / !topslap — muestra una lista de participantes.',
+    '│ ✦ !quiz — trivia cooperativa por grupo, sin ranking personal.',
     '│ ✦ !car 1-5 — vota por un carro en la carrera grupal.',
     '│ ✦ !perfil [@usuario] — muestra perfil; sin mención, muestra el tuyo.',
     '│ ✦ !aventura — gana XP y monedas de RPG.',
@@ -671,11 +679,8 @@ function scheduleCarTimeout(jid, sock) {
     state.carGame = { active: false, picks: {}, cancelledAt: Date.now() };
     save();
     try {
-      const g = await groupMetadata(sock, jid);
-      const all = (g?.participants || []).map((p) => p.id).filter(Boolean);
       await sock.sendMessage(jid, {
-        text: `🏁 La carrera de carros se canceló por falta de nuevos participantes.\n\nHabía ${Object.keys(game.picks || {}).length}/5 puestos ocupados.\nEscribe !car para iniciar una nueva carrera.`,
-        mentions: all,
+        text: `La carrera de carros se canceló por falta de nuevos participantes.\n\nHabía ${Object.keys(game.picks || {}).length}/5 puestos ocupados.\nEscribe !car para iniciar una nueva carrera.`,
       });
     } catch {}
   }, 60 * 1000));
@@ -700,11 +705,10 @@ async function carGame(message, sock, reply, body, isGroup) {
   const game = state.carGame;
   const choice = text(body, '!car').trim();
   if (!choice) {
-    const g = await groupMetadata(sock, jid);
-    const all = (g?.participants || []).map((p) => p.id).filter(Boolean);
+    const participants = Object.keys(game.picks || {});
     return sock.sendMessage(jid, {
-      text: `🏁 *CARRERA DE CARROS* 🏁\n\n${carBoard(game)}\n\nPuestos libres: 5\nCada usuario puede elegir un carro una sola vez.\nUsa: !car <1, 2, 3, 4 o 5>\nSe necesitan 5 participantes distintos.`,
-      mentions: all,
+      text: `🏁 *CARRERA DE CARROS* 🏁\n\n${carBoard(game)}\n\nPuestos libres: ${5 - participants.length}\nCada usuario puede elegir un carro una sola vez.\nUsa: !car <1, 2, 3, 4 o 5>\nSe necesitan 5 participantes distintos.`,
+      ...(participants.length ? { mentions: participants } : {}),
     }, { quoted: message });
   }
   if (!/^[1-5]$/.test(choice)) return reply('Elige un carro válido del 1 al 5. Ejemplo: !car 3');
@@ -719,11 +723,9 @@ async function carGame(message, sock, reply, body, isGroup) {
   const participants = Object.keys(game.picks);
   if (participants.length < 5) {
     scheduleCarTimeout(jid, sock);
-    const g = await groupMetadata(sock, jid);
-    const all = (g?.participants || []).map((p) => p.id).filter(Boolean);
     return sock.sendMessage(jid, {
       text: `✅ ${mention(user)} eligió el carro ${choice}: ${CAR_EMOJIS[Number(choice) - 1]}\n\n${carBoard(game)}\n\nPuestos libres: ${5 - participants.length}\nFaltan ${5 - participants.length} participante${participants.length === 1 ? '' : 's'} para sortear.`,
-      mentions: all,
+      mentions: participants,
     }, { quoted: message });
   }
 
@@ -731,24 +733,7 @@ async function carGame(message, sock, reply, body, isGroup) {
   carTimers.delete(jid);
   const winnerCar = Math.floor(Math.random() * CAR_EMOJIS.length) + 1;
   const winnerUsers = participants.filter((id) => Number(game.picks[id]) === winnerCar);
-  let loading;
   try {
-    loading = await sock.sendMessage(jid, {
-      text: `🏁 Los 5 carros ya fueron elegidos.\n\n${carBoard(game)}\n\n⏳ Cargando el ganador`,
-      mentions: participants,
-    }, { quoted: message });
-    for (let second = 1; second <= 60; second++) {
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      const dots = '.'.repeat((second % 3) + 1);
-      if (loading?.key) {
-        try {
-          await sock.sendMessage(jid, {
-            text: `🏁 Los 5 carros ya fueron elegidos.\n\n⏳ Cargando el ganador${dots}\nTiempo: ${second}/60 segundos`,
-            edit: loading.key,
-          });
-        } catch {}
-      }
-    }
     state.carNextAt = Date.now() + 30 * 60 * 1000;
     state.carGame = { active: false, picks: {}, finishedAt: Date.now() };
     for (const winner of winnerUsers) profileFor(winner).coins += 20;
@@ -756,21 +741,10 @@ async function carGame(message, sock, reply, body, isGroup) {
     const winnerText = winnerUsers.length
       ? `${winnerUsers.map(mention).join(', ')} recibió${winnerUsers.length > 1 ? 'eron' : ''} 20 monedas.`
       : 'Nadie eligió ese carro, así que no hubo ganador para entregar monedas.';
-    if (loading?.key) {
-      try {
-        return await sock.sendMessage(jid, {
-          text: `🏆 *¡GANADOR!*
-
-Ganó el carro ${winnerCar}: ${CAR_EMOJIS[winnerCar - 1]}
-${winnerText}
-
-El minijuego volverá a estar disponible en 30 minutos.`,
-          mentions: winnerUsers,
-          edit: loading.key,
-        });
-      } catch {}
-    }
-    return reply(`🏆 Ganó el carro ${winnerCar}: ${CAR_EMOJIS[winnerCar - 1]}\n${winnerText}`);
+    return await sock.sendMessage(jid, {
+      text: `🏆 *¡GANADOR!*\n\nGanó el carro ${winnerCar}: ${CAR_EMOJIS[winnerCar - 1]}\n${winnerText}\n\nEl minijuego volverá a estar disponible en 30 minutos.`,
+      ...(winnerUsers.length ? { mentions: winnerUsers } : {}),
+    }, { quoted: message });
   } catch (error) {
     state.carNextAt = Date.now() + 30 * 60 * 1000;
     state.carGame = { active: false, picks: {}, finishedAt: Date.now() };
@@ -1024,6 +998,16 @@ async function handler(message, sock, reply, isGroup, body) {
   if (cmd === '!speedtest') return reply(`Bot activo. Memoria usada: ${(process.memoryUsage().rss / 1048576).toFixed(1)} MB.`);
   if (cmd === '!creador') return reply('╭──❦ *BOT* ❦\n│ ✦ Creado para stickers, descargas, juegos y automatizaciones.\n│ ✦ Prefijo oficial: !\n╰───────────❦');
   if (cmd === '!info') return reply(`Bot\nNode ${process.version}\nSistema: ${os.platform()} ${os.arch()}\nPrefijo general: ! (stickers: !s y !s+a)`);
+  if (cmd === '!quiz') {
+    if (!isGroup) return reply('!quiz solo funciona dentro de un grupo.');
+    const groupJid = message.key.remoteJid;
+    const userJid = cleanJid(message.key.participant || groupJid);
+    const answer = text(body, '!quiz');
+    const result = answer
+      ? groupQuiz.answer(groupJid, userJid, answer)
+      : groupQuiz.start(groupJid, sock);
+    return reply(result.message);
+  }
   if (cmd === '!car') return carGame(message, sock, reply, body, isGroup);
   if (isGroup && ['!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink'].includes(cmd)) return groupCommand(message, sock, reply, body, cmd);
   if (cmd === '!perfil') return profileCommand(message, sock, reply, body, cmd);
@@ -1157,7 +1141,7 @@ module.exports = {
   aliases: [
     '!ayuda', '!help', '!menú', '!options', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
     '!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!perfil', '!aventura', '!trabajar', '!inventario',
-    '!car', '!dcg', '!ytmp3', '!tomp3',
+    '!car', '!quiz', '!dcg', '!ytmp3', '!tomp3',
   ],
   handler,
   onGroupParticipantsUpdate,

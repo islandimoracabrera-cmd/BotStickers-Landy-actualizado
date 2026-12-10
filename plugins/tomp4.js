@@ -1,7 +1,7 @@
 const fs = require('fs');
 const webpmux = require('node-webpmux');
 const { downloadMediaMessage, downloadContentFromMessage } = require('../utils/baileys');
-const { sendReaction, filepathTemp } = require('../utils/common');
+const { sendReaction, filepathTemp, getStickerTarget } = require('../utils/common');
 const { execFfmpeg, FfmpegBusyError } = require('../utils/ffmpegQueue');
 const ffmpegPath = require('../utils/ffmpegBin').resolveFfmpegPath();
 const logger = require('../utils/logger');
@@ -12,27 +12,6 @@ const STATIC_STEP = 100;
 const STATIC_MS = 1000;
 const DEFAULT_AUDIO_MS = 10000;
 const MAX_MS = 30000;
-
-function getStickerTarget(message) {
-  const m = message.message;
-  if (!m) return null;
-
-  if (m.stickerMessage) return message;
-
-  const ctx = m.extendedTextMessage?.contextInfo;
-  if (ctx?.quotedMessage?.stickerMessage) {
-    return {
-      key: {
-        remoteJid: message.key.remoteJid,
-        id: ctx.stanzaId,
-        fromMe: false,
-        participant: ctx.participant,
-      },
-      message: ctx.quotedMessage,
-    };
-  }
-  return null;
-}
 
 function stickerAudioMessage(target) {
   const audioMsg = target.message.stickerMessage.audioMessage || findSoundStickerAudio(target.key.id);

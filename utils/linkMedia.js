@@ -4,19 +4,25 @@
 // Los links de descarga de Instagram prueban yt-dlp primero y conservan Instaloader como respaldo.
 
 const { execFile } = require('child_process');
-const { lookup } = require('node:dns/promises');
 const { existsSync, createWriteStream } = require('fs');
 const fsp = require('fs/promises');
 const { Readable, Transform } = require('stream');
 const { pipeline } = require('stream/promises');
 const os = require('os');
 const path = require('path');
-const { isIP } = require('node:net');
 const { filepathTemp } = require('./common');
 const { resolveFfmpegPath, resolveFfprobePath } = require('./ffmpegBin');
 const { execFfmpeg } = require('./ffmpegQueue');
 const { MAX_STICKER_VIDEO_SECONDS } = require('./stickerAudio');
 const { MAX_VIDEO_DOWNLOAD_BYTES, MAX_VIDEO_DOWNLOAD_SECONDS } = require('./videoDownloadLimits');
+const {
+  isPublicIpAddress,
+  validatePublicDownloadUrl,
+  startSafeEgressProxy,
+  safeDownloaderArgs,
+  proxyRunner,
+  fetchPublicUrl,
+} = require('./safeEgressProxy');
 
 const URL_RE = /https?:\/\/[^\s<>"“”]+/i;
 const DOWNLOAD_TIMEOUT_MS = 90 * 1000;
@@ -77,6 +83,15 @@ function instaloaderPath() {
   return existsSync(local) ? local : existsSync(user) ? user : 'instaloader';
 }
 
+function instaloaderArgs(shortcode, dir) {
+  return [
+    '--quiet', '--no-metadata-json', '--no-captions', '--no-video-thumbnails', '--no-compress-json',
+    '--slide', '1', '--max-connection-attempts', '2', '--request-timeout', '30',
+    '--dirname-pattern', dir, '--filename-pattern', 'post',
+    '--', `-${shortcode}`,
+  ];
+}
+
 execFile(ytDlpPath(), ['--version'], { timeout: 30 * 1000 }, (err) => {
   if (err?.code === 'ENOENT') ytDlpMissing = true;
 });
@@ -105,59 +120,6 @@ function isPinterestLink(url) {
 function isAllowedLink(url) {
   return hostMatches(url, ALLOWED_HOSTS) || hostMatches(url, YOUTUBE_HOSTS)
     || isInstagramLink(url) || isPinterestLink(url) || hostMatches(url, ['pin.it']);
-}
-
-function isPublicIpAddress(address) {
-  const version = isIP(address);
-  if (version === 4) {
-    const octets = address.split('.').map(Number);
-    const [a, b, c] = octets;
-    if (a === 0 || a === 10 || a === 127 || a >= 224) return false;
-    if (a === 100 && b >= 64 && b <= 127) return false;
-    if (a === 169 && b === 254) return false;
-    if (a === 172 && b >= 16 && b <= 31) return false;
-    if (a === 192 && ((b === 0 && (c === 0 || c === 2)) || b === 168)) return false;
-    if (a === 192 && b === 88 && c === 99) return false;
-    if (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) return false;
-    if (a === 203 && b === 0 && c === 113) return false;
-    return true;
-  }
-  if (version === 6) {
-    const words = address.toLowerCase().split(':');
-    const first = Number.parseInt(words[0] || '0', 16);
-    const second = Number.parseInt(words[1] || '0', 16);
-    // Global unicast 2000::/3 only; exclude documentation, reserved and 6to4 ranges.
-    return first >= 0x2000 && first <= 0x3fff
-      && !(first === 0x2001 && (second <= 0x01ff || second === 0x0db8))
-      && first !== 0x2002 && first !== 0x3fff;
-  }
-  return false;
-}
-
-async function validatePublicDownloadUrl(value) {
-  let url;
-  try { url = new URL(value); } catch {
-    throw Object.assign(new Error('Ese link no es válido.'), { userMsg: 'Ese link no es válido.' });
-  }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-    throw Object.assign(new Error('URL no permitida'), { userMsg: 'Usa un enlace público HTTP o HTTPS, sin usuario ni contraseña.' });
-  }
-  const hostname = url.hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
-  if (!hostname || hostname === 'localhost' || hostname.endsWith('.localhost') || hostname.endsWith('.local')) {
-    throw Object.assign(new Error('host local no permitido'), { userMsg: 'Por seguridad solo se admiten enlaces a sitios públicos.' });
-  }
-  const literalVersion = isIP(hostname);
-  let addresses;
-  try {
-    addresses = literalVersion
-      ? [{ address: hostname }]
-      : await lookup(hostname, { all: true, verbatim: true });
-  } catch {
-    throw Object.assign(new Error('no se pudo resolver el host'), { userMsg: 'No pude encontrar ese sitio. Revisa el enlace y prueba otra vez.' });
-  }
-  if (!addresses.length || addresses.some(({ address }) => !isPublicIpAddress(address))) {
-    throw Object.assign(new Error('host privado o reservado no permitido'), { userMsg: 'Por seguridad solo se admiten enlaces a sitios públicos.' });
-  }
 }
 
 function isYouTubeVideoLink(url) {
@@ -420,11 +382,16 @@ async function downloadLink(url, { withSound = false, forDownload = false, origi
   try {
     let out;
     try {
-      out = await runWithDirectorySizeLimit(
-        execFile, ytDlpPath(), args, COMMAND_DOWNLOAD_TIMEOUT_MS,
-        path.dirname(base), original ? originalTempLimit : withSound ? MAX_SOUND_STICKER_TEMP_BYTES : MAX_YTDLP_TEMP_BYTES,
-        100, `${path.basename(base)}.`,
-      );
+      const proxy = await startSafeEgressProxy();
+      try {
+        out = await runWithDirectorySizeLimit(
+          proxyRunner(execFile, proxy.url), ytDlpPath(), safeDownloaderArgs(args, proxy.url), COMMAND_DOWNLOAD_TIMEOUT_MS,
+          path.dirname(base), original ? originalTempLimit : withSound ? MAX_SOUND_STICKER_TEMP_BYTES : MAX_YTDLP_TEMP_BYTES,
+          100, `${path.basename(base)}.`,
+        );
+      } finally {
+        await proxy.close();
+      }
     } catch (err) {
       if (isInstagramLink(url) && forDownload && !original && !err.killed) {
         return await downloadInstagram(url, MAX_YTDLP_SOURCE_BYTES, COMMAND_DOWNLOAD_TIMEOUT_MS);
@@ -470,7 +437,7 @@ async function removeLeftovers(base, keep) {
 async function resolvePinShortLink(url) {
   let finalUrl = null;
   try {
-    const res = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(15 * 1000) });
+    const res = await fetchPublicUrl(url, { method: 'HEAD', timeoutMs: 15 * 1000 });
     finalUrl = res.url;
   } catch {}
   if (!finalUrl || !isPinterestLink(finalUrl) || !PIN_PATH_RE.test(new URL(finalUrl).pathname)) {
@@ -483,10 +450,16 @@ async function resolvePinShortLink(url) {
 async function downloadPinterestImage(url, base, imageUrl) {
   if (!imageUrl) {
     try {
-      const out = await run(execFile, ytDlpPath(), [
-        '--no-playlist', '--no-warnings', '--ignore-no-formats-error',
-        '--print', '%(thumbnails.-1.url)s', '--', url,
-      ], DOWNLOAD_TIMEOUT_MS);
+      const proxy = await startSafeEgressProxy();
+      let out;
+      try {
+        out = await run(execFile, ytDlpPath(), safeDownloaderArgs([
+          '--no-playlist', '--no-warnings', '--ignore-no-formats-error',
+          '--print', '%(thumbnails.-1.url)s', '--', url,
+        ], proxy.url), DOWNLOAD_TIMEOUT_MS);
+      } finally {
+        await proxy.close();
+      }
       imageUrl = out.stdout.trim().split('\n').pop()?.trim();
     } catch (err) {
       throw downloadError(err);
@@ -495,11 +468,12 @@ async function downloadPinterestImage(url, base, imageUrl) {
   if (!imageUrl || !hostMatches(imageUrl, ['pinimg.com'])) {
     throw Object.assign(new Error(`pinterest sin imagen: ${imageUrl}`), { userMsg: 'No pude bajar ese pin de Pinterest.' });
   }
+  await validatePublicDownloadUrl(imageUrl);
   let ext = path.extname(new URL(imageUrl).pathname).slice(1).toLowerCase();
   if (!IMAGE_EXTS.has(ext)) ext = 'jpg';
   const file = `${base}.${ext}`;
   try {
-    const res = await fetch(imageUrl, { signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS) });
+    const res = await fetchPublicUrl(imageUrl, { timeoutMs: DOWNLOAD_TIMEOUT_MS });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     if (Number(res.headers.get('content-length')) > MAX_DOWNLOAD_BYTES) throw Object.assign(new Error('muy grande'), { tooBig: true });
     await saveResponseBodyLimited(res.body, file, MAX_DOWNLOAD_BYTES, DOWNLOAD_TIMEOUT_MS);
@@ -544,7 +518,7 @@ async function instagramShortcode(url) {
   let m = pathname.match(IG_SHORTCODE_RE);
   if (!m && pathname.startsWith('/share/')) {
     try {
-      const res = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(15 * 1000) });
+      const res = await fetchPublicUrl(url, { method: 'HEAD', timeoutMs: 15 * 1000 });
       m = new URL(res.url).pathname.match(IG_SHORTCODE_RE);
     } catch {}
   }
@@ -577,12 +551,15 @@ async function downloadInstagram(url, maxBytes = MAX_DOWNLOAD_BYTES, timeout = D
   const dir = filepathTemp('stk_ig', '');
   try {
     try {
-      await runWithDirectorySizeLimit(execFile, instaloaderPath(), [
-        '--quiet', '--no-metadata-json', '--no-captions', '--no-video-thumbnails', '--no-compress-json',
-        '--slide', '1', '--max-connection-attempts', '2', '--request-timeout', '30',
-        '--dirname-pattern', dir, '--filename-pattern', 'post',
-        '--', `-${shortcode}`,
-      ], timeout, dir, maxBytes);
+      const proxy = await startSafeEgressProxy();
+      try {
+        await runWithDirectorySizeLimit(
+          proxyRunner(execFile, proxy.url), instaloaderPath(), instaloaderArgs(shortcode, dir),
+          timeout, dir, maxBytes,
+        );
+      } finally {
+        await proxy.close();
+      }
     } catch (err) {
       if (err.tooBig) {
         throw Object.assign(new Error('instagram: archivo muy grande'), {
@@ -646,7 +623,7 @@ module.exports = {
   findLink, isAllowedLink, parseLinkBody, downloadLink, buildLinkFilter, missingToolMsg, MISSING_MSG, IG_MISSING_MSG,
   ytDlpPath,
   runWithDirectorySizeLimit, saveResponseBodyLimited, originalVideoArgs, isPublicIpAddress, validatePublicDownloadUrl,
-  isDcgCompatibleMediaInfo, ensureDcgCompatibleVideo,
+  isDcgCompatibleMediaInfo, ensureDcgCompatibleVideo, isYouTubeVideoLink, instaloaderArgs,
   SITES_TEXT, videoFormatSelector, stickerDownloadArgs, MAX_YTDLP_SOURCE_BYTES,
   MAX_YTDLP_TEMP_BYTES, MAX_SOUND_STICKER_TEMP_BYTES, MAX_AUDIO_TEMP_BYTES, MAX_DCG_TEMP_BYTES,
 };

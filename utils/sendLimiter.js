@@ -12,6 +12,15 @@ const GLOBAL_PER_HOUR = 160;
 const LARGE_GROUP_PER_HOUR = 80;
 const HOUR_MS = 60 * 60 * 1000;
 
+class SendQuotaExceededError extends Error {
+  constructor() {
+    super('cuota horaria de mensajes agotada');
+    this.name = 'SendQuotaExceededError';
+    this.code = 'SEND_QUOTA_EXCEEDED';
+    this.userMsg = 'Se alcanzó el límite horario de mensajes. Este envío no se realizó; vuelve a intentarlo más tarde.';
+  }
+}
+
 const lanes = global.__sendLimiter || (global.__sendLimiter = {
   sticker: { queue: [], running: false, lastAt: 0, sent: [], gap: STICKER_GAP_MS, perMin: STICKER_PER_MIN },
   general: { queue: [], running: false, lastAt: 0, sent: [], gap: GENERAL_GAP_MS, perMin: 0 },
@@ -144,7 +153,7 @@ function installSendLimiter(sock, { getGroupSize } = {}) {
   const sendMessage = sock.sendMessage.bind(sock);
   sock.sendMessage = async (jid, content, options) => {
     const reservation = await reserveQuotaTicket(jid, getGroupSize);
-    if (!reservation) return undefined;
+    if (!reservation) throw new SendQuotaExceededError();
     try {
       const result = await schedule(kindOfContent(content), () => sendMessage(jid, content, options));
       if (result === undefined) rollbackQuota(reservation);
@@ -158,7 +167,7 @@ function installSendLimiter(sock, { getGroupSize } = {}) {
   const relayMessage = sock.relayMessage.bind(sock);
   sock.relayMessage = async (jid, message, options) => {
     const reservation = await reserveQuotaTicket(jid, getGroupSize);
-    if (!reservation) return undefined;
+    if (!reservation) throw new SendQuotaExceededError();
     try {
       const result = await schedule(kindOfMessage(message), () => relayMessage(jid, message, options));
       if (result === undefined) rollbackQuota(reservation);
@@ -172,4 +181,4 @@ function installSendLimiter(sock, { getGroupSize } = {}) {
   return sock;
 }
 
-module.exports = { installSendLimiter, reserveQuota, rollbackQuota, GLOBAL_PER_HOUR, LARGE_GROUP_PER_HOUR };
+module.exports = { installSendLimiter, reserveQuota, rollbackQuota, GLOBAL_PER_HOUR, LARGE_GROUP_PER_HOUR, SendQuotaExceededError };

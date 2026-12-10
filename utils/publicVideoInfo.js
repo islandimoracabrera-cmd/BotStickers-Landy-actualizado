@@ -2,6 +2,7 @@
 
 const { execFile } = require('node:child_process');
 const { isAllowedLink, validatePublicDownloadUrl, ytDlpPath } = require('./linkMedia');
+const { startSafeEgressProxy, safeDownloaderArgs, proxyRunner } = require('./safeEgressProxy');
 
 const METADATA_TIMEOUT_MS = 45 * 1000;
 const MAX_METADATA_BYTES = 8 * 1024 * 1024;
@@ -48,17 +49,21 @@ async function extractPublicMetadata(value, options = {}) {
     '--', normalizedUrl,
   ];
   let stdout;
+  let proxy;
   try {
+    proxy = await startSafeEgressProxy();
     stdout = await runMetadataCommand(
-      options.runner || execFile,
+      proxyRunner(options.runner || execFile, proxy.url),
       options.ytDlpPath || ytDlpPath,
-      args,
+      safeDownloaderArgs(args, proxy.url),
       options.timeoutMs || METADATA_TIMEOUT_MS,
     );
   } catch (error) {
     if (error.code === 'ENOENT') throw new Error('No encuentro yt-dlp. Instálalo con el comando de instalación del bot.');
     if (error.killed || error.code === 'ETIMEDOUT') throw new Error('La plataforma tardó demasiado en responder; inténtalo más tarde.');
     throw new Error('No pude leer ese enlace. Confirma que el contenido sea público y que no pida iniciar sesión.');
+  } finally {
+    await proxy?.close().catch(() => {});
   }
   try {
     const info = JSON.parse(stdout);

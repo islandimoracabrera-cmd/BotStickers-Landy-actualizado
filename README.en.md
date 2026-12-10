@@ -15,9 +15,9 @@ so you can open them and read what they do.
 #### What it does
 
 - Connects to your WhatsApp as a linked device, just like WhatsApp Web.
-- Only replies when someone sends a command (!s, !s+a, !toimg, !mp4,
-  !recortar, !s-name and the owner commands). It never sends messages on
-  its own or posts statuses.
+- Replies to authorized commands. It can also send welcome/goodbye
+  messages, daily greetings, or scheduled deliveries if the owner enables
+  those features; it does not post statuses on its own.
 - The owner commands (!grupos, !privado, !limite, !listagrupos, !permitir,
   !quitar and !paquete) only work from your personal number. If someone else sends
   them, the bot doesn't answer.
@@ -26,21 +26,22 @@ so you can open them and read what they do.
 
 #### What it doesn't do
 
-- It doesn't send your data, photos or messages to other servers.
-- It doesn't read your contacts or the files on your phone.
+- It doesn't upload your files to its own analysis or storage service.
+  Link-based stickers contact the source site; the bot also connects to
+  WhatsApp and checks GitHub as described below.
+- It doesn't read your phone address book or files outside the bot folder.
 - It doesn't ask for passwords or payment details.
 
 #### What it connects to
 
 - During installation, it downloads what it needs from Termux (pkg) and
   npm, which are the official sources.
-- yt-dlp and instaloader don't come with the bot. If you want stickers
-  from links, you install them yourself with pkg, winget or pip, from
-  their official sources.
-- When it starts, it checks GitHub for the current WhatsApp Web version.
-  After that it only talks to WhatsApp.
-- When you start it, it checks GitHub for a new version of the bot. It
-  only downloads it if you accept.
+- yt-dlp and instaloader are separate tools. In Termux, `start.sh` tries
+  to install them automatically; on other systems, install them from
+  their official sources if you want link-based stickers.
+- At startup, it checks GitHub for the current WhatsApp Web version and
+  whether a new bot version is available. It downloads an update only after
+  you accept it.
 - If someone uses `!s <link>`, the bot downloads that video from the
   link's site (TikTok, Facebook, X, YouTube or Pinterest with yt-dlp; Instagram with
   instaloader). It only downloads public videos and doesn't ask for
@@ -80,8 +81,9 @@ with !grupos, !privado, !limite, !permitir and !paquete is saved in
   send commands, the lower the risk. With `!privado off` the bot stops
   replying in private chats, and with `!permitir` you can keep it only in
   the groups you choose.
-- Type your owner number correctly. Whoever has that number can use the
-  bot without limits and control its commands.
+- Type your owner number correctly. Whoever has that number can control the
+  owner commands and is exempt from per-user limits; the global cap of 20
+  stickers per minute still applies.
 - Making the bot's number public is risky. If many people message it, the
   bot sends lots of messages in a row, and WhatsApp may treat it as spam
   and ban the number. If some people also report it, a ban is more likely.
@@ -114,12 +116,15 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 | `!tomp3` | Extracts MP3 audio from replied video/audio |
 | `!s-name "pack" "author"` | Changes a sticker's pack name and author |
 | `!s-name "pack"` | Changes a sticker's pack name and leaves it with no author |
+| `!dcg <link> [duration]` | Downloads a video from a public site supported by yt-dlp |
+| `!ytmp3 <link>` | Downloads MP3 audio from an allowed public link |
 
 Send the command together with the photo or video, or as a reply to a
 message.
 
-For slow commands, the bot reacts with `⏳` when work starts, then `✅` when
-complete or `❌` if it fails. There is no loading animation or edited status message.
+For slow commands, the bot shows `Cargando…` and reacts with `⏳`.
+When work finishes, it edits that message to `Listo.` and reacts with `✅`;
+if the command fails, it reacts with `❌`.
 
 ### Owner commands
 
@@ -146,8 +151,8 @@ or private chats.
 
 The number for `!permitir` and `!quitar` is the one shown in
 `!listagrupos`. You can also send `!permitir` or `!quitar` inside the
-group, without a number. If no groups are allowed, the bot works in all
-of them.
+group, without a number. If no groups are allowed, the bot does not reply
+in any group. Add groups with `!permitir` to enable them.
 
 Without `!paquete`, stickers come out with the OPglobalBOT pack and the
 name of whoever made them as the author. With `!paquete` they all come out
@@ -211,9 +216,9 @@ Channels and playlists are not supported.
 From Pinterest it accepts video and image pins, including `pin.it`
 short links. Whole boards are not supported.
 
-The video can be up to 50MB and up to 2 minutes long (Instagram videos
-aren't checked for length). The sticker uses
-the first 12 seconds.
+For `!s` from a link, the source video can be up to 512 MiB and the sticker
+uses its first 20 seconds. For `!s+a`, the source limit is 80 MiB; the bot
+downloads the source and keeps up to 20 seconds of video and 120 seconds of audio.
 
 **Links:** `!s <link>` needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) for TikTok,
 Facebook, X, YouTube and Pinterest, and [instaloader](https://instaloader.github.io/) for Instagram. Both

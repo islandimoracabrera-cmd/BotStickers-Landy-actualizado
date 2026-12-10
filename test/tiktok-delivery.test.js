@@ -122,3 +122,42 @@ test('la cola persiste al reiniciar y envía video más caption al privado en un
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+test('las programaciones concurrentes reservan espacio antes de escribir el video', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scheduled-owner-video-limit-'));
+  const sourceFile = path.join(directory, 'source.mp4');
+  await fs.writeFile(sourceFile, Buffer.from('video-test-data'));
+  const now = Date.now();
+  const scheduledAt = new Date(now + 60_000).toISOString();
+  const service = createScheduledOwnerVideoService({
+    directory,
+    now: () => now,
+    logger: { info() {}, warn() {}, error() {} },
+    downloadIncoming: async () => require('stream').Readable.from([Buffer.from('scheduled-video')]),
+  });
+  try {
+    for (let i = 0; i < 19; i++) {
+      await service.scheduleLocalFile({
+        sourceFile,
+        ownerJid: '15551234567@s.whatsapp.net',
+        caption: '',
+        scheduledAt,
+      });
+    }
+
+    const attempt = () => service.scheduleMessageVideo({
+      media: { mimetype: 'video/mp4', fileLength: '16' },
+      type: 'video',
+      ownerJid: '15551234567@s.whatsapp.net',
+      caption: '',
+      scheduledAt,
+    });
+    const results = await Promise.allSettled([attempt(), attempt()]);
+    assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
+    assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
+    assert.equal(service.list().length, 20);
+  } finally {
+    service.stop();
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});

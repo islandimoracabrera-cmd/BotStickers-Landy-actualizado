@@ -75,7 +75,7 @@ python -m pip install --upgrade instaloader</code></pre>
   <h2>6. Primera activación segura</h2>
   <p>En el chat del bot, prueba primero:</p>
   <pre><code>!ping
-!cm1
+!comandos
 !info</code></pre>
   <p>Para reducir el riesgo de spam, mantén inicialmente el bot restringido:</p>
   <pre><code>!limite on
@@ -97,10 +97,10 @@ python -m pip install --upgrade instaloader</code></pre>
   <pre><code>!bienvenida on
 !despedida on
 !antilink on</code></pre>
-  <p>El anti-enlaces solo envía como máximo un aviso por grupo cada 60 segundos y no elimina mensajes automáticamente.</p>
+  <p>El anti-enlaces puede borrar el mensaje con enlace si el bot es administrador y tiene permiso para eliminarlo. Si no puede borrarlo, avisa; los avisos están limitados a uno por grupo cada 60 segundos.</p>
 
   <h2>9. Comandos útiles</h2>
-  <p>Si una acción tarda, el bot reacciona una vez con <code>⏳</code>; al terminar reacciona con <code>✅</code> o, si falla, con <code>❌</code>. No hay animación de carga.</p>
+  <p>Si una acción tarda, el bot muestra <code>Cargando…</code> y reacciona con <code>⏳</code>. Al terminar edita el mensaje a <code>Listo.</code> y reacciona con <code>✅</code>; si falla, reacciona con <code>❌</code>.</p>
   <pre><code>!s                 Crear sticker desde imagen o video
 !s+a               Sticker de video con audio
 !toimg             Convierte sticker respondido a imagen
@@ -109,10 +109,11 @@ python -m pip install --upgrade instaloader</code></pre>
 !verdad             Minijuego
 !reto               Minijuego
 !perfil [@usuario]  Foto, nombre, número, XP, monedas e inventario
-!cm1                Comandos públicos; una vez por integrante cada hora
+!comandos           Comandos públicos; una vez por integrante cada hora
 !parejas            Dos integrantes aleatorios etiquetados
 !sacar @usuario     Expulsar (solo dueño y bot administrador)
-!car                Carrera de cinco carros
+!car                Carrera de cinco carros; resultado en un solo mensaje
+!quiz               Trivia grupal: vota con !quiz A/B/C/D; resultado agregado
 !saludo on/off      Saludo diario a las 8:00 AM (solo dueño)</code></pre>
 
   <h2>10. Detener y volver a iniciar</h2>

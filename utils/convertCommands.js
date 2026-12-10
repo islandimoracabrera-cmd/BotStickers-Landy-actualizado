@@ -31,15 +31,21 @@ async function downloadMedia(content, type, target, options = {}) {
   let stream;
   let output;
   let outputCreated = false;
+  let timedOut = false;
   let rejectTimeout;
   const timeoutPromise = new Promise((_, reject) => { rejectTimeout = reject; });
   const timer = setTimeout(() => {
+    timedOut = true;
     const error = Object.assign(new Error('La descarga tardó demasiado.'), { code: 'ETIMEDOUT' });
     stream?.destroy?.(error);
     rejectTimeout(error);
   }, timeoutMs);
   try {
-    stream = await Promise.race([downloader(content, type), timeoutPromise]);
+    const downloadPromise = Promise.resolve().then(() => downloader(content, type)).then((result) => {
+      if (timedOut) result?.destroy?.();
+      return result;
+    });
+    stream = await Promise.race([downloadPromise, timeoutPromise]);
     output = fs.createWriteStream(target, { flags: 'wx', mode: 0o600 });
     output.once('open', () => { outputCreated = true; });
     const outputDone = finished(output);

@@ -154,5 +154,5 @@ El `.gitignore` ya excluye esos datos. Nunca subas la carpeta de sesión a GitHu
 
 ## Comandos principales
 
-Usa `!cm1` para ver los comandos públicos. Los menús completos son solo para
+Usa `!comandos` para ver los comandos públicos (una vez por hora). Los menús completos son solo para
 el dueño; la guía completa está en `COMANDOS_NUEVOS.md`.

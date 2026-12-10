@@ -60,6 +60,7 @@ function createScheduledOwnerVideoService(options = {}) {
   let sock = null;
   let timer = null;
   let processing = false;
+  let pendingReservations = 0;
 
   function mediaPath(fileName) {
     return path.join(mediaDir, fileName);
@@ -137,35 +138,38 @@ function createScheduledOwnerVideoService(options = {}) {
     if (typeof caption !== 'string' || caption.length > MAX_CAPTION_LENGTH) throw new Error(`La descripción no puede superar ${MAX_CAPTION_LENGTH} caracteres.`);
     const when = Date.parse(scheduledAt);
     if (!Number.isFinite(when) || when <= now()) throw new Error('La hora programada debe estar en el futuro.');
-    if (store.data.jobs.length >= MAX_PENDING_JOBS) throw new Error(`Ya hay ${MAX_PENDING_JOBS} videos pendientes. Espera a que se entreguen antes de programar otro.`);
-
-    await fsp.mkdir(mediaDir, { recursive: true, mode: 0o700 });
-    const id = crypto.randomUUID();
-    const fileName = `${id}.${extension}`;
-    const file = mediaPath(fileName);
-    let size;
+    if (store.data.jobs.length + pendingReservations >= MAX_PENDING_JOBS) throw new Error(`Ya hay ${MAX_PENDING_JOBS} videos pendientes. Espera a que se entreguen antes de programar otro.`);
+    pendingReservations++;
     try {
-      size = await writeMedia(file);
-      if (!Number.isFinite(size) || size <= 0 || size > maxBytes) throw new Error(`El video debe pesar como máximo ${Math.floor(maxBytes / (1024 * 1024))} MB.`);
-      const job = {
-        id,
-        ownerJid,
-        caption: caption.slice(0, MAX_CAPTION_LENGTH),
-        scheduledAt: new Date(when).toISOString(),
-        fileName,
-        attempts: 0,
-      };
-      store.data.jobs.push(job);
-      try { store.save(); }
-      catch (error) {
-        store.data.jobs = store.data.jobs.filter((item) => item.id !== id);
+      await fsp.mkdir(mediaDir, { recursive: true, mode: 0o700 });
+      const id = crypto.randomUUID();
+      const fileName = `${id}.${extension}`;
+      const file = mediaPath(fileName);
+      try {
+        const size = await writeMedia(file);
+        if (!Number.isFinite(size) || size <= 0 || size > maxBytes) throw new Error(`El video debe pesar como máximo ${Math.floor(maxBytes / (1024 * 1024))} MB.`);
+        const job = {
+          id,
+          ownerJid,
+          caption: caption.slice(0, MAX_CAPTION_LENGTH),
+          scheduledAt: new Date(when).toISOString(),
+          fileName,
+          attempts: 0,
+        };
+        store.data.jobs.push(job);
+        try { store.save(); }
+        catch (error) {
+          store.data.jobs = store.data.jobs.filter((item) => item.id !== id);
+          throw error;
+        }
+        arm();
+        return job;
+      } catch (error) {
+        await fsp.unlink(file).catch(() => {});
         throw error;
       }
-      arm();
-      return job;
-    } catch (error) {
-      await fsp.unlink(file).catch(() => {});
-      throw error;
+    } finally {
+      pendingReservations--;
     }
   }
 

@@ -16,6 +16,9 @@ const DEFAULTS = {
 
 function validateSettings(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('La configuración debe ser un objeto JSON.');
+  for (const name of ['groups', 'private', 'rateLimit', 'messageLimitEnabled']) {
+    if (typeof value[name] !== 'boolean') throw new TypeError(`${name} debe ser booleano.`);
+  }
   if (!Array.isArray(value.allowedGroups)) throw new TypeError('allowedGroups debe ser una lista.');
   if (value.allowedGroups.some((jid) => typeof jid !== 'string' || !jid.endsWith('@g.us'))) {
     throw new TypeError('Cada elemento de allowedGroups debe ser un JID de grupo.');

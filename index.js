@@ -401,19 +401,27 @@ async function connectToWhatsApp() {
     installSoundStickerSupport(proto, logger);
 
     const baileysLogger = pino({ level: 'silent' });
-    let { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+    const loadAuthState = async () => {
+      const auth = await useMultiFileAuthState(AUTH_DIR);
+      if (process.platform !== 'win32') {
+        try { fs.chmodSync(AUTH_DIR, 0o700); }
+        catch (error) { logger.warn(`No se pudieron restringir los permisos de la sesión local: ${error.message}`); }
+      }
+      return auth;
+    };
+    let { state, saveCreds } = await loadAuthState();
     if (isSessionExpired(readSessionLicense())) {
       logger.warn('La sesión venció mientras el bot estaba detenido; se borrarán las credenciales locales y se solicitará una nueva vinculación.');
       try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
       clearSessionLicense();
       try { fs.unlinkSync(QR_FILE); } catch {}
       try { fs.unlinkSync(SESSION_EXPIRED_FILE); } catch {}
-      ({ state, saveCreds } = await useMultiFileAuthState(AUTH_DIR));
+      ({ state, saveCreds } = await loadAuthState());
     }
     if (!isLinked(state.creds) && !sessionReset) {
       sessionReset = true;
       fs.rmSync(AUTH_DIR, { recursive: true, force: true });
-      ({ state, saveCreds } = await useMultiFileAuthState(AUTH_DIR));
+      ({ state, saveCreds } = await loadAuthState());
     }
     if (!isLinked(state.creds) && !pairingAsked) {
       pairingAsked = true;
@@ -484,7 +492,10 @@ async function connectToWhatsApp() {
       if (connection === 'connecting' || qr) setPanelConnectionState('connecting');
       if (qr && !pairingNumber) {
         qrcode.generate(qr, { small: true });
-        try { fs.writeFileSync(QR_FILE, qr); } catch {}
+        try {
+          fs.writeFileSync(QR_FILE, qr, { mode: 0o600 });
+          if (process.platform !== 'win32') fs.chmodSync(QR_FILE, 0o600);
+        } catch {}
         logger.info('QR nuevo listo para escanear (qr.txt).');
       }
 
@@ -512,17 +523,25 @@ async function connectToWhatsApp() {
         setPanelConnectionState('offline', Number.isFinite(Number(code)) && Number(code) > 0 ? Number(code) : null);
         const loggedOut = code === DisconnectReason.loggedOut;
         logger.warn(`Conexión cerrada. Código: ${code}. Detalle: ${error?.message || 'sin detalle'}.`);
-        if (code === 403) logger.error('Código 403: WhatsApp suspendió este número.');
+        try { fs.unlinkSync(QR_FILE); } catch {}
+        if (code === 403) {
+          logger.error('Código 403: WhatsApp suspendió este número. Se pausa la reconexión automática; revisa la cuenta antes de iniciar otra vez.');
+          if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+          process.exitCode = 43;
+          return;
+        }
         if (code === 405) logger.error('Código 405: WhatsApp rechazó esta sesión o conexión. Detén el bot, elimina baileys_auth_info y vuelve a vincular si el error continúa.');
         if (code === 405) {
           logger.error('Se pausa la reconexión automática para no repetir una sesión que WhatsApp rechazó. Corrige la sesión y vuelve a iniciar manualmente.');
           if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+          process.exitCode = 43;
           return;
         }
         if (code === DisconnectReason.connectionReplaced) {
           logger.error('Código 440 (connectionReplaced): WhatsApp reemplazó esta conexión porque otra instancia está usando la misma sesión.');
           logger.error('Se pausa la reconexión automática para evitar que dos instancias sigan expulsándose. Detén todas las copias del bot y ejecuta npm start una sola vez. No borres baileys_auth_info por este error.');
           if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+          process.exitCode = 43;
           return;
         }
         if (loggedOut) {
@@ -580,6 +599,7 @@ async function connectToWhatsApp() {
     logger.error(`No se pudo iniciar la conexión: ${error?.stack || error}`);
     if (String(error?.code || '').startsWith('SESSION_LICENSE_')) {
       logger.error('La licencia está dañada o no se puede leer. Se detiene el arranque sin reiniciar el plazo; revisa o restaura config/session-license.json.');
+      process.exitCode = 43;
       return;
     }
     scheduleReconnect();

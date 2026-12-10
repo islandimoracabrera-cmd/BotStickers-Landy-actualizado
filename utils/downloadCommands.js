@@ -7,7 +7,8 @@ const { execFile } = require('child_process');
 const { existsSync } = require('fs');
 const os = require('os');
 const { filepathTemp } = require('./common');
-const { downloadLink, runWithDirectorySizeLimit, MAX_AUDIO_TEMP_BYTES } = require('./linkMedia');
+const { downloadLink, runWithDirectorySizeLimit, MAX_AUDIO_TEMP_BYTES, isAllowedLink, validatePublicDownloadUrl } = require('./linkMedia');
+const { startSafeEgressProxy, safeDownloaderArgs, proxyRunner } = require('./safeEgressProxy');
 
 const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 const TIMEOUT = 120 * 1000;
@@ -33,6 +34,8 @@ async function removeTempOutputs(base) {
 }
 
 async function downloadYoutubeAudio(url) {
+  if (!isAllowedLink(url)) throw new Error('Ese sitio no está admitido para descargar audio. Usa un enlace público de TikTok, Facebook, X, YouTube, Instagram o Pinterest.');
+  await validatePublicDownloadUrl(url);
   const base = filepathTemp('download_audio', '');
   const args = [
     '--no-playlist', '--no-warnings', '--no-progress',
@@ -42,9 +45,11 @@ async function downloadYoutubeAudio(url) {
     '--print', 'after_move:filepath',
     '--', url,
   ];
+  let proxy;
   try {
+    proxy = await startSafeEgressProxy();
     const { stdout } = await runWithDirectorySizeLimit(
-      execFile, ytDlpPath(), args, TIMEOUT,
+      proxyRunner(execFile, proxy.url), ytDlpPath(), safeDownloaderArgs(args, proxy.url), TIMEOUT,
       path.dirname(base), MAX_AUDIO_TEMP_BYTES,
       100, `${path.basename(base)}.`,
     );
@@ -72,6 +77,8 @@ async function downloadYoutubeAudio(url) {
       throw new Error('YouTube no entregó los datos del video. Actualiza yt-dlp con "pkg upgrade -y yt-dlp" y prueba con otro video público.');
     }
     throw new Error(`No se pudo descargar el enlace: ${String(err.stderr || err.message).trim().slice(-220)}`);
+  } finally {
+    await proxy?.close().catch(() => {});
   }
 }
 

@@ -307,6 +307,10 @@ while true; do
     echo "Para volver a vincular una cuenta, inicia de nuevo con: npm start"
     break
   fi
+  if [ "$exit_code" -eq 43 ]; then
+    echo "El bot se detuvo por un error que requiere revisión manual. Corrige el problema y vuelve a iniciarlo."
+    break
+  fi
   echo "El bot se cerró. Reiniciando en 5 s (Ctrl+C para actualizar y reconectar)."
   sleep 5
 done

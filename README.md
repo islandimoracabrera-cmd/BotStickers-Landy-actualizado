@@ -14,9 +14,9 @@ así que puedes abrirlos y leer lo que hacen.
 
 - Se conecta a tu WhatsApp como dispositivo vinculado, igual que
   WhatsApp Web.
-- Responde solo cuando alguien manda un comando (!s, !s+a, !toimg,
-  !mp4, !recortar, !s-name y los del dueño). Nunca manda mensajes por
-  su cuenta ni publica estados.
+- Responde a comandos autorizados. También puede enviar bienvenidas,
+  despedidas, saludos diarios o entregas programadas si el dueño activa
+  esas funciones; no publica estados por su cuenta.
 - Los comandos del dueño (!grupos, !activar, !desactivar, !privado, !limite,
   !stickers, !descargas, !saludo, !listagrupos, !permitir, !quitar, !sacar,
   !dinamica y !paquete) solo funcionan con tu número personal. Si otra persona los
@@ -26,8 +26,10 @@ así que puedes abrirlos y leer lo que hacen.
 
 #### Qué no hace
 
-- No manda tus datos, fotos ni mensajes a otros servidores.
-- No lee tus contactos ni los archivos del teléfono.
+- No sube tus archivos a un servicio propio de análisis o almacenamiento.
+  Al pedir stickers desde un enlace, consulta el sitio de origen; también
+  se conecta a WhatsApp y consulta GitHub para las comprobaciones descritas abajo.
+- No lee la agenda del teléfono ni archivos ajenos a la carpeta del bot.
 - No pide contraseñas ni datos de pago.
 
 #### A qué se conecta
@@ -37,10 +39,9 @@ así que puedes abrirlos y leer lo que hacen.
 - `start.sh` detecta yt-dlp e instaloader. En Termux intenta instalarlos
   automáticamente desde los paquetes oficiales; fuera de Termux muestra el
   comando exacto si faltan.
-- Cuando arranca, consulta en GitHub cuál es la versión actual de
-  WhatsApp Web. Después solo habla con WhatsApp.
-- Al iniciarlo, revisa en GitHub si hay una versión nueva del bot. Solo
-  la descarga si tú aceptas.
+- Al arrancar, consulta GitHub para conocer la versión actual de WhatsApp
+  Web y comprobar si hay una versión nueva del bot. La actualización solo
+  se descarga después de que tú la aceptes.
 - Si alguien usa `!s <link>`, el bot baja ese video del sitio del link
   (TikTok, Facebook, X, YouTube o Pinterest con yt-dlp; Instagram con instaloader). Solo
   baja videos públicos y no pide tu cuenta de ninguno de esos sitios. Las
@@ -82,7 +83,8 @@ dos archivos se quedan en tu teléfono o en tu PC.
   bot deja de responder en chats privados, y con `!permitir` puedes
   dejarlo solo en los grupos que elijas.
 - Escribe bien tu número de dueño. La persona que tenga ese número
-  puede usar el bot sin límites y manejar sus comandos.
+  puede manejar los comandos del dueño y no tiene límites individuales;
+  el límite global de 20 stickers por minuto sigue activo.
 - Publicar el número del bot es un riesgo. Si mucha gente le escribe,
   el bot manda muchos mensajes seguidos, y WhatsApp puede tomarlo como
   spam y bloquear el número. Si además algunas personas lo reportan,
@@ -101,8 +103,9 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 
 ## Comandos
 
-Cuando un comando tarda, el bot reacciona con `⏳` al iniciar y cambia a `✅`
-al completarlo o a `❌` si falla; no usa animaciones ni edita mensajes de carga.
+Cuando un comando tarda, el bot muestra `Cargando…` y reacciona con `⏳`.
+Al terminar edita ese mensaje a `Listo.` y reacciona con `✅`; si falla,
+reacciona con `❌`.
 
 | Comando | Qué hace |
 | --- | --- |
@@ -119,12 +122,13 @@ al completarlo o a `❌` si falla; no usa animaciones ni edita mensajes de carga
 | `!s-name "paquete" "autor"` | Cambia el nombre y el autor de un sticker |
 | `!s-name "paquete"` | Cambia el nombre de un sticker y lo deja sin autor |
 | `!dcg <link> [duración]` | Descarga un video de un sitio público que yt-dlp pueda procesar; sin duración, baja el video completo |
+| `!ytmp3 <link>` | Descarga audio MP3 desde un enlace público de un sitio admitido |
 | `!perfil @usuario` | Foto pública, nombre, número, XP por mensajes, monedas e inventario |
 | `!parejas` / `!ship` | Elige dos integrantes distintos y los etiqueta al azar |
 | `!trabajar` | Gana monedas; cada cinco usos recibe un objeto emoji |
-| `!cm1` | Muestra los comandos públicos del grupo; cada integrante puede usarlo una vez por hora |
+| `!comandos` | Muestra los comandos públicos; cada integrante puede usarlo una vez por hora |
 
-Todos los integrantes pueden usar los comandos que aparecen en `!cm1`, incluidos
+Todos los integrantes pueden usar los comandos que aparecen en `!comandos`, incluidos
 los minijuegos, perfil, stickers, conversiones y descargas. Los menús completos
 solo los puede usar el dueño.
 
@@ -171,6 +175,9 @@ chats privados.
 | `!descargas` | Informa que las descargas están siempre activas |
 | `!saludo on` / `!saludo off` | Activa o desactiva el saludo diario (se intenta entre las 8:00 AM y las 12:00 PM) |
 | `!newactivar` / `!newdesactivar` | Activa o desactiva la bienvenida con perfil de nuevos integrantes en el grupo |
+| `!bienvenida on/off` | Activa o desactiva la bienvenida con perfil en este grupo |
+| `!despedida on/off` | Activa o desactiva el aviso cuando alguien sale del grupo |
+| `!antilink on/off` | Activa o desactiva la restricción de enlaces; puede borrar mensajes si el bot es administrador |
 | `!listagrupos` | Muestra los grupos donde está el bot |
 | `!permitir <número>` | Hace que el bot solo funcione en los grupos que permitas |
 | `!quitar <número>` | Quita un grupo de los permitidos |
@@ -234,8 +241,9 @@ Con `!s+a`, el audio conserva la duración del video hasta un máximo práctico 
 120 segundos; si el video es más largo, se recortan los primeros 120 segundos. La
 animación visual del sticker usa como máximo los primeros 20 segundos. No hay
 límite de duración de origen: también puedes usar videos largos y el bot solo
-procesa esos primeros segmentos. Los videos admiten hasta 80 MB. Para `!s+a`
-desde un enlace, se descarga el video completo dentro de ese límite y FFmpeg
+procesa esos primeros segmentos. Para `!s` desde un enlace, la fuente puede pesar
+hasta 512 MiB. Para `!s+a`, la fuente tiene un límite de 80 MiB; el bot descarga
+el video completo dentro de ese límite y FFmpeg
 recorta localmente los primeros 120 segundos de audio y 20 segundos de imagen.
 Si `!s+a` no puede extraer audio, avisa y no envía un sticker silencioso.
 
@@ -252,9 +260,9 @@ y las listas no.
 De Pinterest acepta pines de video y de imagen, también los links cortos
 `pin.it`. Los tableros completos no.
 
-El video puede pesar hasta 80MB y no tiene límite de duración de origen. El
-sticker usa los primeros 20 segundos de imagen; con `!s+a`, añade hasta 120
-segundos del audio inicial. WhatsApp no publica un máximo oficial para el audio
+El sticker `!s` desde un enlace usa los primeros 20 segundos de imagen; `!s+a`
+añade hasta 120 segundos del audio inicial y limita la fuente a 80 MiB.
+WhatsApp no publica un máximo oficial para el audio
 de este formato; la compatibilidad puede variar según la versión del cliente.
 
 **Links:** `!s <link>` necesita [yt-dlp](https://github.com/yt-dlp/yt-dlp) para TikTok,
@@ -330,9 +338,8 @@ Para que vaya más rápido:
 
 </details>
 
-# EL NUMERO TIENE QUE ESTAR TODO JUNTO CON CODIGO DE AREA DE PAÍS Y SIN ESPACIOS POR EJEMPLO:
-+502 1234 5678 : (Esto no debe tener espacios)
-+50212345678 : (Así tiene que quedar)
+# El número debe llevar el código de país, sin espacios ni guiones, por ejemplo:
++50212345678
 ## Termux
 
 ### Instalar

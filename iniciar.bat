@@ -94,6 +94,15 @@ if errorlevel 1 (
 
 :loop
 node index.js
+set "BOT_EXIT_CODE=%errorlevel%"
+if "%BOT_EXIT_CODE%"=="42" (
+  echo El plazo de uso terminó. El bot quedó desconectado y no se reiniciará automáticamente.
+  exit /b 42
+)
+if "%BOT_EXIT_CODE%"=="43" (
+  echo El bot se detuvo por un error que requiere revisión manual. Corrige el problema y vuelve a iniciarlo.
+  exit /b 43
+)
 echo El bot se cerró. Reiniciando en 5 s. Cierra la ventana para salir.
 timeout /t 5 /nobreak >nul
 goto loop

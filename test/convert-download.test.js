@@ -61,3 +61,18 @@ test('la conversión detiene una adquisición de stream que no termina', async (
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+test('la conversión destruye un stream que llega después del timeout', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tomp3-stream-'));
+  const stream = new Readable({ read() {} });
+  try {
+    await assert.rejects(downloadMedia({}, 'audio', path.join(dir, 'input.media'), {
+      timeoutMs: 5,
+      downloadContent: async () => new Promise((resolve) => setTimeout(() => resolve(stream), 20)),
+    }), (error) => error.code === 'ETIMEDOUT');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(stream.destroyed, true);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { reserveQuota, installSendLimiter, LARGE_GROUP_PER_HOUR } = require('../utils/sendLimiter');
+const { reserveQuota, installSendLimiter, LARGE_GROUP_PER_HOUR, GLOBAL_PER_HOUR } = require('../utils/sendLimiter');
 const { getSetting, setSetting } = require('../config/settings');
 
 test('las reservas concurrentes respetan el tope horario de grupos grandes', async () => {
@@ -77,6 +77,30 @@ test('revierte la reserva global y del grupo si falla el envío real', async () 
     await sock.sendMessage('audit-large-group@g.us', { text: 'mensaje' });
     assert.equal(quota.all.length, 1);
     assert.equal(quota.largeGroups.get('audit-large-group@g.us').length, 1);
+  } finally {
+    quota.all.length = 0;
+    quota.largeGroups.clear();
+    setSetting('messageLimitEnabled', previousLimit);
+  }
+});
+
+test('la cuota agotada rechaza el envío en vez de resolver silenciosamente', async () => {
+  const previousLimit = getSetting('messageLimitEnabled');
+  const quota = global.__sendQuota;
+  quota.all.length = 0;
+  quota.largeGroups.clear();
+  setSetting('messageLimitEnabled', true);
+  let sent = 0;
+  const sock = {
+    async sendMessage() { sent++; return { key: { id: 'sent' } }; },
+    async relayMessage() { sent++; return { key: { id: 'relayed' } }; },
+  };
+  installSendLimiter(sock);
+  quota.all.push(...Array.from({ length: GLOBAL_PER_HOUR }, () => ({ at: Date.now(), jid: null })));
+  try {
+    await assert.rejects(sock.sendMessage('audit-quota@s.whatsapp.net', { text: 'aviso' }), { code: 'SEND_QUOTA_EXCEEDED' });
+    await assert.rejects(sock.relayMessage('audit-quota@s.whatsapp.net', { conversation: 'aviso' }), { code: 'SEND_QUOTA_EXCEEDED' });
+    assert.equal(sent, 0);
   } finally {
     quota.all.length = 0;
     quota.largeGroups.clear();

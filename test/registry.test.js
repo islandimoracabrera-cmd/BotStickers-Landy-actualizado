@@ -24,7 +24,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 84);
+  assert.equal(commands.size, 85);
   for (const removed of ['!cm1', '!sticker', '!stiker', '!q', '!qc', '!qc2', '!texto', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!stickertoimg', '!s2img', '!1:1', '!1x1', '!square', '!toaudio']) {
     assert.equal(commands.has(removed), false, `${removed} no debe seguir registrado`);
   }
@@ -42,7 +42,7 @@ test('los aliases antiguos con # no están registrados', () => {
 
 test('!comandos está registrado y !cm1 fue eliminado por completo', () => {
   const aliases = new Set(extraPlugin.aliases);
-  for (const command of ['!comandos', '!eliminar', '!fotogp', '!agregar']) {
+  for (const command of ['!comandos', '!eliminar', '!fotogp', '!agregar', '!quiz']) {
     assert.ok(aliases.has(command), `${command} debe quedar registrado`);
   }
   assert.equal(aliases.has('!cm1'), false);
@@ -57,7 +57,7 @@ test('!bh está registrado dentro del plugin exclusivo del dueño', () => {
 test('solo los comandos públicos reciben acceso; los demás y los owner-only requieren reacción de error', () => {
   for (const command of ['!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3', '!grupo', '!admins', '!tagall', '!reglas',
     '!videoinfo', '!video', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta',
-    '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car', '!perfil',
+    '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car', '!quiz', '!perfil',
     '!aventura', '!trabajar', '!inventario', '!toimg', '!mp4', '!recortar', '!tomp3']) {
     assert.ok(PUBLIC_COMMANDS.has(command), `${command} debe estar permitido`);
     assert.equal(shouldReactWithCommandError(command, {}, false), false, `${command} no debe rechazarse`);
@@ -105,11 +105,25 @@ test('!menu y !menú responden en español; !options responde en inglés', async
   assert.equal(english.includes('datos del grupo'), false);
 });
 
+test('!quiz está disponible públicamente, pero sus rondas solo funcionan en grupos', async () => {
+  const replies = [];
+  const sock = { user: { name: 'Owner' } };
+  const reply = async (content) => { replies.push(content); return content; };
+  await extraPlugin.handler({ key: { remoteJid: 'person@test' } }, sock, reply, false, '!quiz');
+  assert.match(replies.at(-1), /solo funciona dentro de un grupo/);
+
+  await extraPlugin.handler({
+    key: { remoteJid: `quiz-registry-${process.pid}@g.us`, participant: 'member@s.whatsapp.net' },
+  }, sock, reply, true, '!quiz A');
+  assert.match(replies.at(-1), /No hay una trivia activa/);
+  assert.ok(PUBLIC_COMMANDS.has('!quiz'));
+});
+
 test('!comandos documenta stickers, descarga, grupo y todos los juegos RPG solicitados', () => {
   const menu = extraPlugin.publicCommandsMenu();
   for (const command of ['!s+a', '!s —', '!dcg <link>', '!grupo —', '!admins —', '!tagall [aviso]', '!reglas —',
     '!videoinfo <link>', '!perfilinfo <link>', '!encuesta <pregunta>', '!recordatorio <tiempo>', '!recordatorios', '!cancelarrecordatorio <id>',
-    '!mp4 —', '!recortar [modo]', '!tomp3 —', '!toimg —', '!ytmp3 <link>', '!s-name', '!verdad', '!reto', '!personalidad',
+    '!mp4 —', '!recortar [modo]', '!tomp3 —', '!toimg —', '!ytmp3 <link>', '!s-name', '!verdad', '!reto', '!personalidad', '!quiz',
     '!parejas / !ship', '!kiss / !slap', '!topkiss / !topslap', '!car 1-5', '!perfil [@usuario]', '!aventura', '!trabajar', '!inventario']) {
     assert.ok(menu.includes(command), `el menú debe describir ${command}`);
   }

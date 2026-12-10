@@ -5,17 +5,26 @@
 `!car` muestra cinco carros disponibles. Cada integrante puede elegir un carro
 una sola vez con `!car 1`, `!car 2`, `!car 3`, `!car 4` o `!car 5`; cada carro
 solo puede ser elegido por una persona. Cuando participan cinco integrantes,
-el bot sortea el carro ganador, actualiza el mensaje durante un minuto y entrega
-20 monedas al integrante que eligió el carro ganador. Después de terminar,
+el bot sortea el carro ganador y publica un solo mensaje con el resultado. Solo
+menciona al ganador y le entrega 20 monedas. Si pasa un minuto sin un nuevo
+voto, cancela la ronda sin etiquetar al grupo. Después de terminar,
 la carrera queda en espera durante 30 minutos por grupo.
+
+## Trivia cooperativa
+
+`!quiz` inicia una pregunta de opción múltiple en el grupo. Cada integrante
+puede votar una vez con `!quiz A`, `!quiz B`, `!quiz C` o `!quiz D`. La ronda
+dura 90 segundos; al cierre se publica la respuesta y el total agregado de
+aciertos. No hay ranking personal ni invitaciones por privado. Los votos se
+guardan solo en memoria durante la ronda y se borran al finalizarla.
 
 El prefijo oficial es `!`. Los aliases antiguos con `#` ya no forman parte de la documentación ni de la configuración recomendada.
 
 ## Información y menús
 
-`!cm1`, `!ping`, `!speedtest`, `!creador` y `!info` son públicos. `!menu`, `!ayuda`, `!help` y todos los comandos `!menu...` solo los puede usar el dueño.
+`!comandos` es el menú público y cada integrante puede usarlo una vez por hora. `!ping`, `!speedtest`, `!creador`, `!info`, `!menu`, `!ayuda`, `!help` y los comandos `!menu...` están restringidos al dueño.
 
-`!cm1` muestra los comandos que pueden usar los integrantes del grupo. Cada usuario puede ejecutarlo una vez cada hora; el límite se guarda para no reiniciarse al reiniciar el bot.
+`!comandos` muestra los comandos disponibles para integrantes. El límite horario se conserva al reiniciar el bot.
 
 ## Perfil, RPG y minijuegos
 
@@ -23,6 +32,7 @@ Todos los integrantes del grupo pueden usar los minijuegos; no necesitan `!stick
 
 - `!perfil` o `!perfil @usuario`: muestra foto pública, nombre, número, usuario etiquetado, XP (mensajes enviados en el grupo), monedas e inventario contado.
 - `!aventura`, `!trabajar`, `!inventario`.
+- `!quiz` inicia una ronda de trivia cooperativa.
 - `!verdad`, `!reto`, `!personalidad`, `!parejas`, `!ship`, `!kiss`, `!slap`, `!topkiss`, `!topslap`.
 - `!parejas` y `!ship` eligen dos integrantes distintos al azar, los mencionan y muestran una relación aleatoria de amigos o novios con porcentaje aleatorio.
 - Cada quinta ejecución de `!trabajar` entrega un objeto emoji y lo guarda en el inventario.
@@ -37,6 +47,8 @@ administrador para ejecutar cambios del grupo.
 
 `!sacar @integrante` solo lo puede usar el dueño. El bot debe ser administrador del grupo.
 
+`!antilink` puede borrar el mensaje con enlace si el bot es administrador y tiene permiso para eliminarlo. Si no puede borrarlo, publica un aviso. El aviso está limitado a uno por grupo cada 60 segundos.
+
 `!newactivar` y `!newdesactivar` solo los puede usar el dueño dentro del grupo. Con `!newactivar`, cada nuevo integrante recibe una bienvenida con su mención, nombre visible, número de teléfono cuando WhatsApp lo permite, usuario etiquetado y foto pública si está disponible. `!newdesactivar` apaga esta función para ese grupo.
 
 ## Stickers y conversiones
@@ -47,9 +59,12 @@ Los integrantes pueden usar `!s` y `!s+a` siempre. Estas funciones permanecen ac
 
 ## Descargas
 
-`!dcg <link> <duración>` es el único comando para descargar videos. Acepta
+`!dcg <link> [duración]` es el único comando para descargar videos. Acepta
 duraciones como `5 s`, `20 minutos`, `todo` o `completo` y conserva la mejor
-calidad/resolución disponible. `!ytmp3` se mantiene para audio solamente.
+calidad/resolución disponible. Sin duración descarga el video completo. La
+descarga y normalización usan como máximo 2 GiB de espacio temporal; WhatsApp
+puede rechazar archivos demasiado grandes para enviarlos. `!ytmp3` se mantiene
+para audio solamente y solo acepta los sitios admitidos.
 
 En Termux, `start.sh` intenta instalar automáticamente `yt-dlp` e `instaloader`.
 Si falla, ejecuta `pkg install -y yt-dlp python` y luego
@@ -94,4 +109,4 @@ El saludo diario se intenta desde las 8:00 AM hasta antes del mediodía, usando 
 
 No se incluyen comandos de ventas, facturas, catálogos ni archivos de ventas.
 
-Durante una acción lenta el bot reacciona una vez con `⏳`; al terminar reacciona con `✅` o `❌` si falla. No se editan mensajes ni se anima la carga.
+Durante una acción lenta el bot envía `Cargando…` y reacciona una vez con `⏳`. Al terminar edita ese mensaje a `Listo.` y reacciona con `✅`; si falla, reacciona con `❌`.

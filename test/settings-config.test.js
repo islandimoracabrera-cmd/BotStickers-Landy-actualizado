@@ -55,3 +55,16 @@ test('no oculta JSON corrupto ni estructuras de ajustes inválidas', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('rechaza tipos inválidos en interruptores de seguridad y disponibilidad', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'settings-config-'));
+  const file = path.join(dir, 'settings.json');
+  try {
+    for (const name of ['groups', 'private', 'rateLimit', 'messageLimitEnabled']) {
+      fs.writeFileSync(file, JSON.stringify({ [name]: 'false' }));
+      assert.throws(() => loadSettings(file), new RegExp(`${name} debe ser booleano`));
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

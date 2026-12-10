@@ -39,6 +39,24 @@ function unwrapMessage(m) {
   return m;
 }
 
+function getStickerTarget(message) {
+  const content = unwrapMessage(message?.message);
+  if (content?.stickerMessage) return { ...message, message: content };
+
+  const context = content?.extendedTextMessage?.contextInfo;
+  const quoted = unwrapMessage(context?.quotedMessage);
+  if (!quoted?.stickerMessage) return null;
+  return {
+    key: {
+      remoteJid: message.key.remoteJid,
+      id: context.stanzaId,
+      fromMe: false,
+      participant: context.participant,
+    },
+    message: quoted,
+  };
+}
+
 function getMessageContent(message) {
   const m = unwrapMessage(message?.message);
   if (!m) return '';
@@ -60,4 +78,4 @@ function filepathTemp(prefix, ext = '.tmp') {
   return path.join(dir, name);
 }
 
-module.exports = { sendReaction, getReactionState, getMessageContent, unwrapMessage, filepathTemp };
+module.exports = { sendReaction, getReactionState, getMessageContent, unwrapMessage, getStickerTarget, filepathTemp };

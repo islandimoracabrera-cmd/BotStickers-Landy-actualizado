@@ -8,9 +8,9 @@ Qué hace
 
 - Se conecta a tu WhatsApp como dispositivo vinculado, igual que
   WhatsApp Web.
-- Responde a comandos autorizados como !s, !s+a, !toimg, !mp4,
-  !recortar, !s-name y los del dueño. El saludo diario solo se envía si
-  el dueño activa !saludo on.
+- Responde a comandos autorizados. Puede enviar bienvenidas, despedidas,
+  saludos diarios y entregas programadas si el dueño activa esas funciones;
+  no publica estados por su cuenta.
 - Los comandos del dueño (!grupos, !privado, !limite, !stickers,
   !descargas, !saludo, !listagrupos, !permitir, !quitar y !sacar) solo
   funcionan con tu número personal. Si otra persona los
@@ -21,8 +21,10 @@ Qué hace
 
 Qué no hace
 
-- No manda tus datos, fotos ni mensajes a otros servidores.
-- No lee tus contactos ni los archivos del teléfono.
+- No sube tus archivos a un servicio propio de análisis o almacenamiento.
+  Al crear stickers desde enlaces, contacta el sitio de origen; también
+  se conecta a WhatsApp y consulta GitHub para las comprobaciones descritas abajo.
+- No lee la agenda del teléfono ni archivos ajenos a la carpeta del bot.
 - No pide contraseñas ni datos de pago.
 
 
@@ -33,7 +35,8 @@ A qué se conecta
 - start.sh detecta yt-dlp e instaloader y, en Termux, intenta instalarlos
   automáticamente desde pkg y pip. Si falla, muestra el comando manual.
 - Cuando arranca, consulta en GitHub cuál es la versión actual de
-  WhatsApp Web. Después solo habla con WhatsApp.
+  WhatsApp Web y revisa si hay una versión nueva del bot. Solo descarga
+  la actualización si el dueño la acepta; después se conecta a WhatsApp.
 - Al iniciarlo, revisa en GitHub si hay una versión nueva del bot. Solo
   la descarga si tú aceptas.
 - Si alguien usa !s <link>, el bot baja ese video del sitio del link
@@ -66,7 +69,8 @@ Cosas a tener en cuenta
   bot deja de responder en chats privados, y con "!permitir" puedes
   dejarlo solo en los grupos que elijas.
 - Escribe bien tu número de dueño. La persona que tenga ese número
-  puede usar el bot sin límites y manejar sus comandos.
+  puede manejar los comandos del dueño y no tiene límites individuales;
+  el límite global de 20 stickers por minuto sigue activo.
 - Publicar el número del bot es un riesgo. Si mucha gente le escribe,
   el bot manda muchos mensajes seguidos, y WhatsApp puede tomarlo como
   spam y bloquear el número. Si además algunas personas lo reportan,
