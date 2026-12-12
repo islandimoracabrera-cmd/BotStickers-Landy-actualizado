@@ -32,6 +32,7 @@ const tiktokProfile = 'https://www.tiktok.com/@creator';
   assert.equal(invocation.bin, '/usr/bin/yt-dlp');
   assert.ok(invocation.args.includes('--no-cookies'));
   assert.ok(invocation.args.includes('--skip-download'));
+  assert.ok(invocation.args.includes('--ignore-no-formats-error'), 'la consulta de metadatos debe funcionar aunque no haya formatos descargables');
   assert.ok(invocation.args.includes('--no-playlist'));
   assert.ok(!invocation.args.some((arg) => /cookie|browser/i.test(arg) && arg !== '--no-cookies'));
   assert.equal(isProfileUrl(tiktokProfile), true);

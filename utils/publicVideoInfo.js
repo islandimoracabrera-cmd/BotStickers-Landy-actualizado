@@ -44,7 +44,7 @@ async function extractPublicMetadata(value, options = {}) {
   const profileLink = isProfileUrl(normalizedUrl);
   const args = [
     '--ignore-config', '--no-cookies', '--no-warnings', '--no-progress',
-    '--socket-timeout', '15', '--dump-single-json', '--skip-download',
+    '--socket-timeout', '15', '--dump-single-json', '--skip-download', '--ignore-no-formats-error',
     ...(profileLink ? ['--flat-playlist', '--playlist-end', '1'] : ['--no-playlist']),
     '--', normalizedUrl,
   ];
