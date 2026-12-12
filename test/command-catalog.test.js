@@ -34,4 +34,8 @@ test('las versiones española e inglesa contienen todos los comandos y marcan lo
   assert.match(es, /solo quien inició la acción/);
   assert.match(en, /Owner only/);
   assert.match(en, /action initiator only/);
+  assert.match(es, /│ ✦ ![^\n]+\n│   < · · · · · · · · >\n│ ✦ !/);
+  assert.match(en, /│ ✦ ![^\n]+\n│   < · · · · · · · · >\n│ ✦ !/);
+  assert.equal(es.includes('  !'), false, 'los comandos ya no deben amontonarse en una misma línea');
+  assert.equal(en.includes('  !'), false, 'commands should not be crowded on the same line');
 });

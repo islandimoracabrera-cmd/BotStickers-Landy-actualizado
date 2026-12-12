@@ -71,7 +71,11 @@ function formatCommandCatalog(language = 'es') {
     const entries = commands.filter(({ permission }) => permission === id).map(({ command }) => command);
     if (!entries.length) continue;
     const label = PERMISSION_LABELS[id][language === 'en' ? 'en' : 'es'];
-    lines.push(`│ *${label}:* ${entries.join('  ')}`);
+    lines.push(`│ *${label}:*`);
+    entries.forEach((command, index) => {
+      lines.push(`│ ✦ ${command}`);
+      if (index < entries.length - 1) lines.push('│   < · · · · · · · · >');
+    });
   }
   lines.push('╰──────────────❦');
   return lines.join('\n');

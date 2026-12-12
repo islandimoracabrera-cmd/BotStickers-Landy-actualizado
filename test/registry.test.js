@@ -149,10 +149,14 @@ test('!menú incluye el catálogo completo con permisos y contexto para comandos
     'Públicos', 'Admin del grupo', 'Solo dueño', 'En el grupo; solo quien inició la acción', 'Dueño + admin del grupo + bot admin; confirmar',
   ]) assert.ok(menu.includes(entry), `el menú completo debe indicar ${entry}`);
   const catalog = menu.slice(menu.indexOf('TODOS LOS COMANDOS REGISTRADOS'));
-  const adminConfirmations = catalog.split('\n').find((line) => line.includes('*Dueño + admin del grupo + bot admin; confirmar:*'));
-  const groupAction = catalog.split('\n').find((line) => line.includes('*En el grupo; solo quien inició la acción:*'));
-  assert.ok(adminConfirmations?.includes('!eliminar') && adminConfirmations.includes('!sacar'));
-  assert.ok(groupAction?.includes('!confirmar') && groupAction.includes('!cancelarconfirmacion'));
+  const catalogLines = catalog.split('\n');
+  assert.ok(catalogLines.includes('│ *Dueño + admin del grupo + bot admin; confirmar:*'));
+  assert.ok(catalogLines.includes('│ *En el grupo; solo quien inició la acción:*'));
+  for (const command of ['!eliminar', '!sacar', '!confirmar', '!cancelarconfirmacion']) {
+    assert.ok(catalogLines.includes(`│ ✦ ${command}`), `el catálogo debe mostrar ${command} en su propia línea`);
+  }
+  assert.match(catalog, /│ ✦ !eliminar\n│   < · · · · · · · · >\n│ ✦ !fotogp/);
+  assert.match(menu, /│ ✦ !grupo — datos del grupo\n│   < · · · · · · · · >\n│ ✦ !admins/);
 });
 
 test('el código solo se pide cuando Baileys ya entregó el evento QR', () => {

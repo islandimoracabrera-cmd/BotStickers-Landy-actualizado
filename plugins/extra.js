@@ -110,7 +110,21 @@ function ownerDisplayName(sock) {
   return jidNumber(sock?.user?.id) || 'la cuenta del bot';
 }
 
-const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━━━━━╮
+function spaceOutMenuCommands(text) {
+  const lines = text.split('\n');
+  const spaced = [];
+  lines.forEach((line, index) => {
+    spaced.push(line);
+    if (!/^│ ✦ !/.test(line)) return;
+    const nextLine = lines[index + 1] || '';
+    if (nextLine !== '│   < · · · · · · · · >' && !nextLine.startsWith('╰')) {
+      spaced.push('│   < · · · · · · · · >');
+    }
+  });
+  return spaced.join('\n');
+}
+
+const menu = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━━━━━━━━━━━━╮
 │      *BOT DE ${ownerName}*      │
 │       *MENÚ COMPLETO*    │
 ╰━━━━━━━━━━━━━━━━━━━━╯
@@ -225,8 +239,8 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 │ Usa *!comandos* para ver los comandos públicos. │
 ╰━━━━━━━━━━━━━━━━━━━━╯
 
-${formatCommandCatalog('es')}`;
-const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━━━━━━━━╮
+${formatCommandCatalog('es')}`);
+const menuEnglish = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━━━━━━━━━━━━╮
 │       *BOT OF ${ownerName}*       │
 │          *FULL MENU*         │
 ╰━━━━━━━━━━━━━━━━━━━━╯
@@ -336,7 +350,7 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 │ Use *!comandos* to view public commands. │
 ╰━━━━━━━━━━━━━━━━━━━━╯
 
-${formatCommandCatalog('en')}`;
+${formatCommandCatalog('en')}`);
 
 const menus = {
   '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !ajustesgrupo\n│ !eliminar — responder al mensaje\n│ !fotogp — adjuntar/responder a imagen\n│ !agregar +códigoPaísNúmero\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n│ !confirmar <código> / !cancelarconfirmacion\n╰───────────',
