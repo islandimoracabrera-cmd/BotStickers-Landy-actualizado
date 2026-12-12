@@ -371,7 +371,9 @@ Instala Termux desde [F-Droid](https://f-droid.org/packages/com.termux/),
 y escribe:
 
 ```bash
-pkg update -y && pkg upgrade -y && pkg install -y git && git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado ~/BotStickers-Landy-actualizado && cd ~/BotStickers-Landy-actualizado && bash start.sh
+pkg update -y && pkg upgrade -y && pkg install -y git nodejs-lts ffmpeg
+git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado.git "$HOME/BotStickers-Landy-actualizado"
+cd "$HOME/BotStickers-Landy-actualizado" && bash start.sh
 ```
 
 La primera vez instala todo lo necesario y te pregunta cómo vincular el
@@ -393,8 +395,10 @@ Presiona `CTRL` + `C` para actualizar y volver a conectar el bot sin cerrar
 Termux. Cuando pregunte por la vigencia, escribe 1–1000 para cambiarla, presiona
 Enter para mantenerla o escribe `salir` para detener el bot sin reconectarlo.
 
-Si Android cerró Termux y el bot sigue respondiendo aunque ya no ves su
-sesión, apágalo con:
+Para detener solo una instancia, vuelve a su sesión de Termux, presiona `Ctrl+C`
+y escribe `salir` cuando pregunte si debe reiniciarse. El siguiente comando
+detiene todas las copias que estén corriendo; úsalo solo si quieres apagar todos
+los bots:
 
 ```bash
 pkill -f start.sh; pkill -f "node index.js"
@@ -430,11 +434,47 @@ actualizar, intenta reiniciar la versión instalada sin descartar cambios locale
 Si falla la instalación de dependencias, revisa el mensaje y vuelve a iniciar
 con `bash start.sh` cuando se resuelva.
 
+Si el bot está detenido, puedes actualizarlo manualmente desde su carpeta:
+
+```bash
+cd "$HOME/BotStickers-Landy-actualizado" && git pull --ff-only origin main && npm install --omit=dev --no-audit --no-fund && bash start.sh
+```
+
 Si hay cambios locales, falta conexión a Internet o GitHub no está disponible,
 el bot conserva esos archivos y vuelve a iniciar con la versión ya instalada.
 
 No pierdes la sesión ni tus ajustes: la carpeta `baileys_auth_info`,
 `config/owners.json` y `config/settings.json` no se tocan al actualizar.
+
+### Crear un segundo, tercer o más bots
+
+Cada bot debe vivir en una carpeta separada y tener una sesión de WhatsApp
+propia. Usa un número distinto por instancia. No copies carpetas de sesión ni
+ajustes de la primera instalación. Varias copias del mismo número pueden
+duplicar respuestas o reemplazar la conexión.
+
+Segundo bot:
+
+```bash
+git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado.git "$HOME/BotStickers-Landy-2" && cd "$HOME/BotStickers-Landy-2" && bash start.sh
+```
+
+Tercer bot:
+
+```bash
+git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado.git "$HOME/BotStickers-Landy-3" && cd "$HOME/BotStickers-Landy-3" && bash start.sh
+```
+
+Para cada bot adicional, cambia el número por uno que aún no uses:
+
+```bash
+N=4
+DIR="$HOME/BotStickers-Landy-$N"
+git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado.git "$DIR" && cd "$DIR" && bash start.sh
+```
+
+Al actualizar, repite el comando de actualización dentro de cada carpeta,
+cambiando `BotStickers-Landy-actualizado` por el nombre de esa instancia.
 
 ### Error 440 o problemas de conexión
 

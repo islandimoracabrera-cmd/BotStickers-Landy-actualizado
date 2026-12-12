@@ -21,6 +21,38 @@ cd BotStickers-Landy-actualizado
 
 El repositorio es público; no necesitas autenticación para clonarlo. También puedes descargar el ZIP desde GitHub y descomprimirlo en Termux.
 
+## Crear una segunda, tercera o más instancias
+
+Cada copia necesita su propia carpeta y su propia sesión de WhatsApp. Usa un
+número diferente para cada bot y no copies `baileys_auth_info`, `config`, `data`
+ni `logs` de la primera carpeta. Si conectas varias copias del mismo número a
+los mismos grupos, pueden responder duplicado o reemplazarse la conexión.
+
+Para crear el segundo bot:
+
+```bash
+git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado.git "$HOME/BotStickers-Landy-2"
+cd "$HOME/BotStickers-Landy-2" && bash start.sh
+```
+
+Para crear el tercero:
+
+```bash
+git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado.git "$HOME/BotStickers-Landy-3"
+cd "$HOME/BotStickers-Landy-3" && bash start.sh
+```
+
+Para cada bot adicional, cambia `4` por un número que aún no uses:
+
+```bash
+N=4
+DIR="$HOME/BotStickers-Landy-$N"
+git clone https://github.com/islandimoracabrera-cmd/BotStickers-Landy-actualizado.git "$DIR" && cd "$DIR" && bash start.sh
+```
+
+Completa el vínculo de WhatsApp y el número del dueño al iniciar cada copia.
+Deja cada instancia en su propia carpeta y ejecútala desde esa carpeta.
+
 ## Instalar y arrancar
 
 ```bash
@@ -110,12 +142,27 @@ Concede a Termux permiso de batería sin restricciones desde los ajustes de Andr
 termux-wake-lock
 ```
 
-Para detenerlo, presiona `Ctrl+C`. Para volver a iniciarlo:
+Para detener solo esta instancia, presiona `Ctrl+C` y escribe `salir` cuando el
+script pregunte si quieres reiniciarla. Para volver a iniciarla después:
 
 ```bash
 cd ~/BotStickers-Landy-actualizado
 bash start.sh
 ```
+
+## Actualizar una instancia
+
+Si el bot está abierto en una terminal interactiva, `Ctrl+C` activa la búsqueda
+de actualizaciones y el reinicio de esa misma copia. También puedes detener esa
+instancia y actualizarla manualmente. Reemplaza `BotStickers-Landy-actualizado`
+por `BotStickers-Landy-2`, `BotStickers-Landy-3` u otra carpeta:
+
+```bash
+cd "$HOME/BotStickers-Landy-actualizado" && git pull --ff-only origin main && npm install --omit=dev --no-audit --no-fund && bash start.sh
+```
+
+Repite la actualización por separado en cada carpeta. No ejecutes dos procesos
+desde la misma carpeta; cada copia guarda su propia sesión y ajustes.
 
 ## Iniciar automáticamente al encender Android (opcional)
 
