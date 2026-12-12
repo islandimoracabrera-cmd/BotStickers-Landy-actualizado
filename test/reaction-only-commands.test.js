@@ -9,6 +9,7 @@ const {
 } = require('../utils/reactionOnlyCommands');
 const {
   suppressGroupAction,
+  clearSuppressedGroupAction,
   consumeSuppressedGroupAction,
 } = require('../utils/groupActionSuppression');
 
@@ -38,4 +39,13 @@ test('los eventos de entrada/salida provocados por comandos se suprimen una sola
   assert.equal(suppressGroupAction(jid, participant, 'remove'), true);
   assert.equal(consumeSuppressedGroupAction(jid, participant, 'remove'), true);
   assert.equal(consumeSuppressedGroupAction(jid, participant, 'remove'), false);
+});
+
+test('una supresión de grupo se puede retirar si WhatsApp rechaza la acción', () => {
+  const jid = 'suppression-clear-test@g.us';
+  const participant = '50222222222@s.whatsapp.net';
+  assert.equal(suppressGroupAction(jid, participant, 'remove'), true);
+  assert.equal(clearSuppressedGroupAction(jid, participant, 'remove'), true);
+  assert.equal(consumeSuppressedGroupAction(jid, participant, 'remove'), false);
+  assert.equal(clearSuppressedGroupAction(jid, participant, 'remove'), false);
 });

@@ -24,7 +24,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 85);
+  assert.equal(commands.size, 90);
   for (const removed of ['!cm1', '!sticker', '!stiker', '!q', '!qc', '!qc2', '!texto', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!stickertoimg', '!s2img', '!1:1', '!1x1', '!square', '!toaudio']) {
     assert.equal(commands.has(removed), false, `${removed} no debe seguir registrado`);
   }
@@ -42,7 +42,7 @@ test('los aliases antiguos con # no están registrados', () => {
 
 test('!comandos está registrado y !cm1 fue eliminado por completo', () => {
   const aliases = new Set(extraPlugin.aliases);
-  for (const command of ['!comandos', '!eliminar', '!fotogp', '!agregar', '!quiz']) {
+  for (const command of ['!comandos', '!eliminar', '!fotogp', '!agregar', '!quiz', '!confirmar', '!cancelarconfirmacion']) {
     assert.ok(aliases.has(command), `${command} debe quedar registrado`);
   }
   assert.equal(aliases.has('!cm1'), false);
@@ -55,7 +55,7 @@ test('!bh está registrado dentro del plugin exclusivo del dueño', () => {
 });
 
 test('solo los comandos públicos reciben acceso; los demás y los owner-only requieren reacción de error', () => {
-  for (const command of ['!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3', '!grupo', '!admins', '!tagall', '!reglas',
+  for (const command of ['!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3', '!grupo', '!admins', '!tagall', '!reglas', '!confirmar', '!cancelarconfirmacion',
     '!videoinfo', '!video', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta',
     '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car', '!quiz', '!perfil',
     '!aventura', '!trabajar', '!inventario', '!toimg', '!mp4', '!recortar', '!tomp3']) {
@@ -132,6 +132,27 @@ test('!comandos documenta stickers, descarga, grupo y todos los juegos RPG solic
   for (const privateCommand of ['!activar', '!eliminar', '!fotogp', '!agregar', '!subir tiktok']) {
     assert.equal(menu.includes(privateCommand), false, `${privateCommand} no debe figurar en el menú público`);
   }
+});
+
+test('!menú incluye el catálogo completo con permisos y contexto para comandos públicos y privados', async () => {
+  const reply = [];
+  await extraPlugin.handler(
+    { key: { remoteJid: 'menu-permissions@test' } },
+    { user: { name: 'Owner' } },
+    async (content) => { reply.push(content); return { text: content }; },
+    false,
+    '!menú',
+  );
+  const menu = reply[0];
+  for (const entry of [
+    '!ajustesgrupo', '!acertijo', '!bingo', '!confirmar', '!cancelarconfirmacion', '!sacar',
+    'Públicos', 'Admin del grupo', 'Solo dueño', 'En el grupo; solo quien inició la acción', 'Dueño + admin del grupo + bot admin; confirmar',
+  ]) assert.ok(menu.includes(entry), `el menú completo debe indicar ${entry}`);
+  const catalog = menu.slice(menu.indexOf('TODOS LOS COMANDOS REGISTRADOS'));
+  const adminConfirmations = catalog.split('\n').find((line) => line.includes('*Dueño + admin del grupo + bot admin; confirmar:*'));
+  const groupAction = catalog.split('\n').find((line) => line.includes('*En el grupo; solo quien inició la acción:*'));
+  assert.ok(adminConfirmations?.includes('!eliminar') && adminConfirmations.includes('!sacar'));
+  assert.ok(groupAction?.includes('!confirmar') && groupAction.includes('!cancelarconfirmacion'));
 });
 
 test('el código solo se pide cuando Baileys ya entregó el evento QR', () => {
@@ -215,7 +236,10 @@ test('!bienvenida on publica el perfil completo del nuevo miembro y off la desac
   const sent = [];
   const sock = {
     async groupMetadata() {
-      return { participants: [{ id: memberJid, phoneNumber: '15551234567', name: 'Nuevo integrante' }] };
+      return { participants: [
+        { id: '15550000000@s.whatsapp.net', admin: 'admin' },
+        { id: memberJid, phoneNumber: '15551234567', name: 'Nuevo integrante' },
+      ] };
     },
     async onWhatsApp() { return []; },
     async fetchStatus() { return { status: 'Aquí estoy' }; },

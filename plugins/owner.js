@@ -1,13 +1,84 @@
 const logger = require('../utils/logger');
 const { getSetting, setSetting, allowGroup, removeGroup } = require('../config/settings');
-const { suppressGroupAction } = require('../utils/groupActionSuppression');
-const { sendReaction } = require('../utils/common');
+const { suppressGroupAction, clearSuppressedGroupAction } = require('../utils/groupActionSuppression');
+const { sendReaction, unwrapMessage } = require('../utils/common');
+const { normalizeJid } = require('../utils/jid');
+const { groupActionConfirmations } = require('../utils/groupActionConfirmation');
 
 const pendingLimitConfirmation = new Map();
 const pendingHistoryClear = new Map();
 const HISTORY_CLEAR_CONFIRMATION_TTL_MS = 2 * 60 * 1000;
 const HISTORY_CLEAR_GROUP_DELAY_MS = 200;
 const LIMIT_WARNING = '⚠️ Desactivar el límite permite que el bot envíe mensajes sin el tope antispam. El spam puede provocar restricciones o el baneo de la cuenta de WhatsApp. Esta acción queda bajo la responsabilidad del dueño.\n\n¿Seguro que quieres desactivar el limitador? Responde exactamente: !límites no / !límites si';
+
+function idsOf(value) {
+  if (typeof value === 'string') return [value].map(normalizeJid);
+  return ['id', 'jid', 'lid', 'phoneNumber', 'pn'].map((key) => value?.[key])
+    .filter((jid) => typeof jid === 'string' && jid.includes('@')).map(normalizeJid);
+}
+
+function participantFor(metadata, jid) {
+  const targetIds = new Set(idsOf(jid));
+  return (metadata?.participants || []).find((participant) => idsOf(participant).some((id) => targetIds.has(id)));
+}
+
+function hasSuccessfulParticipantsUpdate(results) {
+  if (!Array.isArray(results) || results.length === 0) return false;
+  for (let index = 0; index < results.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(results, index)) return false;
+    if (String(results[index]?.status) !== '200') return false;
+  }
+  return true;
+}
+
+function actorIds(message) {
+  const key = message?.key || {};
+  return [...new Set([key.participant, key.participantAlt, key.participantPn, key.participantLid]
+    .filter(Boolean).map(normalizeJid))];
+}
+
+function botIds(sock) {
+  return [...new Set([sock?.user?.id, sock?.user?.lid, sock?.user?.jid].filter(Boolean).map(normalizeJid))];
+}
+
+async function groupPermissions(sock, jid, message) {
+  if (typeof sock.groupMetadata !== 'function') return { ok: false, reason: 'metadata' };
+  let metadata;
+  try { metadata = await sock.groupMetadata(jid); } catch { return { ok: false, reason: 'metadata' }; }
+  if (!metadata) return { ok: false, reason: 'metadata' };
+  const sender = new Set(actorIds(message));
+  const bot = new Set(botIds(sock));
+  const admins = (metadata.participants || []).filter((participant) => participant?.admin);
+  const actorAdmin = admins.some((participant) => idsOf(participant).some((id) => sender.has(id)));
+  const botAdmin = admins.some((participant) => idsOf(participant).some((id) => bot.has(id)));
+  return { ok: true, metadata, actorAdmin, botAdmin };
+}
+
+function confirmationText(request) {
+  return `Acción preparada: ${request.description || request.action}${request.target ? `\nObjetivo: ${request.target}` : ''}\n\nPara ejecutarla, escribe !confirmar ${request.code} en este grupo dentro de 2 minutos. Solo quien inició la acción puede confirmarla. Usa !cancelarconfirmacion para cancelarla.`;
+}
+
+async function prepareGroupAction(sock, reply, message, isGroup, action, target, description, execute) {
+  if (!isGroup) return reply(`${action} solo funciona dentro del grupo afectado.`);
+  const jid = message.key.remoteJid;
+  const permission = await groupPermissions(sock, jid, message);
+  if (!permission.ok) return reply('No pude consultar los administradores del grupo. No se preparó ninguna acción.');
+  if (!permission.actorAdmin) return reply('Solo un administrador del grupo puede preparar esta acción.');
+  if (!permission.botAdmin) return reply('El bot debe ser administrador del grupo para ejecutar esta acción.');
+  const actorJid = actorIds(message)[0];
+  const request = groupActionConfirmations.request({
+    groupJid: jid, actorJid, action, target, description,
+    execute: async (context, pending) => {
+      const latest = await groupPermissions(context.sock, jid, context.message);
+      if (!latest.ok) throw new Error('No se pudieron consultar los permisos actuales del grupo.');
+      if (!latest.actorAdmin) throw new Error('Quien inició la acción ya no es administrador del grupo.');
+      if (!latest.botAdmin) throw new Error('El bot ya no es administrador del grupo.');
+      return execute(context, pending, latest.metadata);
+    },
+  });
+  if (!request.ok) return reply(request.message);
+  return reply(confirmationText({ ...request, description, target }));
+}
 
 function participatingGroupIds(groups) {
   return [...new Set(Object.entries(groups || {})
@@ -157,27 +228,39 @@ async function remove(sock, reply, message, isGroup, arg) {
 }
 
 async function removeMember(sock, reply, message, isGroup, body) {
-  if (!isGroup) return;
-  const context = message.message?.extendedTextMessage?.contextInfo;
-  const mentioned = context?.mentionedJid?.[0];
-  const raw = body.trim().slice('!sacar'.length).trim();
-  const number = raw.replace(/\D/g, '');
-  const target = mentioned || (number.length >= 8 && number.length <= 15 ? `${number}@s.whatsapp.net` : null);
-  if (!target) return;
-  try {
-    const jid = message.key.remoteJid;
-    suppressGroupAction(jid, target, 'remove');
-    const results = await sock.groupParticipantsUpdate(jid, [target], 'remove');
-    if (results?.some((result) => String(result.status) !== '200')) {
-      logger.warn(`!sacar no pudo retirar ${target} de ${jid}: ${JSON.stringify(results)}`);
+  const cmd = '!sacar';
+  if (!isGroup) return reply(`${cmd} solo funciona dentro del grupo afectado.`);
+  const target = mentionedTarget(message, body, cmd);
+  if (!target) return reply('Uso: !sacar @usuario o !sacar <número con código de país>.');
+  const permission = await groupPermissions(sock, message.key.remoteJid, message);
+  if (!permission.ok) return reply('No pude consultar los administradores del grupo. No se preparó ninguna acción.');
+  const member = participantFor(permission.metadata, target);
+  if (!member) return reply('Ese integrante no aparece en la lista actual del grupo. No se preparó ninguna acción.');
+  const targetJid = member.id || member.jid || member.lid || target;
+  if (botIds(sock).includes(normalizeJid(targetJid))) return reply('No puedes usar !sacar para retirar la cuenta del bot.');
+  return prepareGroupAction(sock, reply, message, isGroup, cmd, targetJid, 'Retirar al integrante indicado del grupo', async ({ sock: currentSock }, pending, latest) => {
+    const currentMember = participantFor(latest, pending.target);
+    if (!currentMember) throw new Error('La persona ya no aparece en el grupo.');
+    const currentTarget = currentMember.id || currentMember.jid || currentMember.lid || pending.target;
+    if (botIds(currentSock).includes(normalizeJid(currentTarget))) throw new Error('No puedes retirar la cuenta del bot.');
+    suppressGroupAction(message.key.remoteJid, currentTarget, 'remove');
+    try {
+      const results = await currentSock.groupParticipantsUpdate(message.key.remoteJid, [currentTarget], 'remove');
+      if (!hasSuccessfulParticipantsUpdate(results)) {
+        throw new Error('WhatsApp rechazó la solicitud de retiro.');
+      }
+      return `Integrante retirado del grupo: @${String(currentTarget).split('@')[0]}.`;
+    } catch (error) {
+      clearSuppressedGroupAction(message.key.remoteJid, currentTarget, 'remove');
+      throw error;
     }
-  } catch (e) {
-    logger.error(`Error en !sacar: ${e?.stack || e}`);
-  }
+  });
 }
 
 function mentionedTarget(message, body, command) {
-  const context = message.message?.extendedTextMessage?.contextInfo;
+  const own = unwrapMessage(message?.message);
+  const context = own?.extendedTextMessage?.contextInfo
+    || Object.values(own || {}).find((value) => value?.contextInfo)?.contextInfo;
   const mentioned = context?.mentionedJid?.[0];
   const raw = body.trim().slice(command.length).trim();
   const number = raw.replace(/\D/g, '');
@@ -187,38 +270,67 @@ function mentionedTarget(message, body, command) {
 async function groupAdminCommand(sock, reply, message, isGroup, body, cmd) {
   if (!isGroup) return reply(`${cmd} solo funciona dentro de un grupo.`);
   const jid = message.key.remoteJid;
-  try {
-    if (cmd === '!cerrarchat') {
-      await sock.groupSettingUpdate(jid, 'announcement');
-      return reply('Listo. Solo los administradores pueden escribir en el grupo.');
-    }
-    if (cmd === '!abrirchat') {
-      await sock.groupSettingUpdate(jid, 'not_announcement');
-      return reply('Listo. Todos los integrantes pueden escribir nuevamente.');
-    }
-    if (cmd === '!nombregp') {
-      const name = body.trim().slice(cmd.length).trim();
-      if (!name || name.length > 100) return reply(`Uso: ${cmd} <nuevo nombre de grupo>`);
-      await sock.groupUpdateSubject(jid, name);
-      return reply(`Nombre del grupo actualizado a: ${name}`);
-    }
-    if (cmd === '!promover' || cmd === '!degradar') {
-      const target = mentionedTarget(message, body, cmd);
-      if (!target) return reply(`Menciona al integrante: ${cmd} @usuario`);
-      await sock.groupParticipantsUpdate(jid, [target], cmd === '!promover' ? 'promote' : 'demote');
-      return sock.sendMessage(jid, {
-        text: `${cmd === '!promover' ? 'Administrador añadido' : 'Administrador retirado'}: @${target.split('@')[0]}`,
-        mentions: [target],
-      }, { quoted: message });
-    }
-    if (cmd === '!linkgrupo') {
+  const permission = await groupPermissions(sock, jid, message);
+  if (!permission.ok) return reply('No pude consultar los administradores del grupo. No se ejecutó ninguna acción.');
+  if (!permission.actorAdmin) return reply('Solo un administrador del grupo puede usar este comando.');
+  if (!permission.botAdmin) return reply('El bot debe ser administrador del grupo para usar este comando.');
+
+  if (cmd === '!linkgrupo') {
+    try {
       const code = await sock.groupInviteCode(jid);
       return reply(`Enlace del grupo:\nhttps://chat.whatsapp.com/${code}`);
+    } catch (error) {
+      logger.warn(`!linkgrupo falló en ${jid}: ${error?.message || error}`);
+      return reply('No pude obtener el enlace del grupo. Revisa los permisos del bot.');
     }
-  } catch (e) {
-    logger.error(`Error en ${cmd}: ${e?.stack || e}`);
-    return reply('No pude completar la acción. Asegúrate de que el bot sea administrador del grupo.');
   }
+
+  let target = '';
+  let description = '';
+  let execute;
+  if (cmd === '!cerrarchat' || cmd === '!abrirchat') {
+    description = cmd === '!cerrarchat' ? 'Permitir que escriban solo los administradores' : 'Permitir que todos los integrantes escriban';
+    execute = async ({ sock: currentSock }) => {
+      await currentSock.groupSettingUpdate(jid, cmd === '!cerrarchat' ? 'announcement' : 'not_announcement');
+      return cmd === '!cerrarchat'
+        ? 'Listo. Solo los administradores pueden escribir en el grupo.'
+        : 'Listo. Todos los integrantes pueden escribir nuevamente.';
+    };
+  } else if (cmd === '!nombregp') {
+    target = body.trim().slice(cmd.length).trim();
+    if (!target || target.length > 100 || /[\r\n]/.test(target)) return reply('Uso: !nombregp <nuevo nombre de grupo de hasta 100 caracteres>.');
+    description = `Cambiar el nombre del grupo a “${target}”`;
+    execute = async ({ sock: currentSock }, pending) => {
+      await currentSock.groupUpdateSubject(jid, pending.target);
+      return `Nombre del grupo actualizado a: ${pending.target}`;
+    };
+  } else if (cmd === '!promover' || cmd === '!degradar') {
+    const requested = mentionedTarget(message, body, cmd);
+    if (!requested) return reply(`Menciona al integrante: ${cmd} @usuario`);
+    const member = participantFor(permission.metadata, requested);
+    if (!member) return reply('Ese integrante no aparece en la lista actual del grupo.');
+    target = member.id || member.jid || member.lid || requested;
+    const currentlyAdmin = !!member.admin;
+    if (cmd === '!promover' && currentlyAdmin) return reply('Ese integrante ya es administrador.');
+    if (cmd === '!degradar' && !currentlyAdmin) return reply('Ese integrante no es administrador.');
+    description = `${cmd === '!promover' ? 'Promover a administrador' : 'Retirar el rol de administrador a'} @${target.split('@')[0]}`;
+    execute = async ({ sock: currentSock }, pending, latest) => {
+      const latestMember = participantFor(latest, pending.target);
+      if (!latestMember) throw new Error('La persona ya no aparece en el grupo.');
+      const wasAdmin = !!latestMember.admin;
+      if (cmd === '!promover' && wasAdmin) throw new Error('La persona ya es administradora.');
+      if (cmd === '!degradar' && !wasAdmin) throw new Error('La persona ya no es administradora.');
+      const currentTarget = latestMember.id || latestMember.jid || latestMember.lid || pending.target;
+      const results = await currentSock.groupParticipantsUpdate(jid, [currentTarget], cmd === '!promover' ? 'promote' : 'demote');
+      if (!hasSuccessfulParticipantsUpdate(results)) {
+        throw new Error('WhatsApp rechazó el cambio de rol.');
+      }
+      return `${cmd === '!promover' ? 'Administrador añadido' : 'Administrador retirado'}: @${String(currentTarget).split('@')[0]}.`;
+    };
+  } else {
+    return reply('Este comando no tiene una acción administrativa compatible.');
+  }
+  return prepareGroupAction(sock, reply, message, isGroup, cmd, target, description, execute);
 }
 
 async function announceDynamic(sock, reply, message, isGroup, body) {

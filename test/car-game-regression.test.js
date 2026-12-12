@@ -54,6 +54,7 @@ test('!car menciona solo a participantes mostrados y anuncia una vez al ganador'
   assert.ok(sent.every(({ content }) => !content.edit), 'no se edita repetidamente un mensaje de carga');
   assert.deepEqual(sent[4].content.mentions, ['member-1@s.whatsapp.net'], 'solo se menciona al ganador');
   assert.match(sent[4].content.text, /GANADOR/);
+  assert.match(sent[4].content.text, /10 monedas/, 'la semilla determinista debe producir el extremo inferior del premio aleatorio');
 
   const boardGroup = 'car-board-regression@g.us';
   const boardVoter = 'board-voter@s.whatsapp.net';

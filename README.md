@@ -126,11 +126,34 @@ reacciona con `❌`.
 | `!perfil @usuario` | Foto pública, nombre, número, XP por mensajes, monedas e inventario |
 | `!parejas` / `!ship` | Elige dos integrantes distintos y los etiqueta al azar |
 | `!trabajar` | Gana monedas; cada cinco usos recibe un objeto emoji |
+| `!car 1-5` | Carrera grupal con premio aleatorio |
+| `!quiz` | Trivia grupal; sortea el premio entre las respuestas correctas |
+| `!acertijo` | Acertijo cooperativo con pistas y premio sorteado entre participantes |
+| `!bingo` | Cartón de cinco números y premio por el mejor resultado |
+| `!ajustesgrupo` | Resume quién puede escribir, editar información y añadir miembros |
 | `!comandos` | Muestra los comandos públicos; cada integrante puede usarlo una vez por hora |
+| `!menu` / `!menú` / `!options` | Muestra el catálogo completo y los permisos de los comandos |
 
-Todos los integrantes pueden usar los comandos que aparecen en `!comandos`, incluidos
-los minijuegos, perfil, stickers, conversiones y descargas. Los menús completos
-solo los puede usar el dueño.
+Todos los integrantes pueden usar los comandos públicos que aparecen en
+`!comandos`, además de `!menu`, `!menú`, `!ayuda`, `!help` y `!options`.
+Estos últimos muestran el catálogo completo, incluidos los comandos restringidos
+y sus permisos. Los menús especiales como `!menuowner` siguen reservados al dueño.
+
+### Administración de grupos
+
+`!grupo`, `!admins`, `!reglas` y `!ajustesgrupo` son consultas. Los administradores
+pueden usar `!tagall` y cambiar `!bienvenida`, `!despedida` y `!antilink`; para
+activar `!antilink`, el bot también debe ser administrador.
+
+`!eliminar`, `!fotogp` y `!agregar <número>` requieren que quien inicia la acción
+y el bot sean administradores del grupo. El bot no ejecuta esos cambios hasta
+recibir `!confirmar <código>` en el mismo grupo dentro de dos minutos. Solo quien
+preparó la acción puede confirmarla o cancelarla con `!cancelarconfirmacion`.
+`!agregar` envía una solicitud a WhatsApp; el grupo puede requerir aprobación.
+
+Los cambios iniciados por el dueño con `!sacar`, `!cerrarchat`, `!abrirchat`,
+`!nombregp`, `!promover` o `!degradar` también requieren permisos administrativos
+y confirmación. `!linkgrupo` requiere que el dueño y el bot sean administradores.
 
 ### Descarga de video
 
@@ -175,9 +198,6 @@ chats privados.
 | `!descargas` | Informa que las descargas están siempre activas |
 | `!saludo on` / `!saludo off` | Activa o desactiva el saludo diario (se intenta entre las 8:00 AM y las 12:00 PM) |
 | `!newactivar` / `!newdesactivar` | Activa o desactiva la bienvenida con perfil de nuevos integrantes en el grupo |
-| `!bienvenida on/off` | Activa o desactiva la bienvenida con perfil en este grupo |
-| `!despedida on/off` | Activa o desactiva el aviso cuando alguien sale del grupo |
-| `!antilink on/off` | Activa o desactiva la restricción de enlaces; puede borrar mensajes si el bot es administrador |
 | `!listagrupos` | Muestra los grupos donde está el bot |
 | `!permitir <número>` | Hace que el bot solo funcione en los grupos que permitas |
 | `!quitar <número>` | Quita un grupo de los permitidos |
@@ -185,7 +205,7 @@ chats privados.
 | `!paquete "nombre" +n` | Cambia el paquete y deja como autor el nombre de quien hace el sticker |
 | `!paquete "nombre"` | Cambia el paquete y deja los stickers sin autor |
 | `!paquete reset` | Vuelve al paquete y al autor de siempre |
-| `!sacar @usuario` | Expulsa un integrante; el bot debe ser administrador |
+| `!sacar @usuario` | Prepara la expulsión; requiere dueño, admin del grupo y admin del bot, y confirmación |
 
 El número de `!permitir` y `!quitar` es el que aparece en `!listagrupos`.
 También puedes mandar `!permitir` o `!quitar` dentro del grupo, sin número.

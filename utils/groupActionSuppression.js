@@ -21,6 +21,12 @@ function suppressGroupAction(groupJid, participantJid, action, ttlMs = DEFAULT_T
   return true;
 }
 
+function clearSuppressedGroupAction(groupJid, participantJid, action) {
+  const key = suppressionKey(groupJid, participantJid, action);
+  if (!key) return false;
+  return pending.delete(key);
+}
+
 function consumeSuppressedGroupAction(groupJid, participantJid, action) {
   const key = suppressionKey(groupJid, participantJid, action);
   if (!key) return false;
@@ -30,4 +36,4 @@ function consumeSuppressedGroupAction(groupJid, participantJid, action) {
   return expiresAt > Date.now();
 }
 
-module.exports = { suppressGroupAction, consumeSuppressedGroupAction };
+module.exports = { suppressGroupAction, clearSuppressedGroupAction, consumeSuppressedGroupAction };

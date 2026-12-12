@@ -92,8 +92,10 @@ test('al cerrar la ronda publica solo el total agregado y mantiene cooldown por 
     correctVotes: 1,
     answer: 'B',
     answerText: 'Júpiter',
+    winnerJid: 'alice@s.whatsapp.net',
+    rewardCoins: 5,
   });
-  assert.deepEqual(Object.keys(results[0].result).sort(), ['answer', 'answerText', 'correctVotes', 'totalVotes']);
+  assert.deepEqual(Object.keys(results[0].result).sort(), ['answer', 'answerText', 'correctVotes', 'rewardCoins', 'totalVotes', 'winnerJid']);
   assert.equal(results[0].context, sock);
   assert.equal(service.start(first).ok, false, 'el grupo que cerró debe respetar su cooldown');
   assert.equal(service.hasActive(second), true, 'el vencimiento de un grupo no debe cerrar la ronda de otro');

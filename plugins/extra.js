@@ -13,9 +13,13 @@ const { convertReplyToMp3 } = require('../utils/convertCommands');
 const { createSingleFlight } = require('../utils/singleFlight');
 const { createSemaphore } = require('../utils/semaphore');
 const { createGroupQuizService } = require('../utils/groupQuiz');
+const { createGroupRiddleService } = require('../utils/groupRiddle');
+const { createGroupBingoService } = require('../utils/groupBingo');
+const { formatCommandCatalog } = require('../utils/commandCatalog');
 const { normalizeJid } = require('../utils/jid');
+const { groupActionConfirmations } = require('../utils/groupActionConfirmation');
 const { downloadContentFromMessage } = require('../utils/baileys');
-const { suppressGroupAction, consumeSuppressedGroupAction } = require('../utils/groupActionSuppression');
+const { suppressGroupAction, clearSuppressedGroupAction, consumeSuppressedGroupAction } = require('../utils/groupActionSuppression');
 
 function validateBotData(value) {
   const isRecord = (item) => item !== null && typeof item === 'object' && !Array.isArray(item);
@@ -45,9 +49,44 @@ let activeAudioDownload = false;
 const carTimers = new Map();
 const groupReceiptTracker = createGroupReceiptTracker();
 const groupQuiz = createGroupQuizService({
-  onFinish: (groupJid, result, sock) => sock?.sendMessage?.(groupJid, {
-    text: `TRIVIA FINALIZADA\nRespuesta: ${result.answer}) ${result.answerText}\nAciertos: ${result.correctVotes}/${result.totalVotes} votos.`,
-  }),
+  onFinish: async (groupJid, result, sock) => {
+    let text = `TRIVIA FINALIZADA\nRespuesta: ${result.answer}) ${result.answerText}\nAciertos: ${result.correctVotes}/${result.totalVotes} votos.`;
+    if (result.winnerJid) {
+      profileFor(result.winnerJid).coins += result.rewardCoins;
+      save();
+      text += `\nSorteo entre quienes acertaron: ${mention(result.winnerJid)} gana ${result.rewardCoins} monedas.`;
+    } else {
+      text += '\nNo hubo respuestas correctas, así que no se entregó premio.';
+    }
+    await sock?.sendMessage?.(groupJid, { text, ...(result.winnerJid ? { mentions: [result.winnerJid] } : {}) });
+  },
+});
+const groupRiddle = createGroupRiddleService({
+  onFinish: async (groupJid, result, sock) => {
+    let text;
+    if (result.winnerJid) {
+      profileFor(result.winnerJid).coins += result.rewardCoins;
+      save();
+      text = `¡ACERTIJO RESUELTO!\nRespuesta: ${result.answer}.\nSorteo entre ${result.participants} participante${result.participants === 1 ? '' : 's'}: ${mention(result.winnerJid)} gana ${result.rewardCoins} monedas.`;
+    } else {
+      text = `Se acabó el tiempo. La respuesta era: ${result.answer}. No se entregó premio.`;
+    }
+    await sock?.sendMessage?.(groupJid, { text, ...(result.winnerJid ? { mentions: [result.winnerJid] } : {}) });
+  },
+});
+const groupBingo = createGroupBingoService({
+  onFinish: async (groupJid, result, sock) => {
+    const numbers = result.drawn.join(', ');
+    let text = `BINGO FINALIZADO\nNúmeros sorteados: ${numbers}\nCartones registrados: ${result.tickets}.`;
+    if (result.winnerJid) {
+      profileFor(result.winnerJid).coins += result.rewardCoins;
+      save();
+      text += `\nMejor resultado: ${result.bestHits}/5 aciertos (${result.matchedNumbers.join(', ')}).\n${mention(result.winnerJid)} gana ${result.rewardCoins} monedas.`;
+    } else {
+      text += `\nEl mejor resultado fue ${result.bestHits}/5; se necesitan al menos tres aciertos para ganar.`;
+    }
+    await sock?.sendMessage?.(groupJid, { text, ...(result.winnerJid ? { mentions: [result.winnerJid] } : {}) });
+  },
 });
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const jidNumber = (jid) => String(jid || '').split('@')[0].split(':')[0];
@@ -75,7 +114,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 ╰━━━━━━━━━━━━━━━━━━━━╯
 
 ❖ *Prefijo:* !
-❖ *Acceso:* dueño y cuenta del bot
+❖ *Acceso:* según el permiso indicado para cada comando
 
 ╭─❦ *INFORMACIÓN* ❦
 │ ✦ !comandos — comandos públicos
@@ -97,6 +136,7 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 │ ✦ !grupo — datos del grupo
 │ ✦ !admins — ver administradores
 │ ✦ !tagall — mencionar integrantes (admins)
+│ ✦ !ajustesgrupo — resumen de ajustes del grupo
 │ ✦ !reglas — ver las reglas
 │ ✦ !bienvenida on/off
 │ ✦ !despedida on/off
@@ -119,7 +159,10 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 │ ✦ !slap
 │ ✦ !topkiss
 │ ✦ !topslap
-│ ✦ !car 1-5 — carrera de carros
+│ ✦ !quiz — trivia cooperativa; se sortea premio entre quienes acierten
+│ ✦ !acertijo — acertijo cooperativo con pistas y premio sorteado
+│ ✦ !bingo — cartón de cinco números y sorteo grupal
+│ ✦ !car 1-5 — carrera de carros con premio aleatorio
 │ ✦ !perfil
 │ ✦ !aventura
 │ ✦ !trabajar
@@ -171,20 +214,23 @@ const menu = (ownerName) => `╭━━━━━━━━━━━━━━━━
 │ ✦ !promover @usuario
 │ ✦ !degradar @usuario
 │ ✦ !linkgrupo
+│ ✦ !confirmar <código> / !cancelarconfirmacion — confirmar o cancelar acciones de grupo
 │ ✦ !subir tiktok <video/link> <descripción> <hora>
 │ ✦ !bh — prepara el borrado de historiales de grupos; requiere !bh confirmar
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
 │ Usa *!comandos* para ver los comandos públicos. │
-╰━━━━━━━━━━━━━━━━━━━━╯`;
+╰━━━━━━━━━━━━━━━━━━━━╯
+
+${formatCommandCatalog('es')}`;
 const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━━━━━━━━╮
 │       *BOT OF ${ownerName}*       │
 │          *FULL MENU*         │
 ╰━━━━━━━━━━━━━━━━━━━━╯
 
 ❖ *Prefix:* !
-❖ *Access:* owner and bot account
+❖ *Access:* according to each command's listed permissions
 
 ╭─❦ *INFORMATION* ❦
 │ ✦ !comandos — public commands
@@ -206,6 +252,7 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 │ ✦ !grupo — group data
 │ ✦ !admins — show group admins
 │ ✦ !tagall — mention all members (admins)
+│ ✦ !ajustesgrupo — group settings summary
 │ ✦ !reglas — show group rules
 │ ✦ !bienvenida on/off — toggle welcome messages
 │ ✦ !despedida on/off — toggle goodbye messages
@@ -222,8 +269,10 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 │ ✦ !slap — friendly slap
 │ ✦ !topkiss — top kisses
 │ ✦ !topslap — top friendly slaps
-│ ✦ !quiz — cooperative group trivia
-│ ✦ !car 1-5 — car race
+│ ✦ !quiz — cooperative trivia with a random prize among correct answers
+│ ✦ !acertijo — cooperative riddle, hints and random prize
+│ ✦ !bingo — five-number ticket and group drawing
+│ ✦ !car 1-5 — car race with a random prize
 │ ✦ !perfil — view profile
 │ ✦ !aventura — RPG adventure
 │ ✦ !trabajar — earn coins
@@ -278,14 +327,17 @@ const menuEnglish = (ownerName) => `╭━━━━━━━━━━━━━�
 │ ✦ !promover @user — promote to admin
 │ ✦ !degradar @user — remove admin rights
 │ ✦ !linkgrupo — get group link
+│ ✦ !confirmar <code> / !cancelarconfirmacion — confirm or cancel group actions
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
 │ Use *!comandos* to view public commands. │
-╰━━━━━━━━━━━━━━━━━━━━╯`;
+╰━━━━━━━━━━━━━━━━━━━━╯
+
+${formatCommandCatalog('en')}`;
 
 const menus = {
-  '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !eliminar — responder al mensaje\n│ !fotogp — adjuntar/responder a imagen\n│ !agregar +códigoPaísNúmero\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n╰───────────',
+  '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !ajustesgrupo\n│ !eliminar — responder al mensaje\n│ !fotogp — adjuntar/responder a imagen\n│ !agregar +códigoPaísNúmero\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n│ !confirmar <código> / !cancelarconfirmacion\n╰───────────',
   '!menuaudio': '╭─❦ MENÚ AUDIO ❦\n│ !tomp3 — extrae el audio de un medio respondido\n╰───────────',
   '!menurpg': '╭─❦ MENÚ RPG ❦\n│ !perfil\n│ !aventura\n│ !trabajar\n│ !inventario\n╰───────────',
   '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ stickers y descargas: siempre activos\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !subir tiktok <video/link> <descripción> <hora> — entrega privada programada, publicación manual\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
@@ -314,7 +366,9 @@ function publicCommandsMenu() {
     '╭──❦ *GRUPO*',
     '│ ✦ !grupo — muestra nombre, miembros, admins y recibos/vistas.',
     '│ ✦ !admins — lista administradores del grupo.',
+    '│ ✦ !ajustesgrupo — resume quién puede escribir, editar información y añadir miembros, y si se aprueban solicitudes.',
     '│ ✦ !tagall [aviso] — menciona a todos; requiere que quien lo use sea admin.',
+    '│ ✦ !confirmar <código> / !cancelarconfirmacion — solo quien inició la acción pendiente.',
     '│ ✦ !reglas — muestra las reglas configuradas; responde si no hay reglas.',
     '│ ✦ !encuesta <pregunta> | <opción 1> | <opción 2> — crea una encuesta en el grupo.',
     '│ ✦ !recordatorio <tiempo> <aviso> — programa un aviso (ej.: 10m tomar agua).',
@@ -329,8 +383,10 @@ function publicCommandsMenu() {
     '│ ✦ !parejas / !ship — pareja aleatoria y compatibilidad.',
     '│ ✦ !kiss / !slap — acción amistosa aleatoria a un miembro.',
     '│ ✦ !topkiss / !topslap — muestra una lista de participantes.',
-    '│ ✦ !quiz — trivia cooperativa por grupo, sin ranking personal.',
-    '│ ✦ !car 1-5 — vota por un carro en la carrera grupal.',
+    '│ ✦ !quiz — trivia cooperativa; sortea monedas entre quienes aciertan.',
+    '│ ✦ !acertijo — resuelve entre todos con hasta dos pistas; sortea monedas entre participantes.',
+    '│ ✦ !bingo — registra cinco números y gana un premio aleatorio según los aciertos.',
+    '│ ✦ !car 1-5 — vota por un carro; el premio cambia al azar en cada carrera.',
     '│ ✦ !perfil [@usuario] — muestra perfil; sin mención, muestra el tuyo.',
     '│ ✦ !aventura — gana XP y monedas de RPG.',
     '│ ✦ !trabajar — gana monedas; cada 5 trabajos da un objeto.',
@@ -733,13 +789,14 @@ async function carGame(message, sock, reply, body, isGroup) {
   carTimers.delete(jid);
   const winnerCar = Math.floor(Math.random() * CAR_EMOJIS.length) + 1;
   const winnerUsers = participants.filter((id) => Number(game.picks[id]) === winnerCar);
+  const rewardCoins = 10 + Math.floor(Math.random() * 21);
   try {
     state.carNextAt = Date.now() + 30 * 60 * 1000;
     state.carGame = { active: false, picks: {}, finishedAt: Date.now() };
-    for (const winner of winnerUsers) profileFor(winner).coins += 20;
+    for (const winner of winnerUsers) profileFor(winner).coins += rewardCoins;
     save();
     const winnerText = winnerUsers.length
-      ? `${winnerUsers.map(mention).join(', ')} recibió${winnerUsers.length > 1 ? 'eron' : ''} 20 monedas.`
+      ? `${winnerUsers.map(mention).join(', ')} recibió${winnerUsers.length > 1 ? 'eron' : ''} ${rewardCoins} monedas.`
       : 'Nadie eligió ese carro, así que no hubo ganador para entregar monedas.';
     return await sock.sendMessage(jid, {
       text: `🏆 *¡GANADOR!*\n\nGanó el carro ${winnerCar}: ${CAR_EMOJIS[winnerCar - 1]}\n${winnerText}\n\nEl minijuego volverá a estar disponible en 30 minutos.`,
@@ -777,6 +834,11 @@ function groupSummary(subject, members, admins, received) {
   return `╭─❦ *INFORMACIÓN DEL GRUPO* ❦\n│ ✦ *${subject || 'Grupo'}*\n│ 👥 miembros: *${members}*\n│ 🟢 en línea (recibido/visto en 5 s): *${received}*\n│ 🛡️ admin: *${admins}*\n╰──────────────❦`;
 }
 
+function groupSettingsSummary(metadata) {
+  const mode = (value, enabled, disabled) => typeof value === 'boolean' ? (value ? enabled : disabled) : 'No disponible';
+  return `╭─❦ *AJUSTES DEL GRUPO* ❦\n│ Grupo: *${metadata.subject || 'Sin nombre'}*\n│ Quién puede escribir: *${mode(metadata.announce, 'Solo administradores', 'Todos los miembros')}*\n│ Quién puede editar información: *${mode(metadata.restrict, 'Solo administradores', 'Todos los miembros')}*\n│ Quién puede añadir miembros: *${mode(metadata.memberAddMode, 'Todos los miembros', 'Solo administradores')}*\n│ Aprobación de solicitudes para unirse: *${mode(metadata.joinApprovalMode, 'Activada', 'Desactivada')}*\n╰──────────────❦`;
+}
+
 async function groupCommand(message, sock, reply, body, cmd) {
   const jid = message.key.remoteJid;
   const g = await groupMetadata(sock, jid);
@@ -812,6 +874,7 @@ async function groupCommand(message, sock, reply, body, cmd) {
       mentions: adminMembers.map((p) => p.id),
     }, { quoted: message });
   }
+  if (cmd === '!ajustesgrupo') return reply(groupSettingsSummary(g));
   if (cmd === '!tagall') {
     if (!isGroupAdmin(g, message)) return reply('Solo los administradores del grupo pueden usar !tagall.');
     const members = g.participants || [];
@@ -823,6 +886,10 @@ async function groupCommand(message, sock, reply, body, cmd) {
     const setting = cmd.slice(1);
     const value = text(body, cmd).toLowerCase();
     if (!['on', 'off'].includes(value)) return reply(`Uso: ${cmd} on o ${cmd} off`);
+    if (!isGroupAdmin(g, message)) return reply('Solo los administradores del grupo pueden cambiar este ajuste.');
+    if (cmd === '!antilink' && value === 'on' && !isBotGroupAdmin(g, sock)) {
+      return reply('Para activar !antilink, primero convierte al bot en administrador del grupo.');
+    }
     chatState(jid)[setting] = value === 'on'; save();
     if (setting === 'bienvenida') {
       const groups = getSetting('newWelcomeGroups') || {};
@@ -837,66 +904,65 @@ async function groupCommand(message, sock, reply, body, cmd) {
 }
 
 async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
-  if (!isGroup) return;
+  if (!isGroup) return reply(`${cmd} solo funciona dentro de un grupo.`);
   const jid = message.key.remoteJid;
   const metadata = await groupMetadata(sock, jid);
   if (!metadata) {
     logger.warn(`${cmd}: no se pudieron leer los datos del grupo ${jid}.`);
-    return;
+    return reply('No pude consultar el grupo. No se preparó ninguna acción.');
   }
-  if (!isBotGroupAdmin(metadata, sock)) {
-    logger.warn(`${cmd}: el bot no es administrador de ${jid}.`);
-    return;
-  }
+  if (!isGroupAdmin(metadata, message)) return reply('Solo un administrador del grupo puede preparar esta acción.');
+  if (!isBotGroupAdmin(metadata, sock)) return reply('El bot debe ser administrador del grupo para ejecutar esta acción.');
 
   if (cmd === '!eliminar') {
     const context = messageContextInfo(message);
     const key = getQuotedMessageKey(message, sock, jid);
-    if (!context?.quotedMessage || !key?.participant) return;
-    try {
-      await sock.sendMessage(jid, { delete: key });
-      return;
-    } catch (error) {
-      logger.warn(`!eliminar no pudo borrar un mensaje en ${jid}: ${error?.message || error}`);
-      return;
-    }
+    if (!context?.quotedMessage || !key?.participant) return reply('Responde al mensaje que quieres borrar y escribe !eliminar.');
+    return requestOwnerGroupAction(message, sock, reply, cmd, key.id, 'Eliminar para todos el mensaje seleccionado', async (currentSock) => {
+      await currentSock.sendMessage(jid, { delete: key });
+      return 'Mensaje eliminado para todos.';
+    }, metadata);
   }
 
   if (cmd === '!fotogp') {
-    if (typeof sock.updateProfilePicture !== 'function') {
-      logger.warn('!fotogp: la conexión no admite actualizar fotos de grupo.');
-      return;
-    }
-    try {
-      await updateGroupPicture(sock, jid, message);
-      return;
-    } catch (error) {
-      logger.warn(`!fotogp falló en ${jid}: ${error?.message || error}`);
-      return;
-    }
+    if (typeof sock.updateProfilePicture !== 'function') return reply('Esta conexión no permite cambiar la foto del grupo.');
+    if (!imageMessageForGroupPhoto(message)) return reply('Adjunta una imagen con !fotogp o responde a una imagen con !fotogp.');
+    return requestOwnerGroupAction(message, sock, reply, cmd, 'foto del grupo', 'Cambiar la foto del grupo', async (currentSock) => {
+      await updateGroupPicture(currentSock, jid, message);
+      return 'Foto del grupo actualizada.';
+    }, metadata);
   }
 
   if (cmd === '!agregar') {
     const raw = text(body, cmd);
     const digits = raw.replace(/\D/g, '');
-    if (!/^\+?[\d\s().-]+$/.test(raw) || digits.length < 8 || digits.length > 15) return;
+    if (!/^\+?[\d\s().-]+$/.test(raw) || digits.length < 8 || digits.length > 15) return reply('Uso: !agregar <número con código de país>.');
     const target = `${digits}@s.whatsapp.net`;
-    try {
-      suppressGroupAction(jid, target, 'add');
-      const results = await sock.groupParticipantsUpdate(jid, [target], 'add');
-      const result = results?.find((item) => normalizeJid(item?.jid) === normalizeJid(target)) || results?.[0];
-      if (!result || String(result.status) !== '200') {
-        logger.warn(`!agregar WhatsApp rechazó ${target} en ${jid}: ${result?.status || 'sin estado'}`);
-        return;
-      }
-      if (result.jid && normalizeJid(result.jid) !== normalizeJid(target)) {
-        suppressGroupAction(jid, result.jid, 'add');
-      }
-      return;
-    } catch (error) {
-      logger.warn(`!agregar falló en ${jid}: ${error?.message || error}`);
-      return;
+    if ((metadata.participants || []).some((participant) => participantMatches(participant, target))) {
+      return reply('Ese número ya aparece en el grupo.');
     }
+    return requestOwnerGroupAction(message, sock, reply, cmd, target, `Intentar añadir al grupo el número +${digits}`, async (currentSock, pending, latest) => {
+      if ((latest.participants || []).some((participant) => participantMatches(participant, pending.target))) {
+        throw new Error('Ese número ya forma parte del grupo.');
+      }
+      suppressGroupAction(jid, pending.target, 'add');
+      try {
+        const results = await currentSock.groupParticipantsUpdate(jid, [pending.target], 'add');
+        const hasOneCorrelatedResult = Array.isArray(results)
+          && results.length === 1
+          && Object.prototype.hasOwnProperty.call(results, 0)
+          && normalizeJid(results[0]?.jid) === normalizeJid(pending.target)
+          && String(results[0]?.status) === '200';
+        if (!hasOneCorrelatedResult) {
+          const result = Array.isArray(results) ? results.find((item) => item) : null;
+          throw new Error(`WhatsApp rechazó la solicitud de añadir (estado ${result?.status || 'sin respuesta'}).`);
+        }
+        return `Se solicitó añadir +${digits} al grupo.`;
+      } catch (error) {
+        clearSuppressedGroupAction(jid, pending.target, 'add');
+        throw error;
+      }
+    }, metadata);
   }
 }
 
@@ -912,6 +978,47 @@ function isGroupAdmin(metadata, message) {
     return participantIds.some((id) => senderIds.includes(id));
   });
 }
+
+function groupActionActor(message) {
+  const key = message?.key || {};
+  return cleanJid(key.participant || key.participantAlt || key.participantPn || key.participantLid || '');
+}
+
+async function requestOwnerGroupAction(message, sock, reply, cmd, target, description, execute, metadata) {
+  const groupJid = message.key.remoteJid;
+  const actorJid = groupActionActor(message);
+  if (!actorJid || !isGroupAdmin(metadata, message)) return reply('Solo un administrador del grupo puede preparar esta acción.');
+  if (!isBotGroupAdmin(metadata, sock)) return reply('El bot debe ser administrador del grupo para ejecutar esta acción.');
+  const request = groupActionConfirmations.request({
+    groupJid, actorJid, action: cmd, target, description,
+    execute: async (context, pending) => {
+      const latest = await groupMetadata(context.sock, groupJid);
+      if (!latest) throw new Error('No se pudieron consultar los permisos actuales del grupo.');
+      if (!isGroupAdmin(latest, context.message)) throw new Error('Quien inició la acción ya no es administrador del grupo.');
+      if (!isBotGroupAdmin(latest, context.sock)) throw new Error('El bot ya no es administrador del grupo.');
+      return execute(context.sock, pending, latest);
+    },
+  });
+  if (!request.ok) return reply(request.message);
+  return reply(`Acción preparada: ${description}${target ? `\nObjetivo: ${target}` : ''}\n\nPara ejecutarla, escribe !confirmar ${request.code} en este grupo dentro de 2 minutos. Solo quien la inició puede confirmarla. Usa !cancelarconfirmacion para cancelar.`);
+}
+
+async function confirmGroupAction(message, sock, reply, isGroup, body, cancel = false) {
+  if (!isGroup) return reply('Las confirmaciones administrativas solo funcionan en el grupo donde se preparó la acción.');
+  const groupJid = message.key.remoteJid;
+  const actorJid = groupActionActor(message);
+  if (!actorJid) return reply('No pude identificar quién inició la acción.');
+  if (cancel) {
+    const cancelled = groupActionConfirmations.cancel(groupJid, actorJid);
+    return reply(cancelled ? 'Acción administrativa cancelada.' : 'No tienes una acción pendiente para cancelar en este grupo.');
+  }
+  const code = body.trim().split(/\s+/)[1] || '';
+  if (!code) return reply('Uso: !confirmar <código de seis caracteres>.');
+  const result = await groupActionConfirmations.confirm(groupJid, actorJid, code, { sock, message });
+  if (result.error) logger.warn(`Confirmación ${result.action || ''} falló en ${groupJid}: ${result.error?.message || result.error}`);
+  return reply(result.message);
+}
+
 async function game(message, sock, reply, body, cmd) {
   const jid = message.key.remoteJid;
   const g = await groupMetadata(sock, jid);
@@ -993,6 +1100,8 @@ async function handler(message, sock, reply, isGroup, body) {
   if (cmd === '!menu' || cmd === '!menú' || cmd === '!ayuda' || cmd === '!help') return reply(menu(ownerDisplayName(sock)));
   if (cmd === '!options') return reply(menuEnglish(ownerDisplayName(sock)));
   if (menus[cmd]) return reply(menus[cmd]);
+  if (cmd === '!confirmar') return confirmGroupAction(message, sock, reply, isGroup, body);
+  if (cmd === '!cancelarconfirmacion') return confirmGroupAction(message, sock, reply, isGroup, body, true);
   if (['!eliminar', '!fotogp', '!agregar'].includes(cmd)) return ownerGroupCommand(message, sock, reply, body, cmd, isGroup);
   if (cmd === '!ping') return reply('Pong. Bot activo.');
   if (cmd === '!speedtest') return reply(`Bot activo. Memoria usada: ${(process.memoryUsage().rss / 1048576).toFixed(1)} MB.`);
@@ -1008,8 +1117,30 @@ async function handler(message, sock, reply, isGroup, body) {
       : groupQuiz.start(groupJid, sock);
     return reply(result.message);
   }
+  if (cmd === '!acertijo') {
+    if (!isGroup) return reply('!acertijo solo funciona dentro de un grupo.');
+    const groupJid = message.key.remoteJid;
+    const userJid = cleanJid(message.key.participant || '');
+    const answer = text(body, '!acertijo');
+    const result = !answer || answer.toLowerCase() === 'iniciar'
+      ? groupRiddle.start(groupJid, sock)
+      : answer.toLowerCase() === 'pista'
+        ? groupRiddle.hint(groupJid, userJid)
+        : await groupRiddle.answer(groupJid, userJid, answer);
+    return reply(result.message);
+  }
+  if (cmd === '!bingo') {
+    if (!isGroup) return reply('!bingo solo funciona dentro de un grupo.');
+    const groupJid = message.key.remoteJid;
+    const userJid = cleanJid(message.key.participant || '');
+    const ticketText = text(body, '!bingo');
+    if (!ticketText) return reply(groupBingo.start(groupJid, sock).message);
+    const numbers = ticketText.split(/[\s,|]+/).filter(Boolean).map(Number);
+    return reply(groupBingo.join(groupJid, userJid, numbers).message);
+  }
   if (cmd === '!car') return carGame(message, sock, reply, body, isGroup);
-  if (isGroup && ['!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink'].includes(cmd)) return groupCommand(message, sock, reply, body, cmd);
+  if (cmd === '!ajustesgrupo' && !isGroup) return reply('!ajustesgrupo solo funciona dentro de un grupo.');
+  if (isGroup && ['!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink'].includes(cmd)) return groupCommand(message, sock, reply, body, cmd);
   if (cmd === '!perfil') return profileCommand(message, sock, reply, body, cmd);
   if (['!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!aventura', '!trabajar', '!inventario'].includes(cmd)) return game(message, sock, reply, body, cmd);
   if (cmd === '!dcg') {
@@ -1140,8 +1271,8 @@ module.exports = {
   command: '!menu',
   aliases: [
     '!ayuda', '!help', '!menú', '!options', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
-    '!grupo', '!admins', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!perfil', '!aventura', '!trabajar', '!inventario',
-    '!car', '!quiz', '!dcg', '!ytmp3', '!tomp3',
+    '!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!perfil', '!aventura', '!trabajar', '!inventario',
+    '!car', '!quiz', '!acertijo', '!bingo', '!confirmar', '!cancelarconfirmacion', '!dcg', '!ytmp3', '!tomp3',
   ],
   handler,
   onGroupParticipantsUpdate,
@@ -1155,4 +1286,5 @@ module.exports = {
   updateGroupPicture,
   validateBotData,
   shouldDeleteLinkedMessage,
+  groupSettingsSummary,
 };

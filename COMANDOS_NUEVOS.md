@@ -2,108 +2,99 @@
 
 ## Minijuego de carros
 
-`!car` muestra cinco carros disponibles. Cada integrante puede elegir un carro
-una sola vez con `!car 1`, `!car 2`, `!car 3`, `!car 4` o `!car 5`; cada carro
-solo puede ser elegido por una persona. Cuando participan cinco integrantes,
-el bot sortea el carro ganador y publica un solo mensaje con el resultado. Solo
-menciona al ganador y le entrega 20 monedas. Si pasa un minuto sin un nuevo
-voto, cancela la ronda sin etiquetar al grupo. Después de terminar,
-la carrera queda en espera durante 30 minutos por grupo.
+`!car` muestra cinco carros disponibles. Cada integrante elige una sola vez con `!car 1`, `!car 2`, `!car 3`, `!car 4` o `!car 5`; cada carro solo puede ser elegido por una persona. Cuando participan cinco integrantes, el bot sortea el carro ganador y publica un solo mensaje. La persona que eligió el carro ganador recibe entre 10 y 30 monedas, elegidas al azar. Si pasa un minuto sin un nuevo voto, la carrera se cancela sin etiquetar al grupo. Después de terminar, queda en espera durante 30 minutos por grupo.
 
 ## Trivia cooperativa
 
-`!quiz` inicia una pregunta de opción múltiple en el grupo. Cada integrante
-puede votar una vez con `!quiz A`, `!quiz B`, `!quiz C` o `!quiz D`. La ronda
-dura 90 segundos; al cierre se publica la respuesta y el total agregado de
-aciertos. No hay ranking personal ni invitaciones por privado. Los votos se
-guardan solo en memoria durante la ronda y se borran al finalizarla.
+`!quiz` inicia una pregunta de opción múltiple en el grupo. Cada integrante puede votar una vez con `!quiz A`, `!quiz B`, `!quiz C` o `!quiz D`. La ronda dura 90 segundos; al cierre se publica la respuesta y el total agregado de aciertos. Se sortea entre las respuestas correctas a una persona ganadora, que recibe entre 5 y 15 monedas. No hay ranking personal ni invitaciones por privado. Los votos se guardan solo en memoria durante la ronda y se borran al finalizarla. Hay cinco minutos de espera entre rondas del mismo grupo.
+
+## Acertijo cooperativo
+
+`!acertijo` inicia una adivinanza grupal de hasta 90 segundos. Cada integrante puede probar hasta tres respuestas y pedir hasta dos pistas con `!acertijo pista`. Si el grupo lo resuelve, el bot sortea una persona entre quienes participaron y le entrega entre 10 y 25 monedas. Los intentos y participantes se guardan solo en memoria durante la ronda. Hay cinco minutos de espera entre rondas del mismo grupo.
+
+## Bingo grupal
+
+`!bingo` inicia una ronda de 90 segundos. Cada persona registra un solo cartón con cinco números distintos del 1 al 75, por ejemplo `!bingo 4, 18, 27, 39, 62`. Al cierre se sortean cinco números. El mejor resultado con tres o más aciertos gana: el premio es de 10 a 17 monedas con tres aciertos, de 18 a 29 con cuatro y de 30 a 45 con cinco. Si hay empate, se sortea una persona ganadora entre las personas empatadas. Se admiten hasta 40 cartones por ronda y hay diez minutos de espera entre rondas del mismo grupo.
 
 El prefijo oficial es `!`. Los aliases antiguos con `#` ya no forman parte de la documentación ni de la configuración recomendada.
 
 ## Información y menús
 
-`!comandos` es el menú público y cada integrante puede usarlo una vez por hora. `!ping`, `!speedtest`, `!creador`, `!info`, `!menu`, `!ayuda`, `!help` y los comandos `!menu...` están restringidos al dueño.
+`!comandos` es el menú público y cada integrante puede usarlo una vez por hora. `!menu`, `!menú`, `!ayuda`, `!help` y `!options` muestran el catálogo completo con los 90 comandos y aliases registrados y sus permisos. Los menús especiales `!menugrupo`, `!menuaudio`, `!menurpg`, `!menuowner` y `!menufree`, además de `!ping`, `!speedtest`, `!creador` y `!info`, son solo para el dueño.
 
-`!comandos` muestra los comandos disponibles para integrantes. El límite horario se conserva al reiniciar el bot.
+El límite horario de `!comandos` se conserva al reiniciar el bot. El menú completo agrupa los 90 comandos registrados según los permisos requeridos.
 
 ## Perfil, RPG y minijuegos
 
-Todos los integrantes del grupo pueden usar los minijuegos; no necesitan `!stickers on` ni `!descargas on`.
+Todos los integrantes pueden usar los minijuegos; no necesitan `!stickers on` ni `!descargas on`.
 
-- `!perfil` o `!perfil @usuario`: muestra foto pública, nombre, número, usuario etiquetado, XP (mensajes enviados en el grupo), monedas e inventario contado.
-- `!aventura`, `!trabajar`, `!inventario`.
-- `!quiz` inicia una ronda de trivia cooperativa.
-- `!verdad`, `!reto`, `!personalidad`, `!parejas`, `!ship`, `!kiss`, `!slap`, `!topkiss`, `!topslap`.
-- `!parejas` y `!ship` eligen dos integrantes distintos al azar, los mencionan y muestran una relación aleatoria de amigos o novios con porcentaje aleatorio.
+- `!perfil` o `!perfil @usuario`: muestra foto pública, nombre, número, XP, monedas e inventario.
+- `!aventura`, `!trabajar` e `!inventario`: acciones del RPG.
+- `!quiz`: trivia cooperativa con sorteo entre quienes acierten.
+- `!acertijo`: acertijo con pistas y sorteo entre participantes.
+- `!bingo`: cartón grupal con premio variable según aciertos.
+- `!car 1-5`: carrera grupal con premio aleatorio.
+- `!verdad`, `!reto`, `!personalidad`, `!parejas`, `!ship`, `!kiss`, `!slap`, `!topkiss` y `!topslap`: juegos sociales.
+- `!parejas` y `!ship` eligen dos integrantes distintos, los mencionan y muestran una relación aleatoria de amigos o novios con porcentaje aleatorio.
 - Cada quinta ejecución de `!trabajar` entrega un objeto emoji y lo guarda en el inventario.
 
 ## Grupos
 
-`!grupo`, `!admins` y `!reglas` son públicos. `!tagall` solo lo pueden usar administradores del grupo. `!bienvenida`, `!despedida` y `!antilink` son controles del dueño.
+`!grupo`, `!admins`, `!reglas` y `!ajustesgrupo` son consultas disponibles dentro de grupos. `!ajustesgrupo` resume quién puede escribir, editar información y añadir miembros, y si las solicitudes para unirse requieren aprobación. Si WhatsApp no informa un ajuste, el resumen lo marca como no disponible.
 
-El dueño también puede usar `!cerrarchat`, `!abrirchat`, `!nombregp <nombre>`,
-`!promover @usuario`, `!degradar @usuario` y `!linkgrupo`; el bot debe ser
-administrador para ejecutar cambios del grupo.
+`!tagall`, `!bienvenida`, `!despedida` y `!antilink` requieren que quien los usa sea administrador del grupo. Para activar `!antilink`, el bot también debe ser administrador. Si el bot no puede eliminar un enlace restringido, envía un aviso limitado a uno por grupo cada 60 segundos.
 
-`!sacar @integrante` solo lo puede usar el dueño. El bot debe ser administrador del grupo.
+`!eliminar`, `!fotogp` y `!agregar <número con código de país>` requieren que quien inicia la acción y el bot sean administradores del grupo. El bot primero muestra un código. La acción solo se ejecuta si la misma persona confirma en el mismo grupo dentro de dos minutos. `!cancelarconfirmacion` cancela la operación pendiente. Quien inició la acción puede confirmarla o cancelarla; al confirmar se vuelven a comprobar los permisos.
 
-`!antilink` puede borrar el mensaje con enlace si el bot es administrador y tiene permiso para eliminarlo. Si no puede borrarlo, publica un aviso. El aviso está limitado a uno por grupo cada 60 segundos.
+`!agregar` envía una solicitud a WhatsApp. El grupo puede requerir que sus administradores aprueben el ingreso.
 
-`!newactivar` y `!newdesactivar` solo los puede usar el dueño dentro del grupo. Con `!newactivar`, cada nuevo integrante recibe una bienvenida con su mención, nombre visible, número de teléfono cuando WhatsApp lo permite, usuario etiquetado y foto pública si está disponible. `!newdesactivar` apaga esta función para ese grupo.
+`!newactivar` y `!newdesactivar` solo los puede usar el dueño dentro del grupo. Con `!newactivar`, cada nuevo integrante recibe una bienvenida con su mención, nombre visible, número de teléfono cuando WhatsApp lo permite y foto pública si está disponible.
 
 ## Stickers y conversiones
 
-`!s` convierte foto o video en sticker y permite añadir texto con `!s "texto"`; `!s+a` crea un sticker de video con sonido. `!toimg` convierte un sticker a imagen; `!mp4` convierte sticker animado a video; `!recortar [barras|blur]` crea video 1:1; `!tomp3` extrae audio. Los aliases duplicados `!sticker`, `!stiker`, `!q`, `!qc`, `!qc2`, `!texto`, `!tomp4`, `!tovideo`, `!gifvideo`, `!toaudio` y equivalentes ya no están registrados.
+`!s` convierte una foto o un video en sticker y permite añadir texto con `!s "texto"`; `!s+a` crea un sticker de video con sonido. `!toimg` convierte un sticker a imagen; `!mp4` convierte un sticker animado a video; `!recortar [barras|blur]` crea video 1:1; `!tomp3` extrae audio. Los aliases duplicados `!sticker`, `!stiker`, `!q`, `!qc`, `!qc2`, `!texto`, `!tomp4`, `!tovideo`, `!gifvideo`, `!toaudio` y equivalentes ya no están registrados.
 
 Los integrantes pueden usar `!s` y `!s+a` siempre. Estas funciones permanecen activas y solo siguen sujetas a los límites anti-spam del bot.
 
 ## Descargas
 
-`!dcg <link> [duración]` es el único comando para descargar videos. Acepta
-duraciones como `5 s`, `20 minutos`, `todo` o `completo` y conserva la mejor
-calidad/resolución disponible. Sin duración descarga el video completo. La
-descarga y normalización usan como máximo 2 GiB de espacio temporal; WhatsApp
-puede rechazar archivos demasiado grandes para enviarlos. `!ytmp3` se mantiene
-para audio solamente y solo acepta los sitios admitidos.
+`!dcg <link> [duración]` es el único comando para descargar videos. Acepta duraciones como `5 s`, `20 minutos`, `todo` o `completo` y conserva la mejor calidad/resolución disponible. Sin duración descarga el video completo. La descarga y normalización usan como máximo 2 GiB de espacio temporal; WhatsApp puede rechazar archivos demasiado grandes para enviarlos. `!ytmp3` se mantiene para audio solamente y solo acepta los sitios admitidos.
 
-En Termux, `start.sh` intenta instalar automáticamente `yt-dlp` e `instaloader`.
-Si falla, ejecuta `pkg install -y yt-dlp python` y luego
-`python -m pip install --upgrade instaloader`. El bot valida enlaces, aplica
-límites de tamaño y elimina temporales al terminar. No se deben usar enlaces
-privados ni contenido que infrinja derechos.
+En Termux, `start.sh` intenta instalar automáticamente `yt-dlp` e `instaloader`. Si falla, ejecuta `pkg install -y yt-dlp python` y luego `python -m pip install --upgrade instaloader`. El bot valida enlaces, aplica límites de tamaño y elimina temporales al terminar. No se deben usar enlaces privados ni contenido que infrinja derechos.
 
 ## Controles exclusivos del dueño
 
 ```text
 !limitesmensaje on/off  Activar o solicitar apagar el límite antispam
 !límites si/no          Confirmar o cancelar el apagado solicitado
-!grupos on/off       Activar o desactivar grupos
-!activar             Reactivar el bot para los grupos permitidos anteriormente
-!desactivar          Desactivar el bot para los integrantes de todos los grupos
-!privado on/off      Activar o desactivar chats privados
-!limite on/off       Activar o desactivar límites de uso
-!stickers             Ver aviso: stickers siempre activos
-!descargas            Ver aviso: descargas siempre activas
-!saludo on/off       Activar o desactivar el saludo diario (8:00 AM a 12:00 PM)
-!newactivar          Activar bienvenida con información de perfil en este grupo
-!newdesactivar       Desactivar esa bienvenida en este grupo
-!listagrupos         Listar grupos
-!permitir <número>   Permitir un grupo
-!quitar <número>     Quitar un grupo permitido
-!dinamica norte/sur/us  Anunciar una dinámica y mencionar a todos
-!sacar @usuario      Expulsar un integrante; el bot debe ser administrador
-!paquete ...         Cambiar paquete y autor de stickers
+!grupos on/off          Activar o desactivar grupos
+!activar                Reactivar el bot para los grupos permitidos
+!desactivar             Desactivar el bot para integrantes de todos los grupos
+!privado on/off         Activar o desactivar chats privados
+!limite on/off          Activar o desactivar límites de uso
+!stickers               Ver aviso: stickers siempre activos
+!descargas              Ver aviso: descargas siempre activas
+!saludo on/off          Activar o desactivar el saludo diario
+!newactivar             Activar bienvenida con perfil en este grupo
+!newdesactivar           Desactivar esa bienvenida en este grupo
+!listagrupos             Listar grupos
+!permitir <número>       Permitir un grupo
+!quitar <número>         Quitar un grupo permitido
+!dinamica norte/sur/us   Anunciar una dinámica y mencionar al grupo
+!sacar @usuario          Preparar expulsión; requiere confirmación
+!paquete ...             Cambiar paquete y autor de stickers
+!cerrarchat / !abrirchat Cerrar o abrir la escritura para integrantes
+!nombregp <nombre>       Cambiar el nombre del grupo
+!promover / !degradar    Cambiar el rol de un integrante
+!linkgrupo               Consultar el enlace del grupo
+!bh                      Preparar vaciado de historiales locales
 ```
 
-El límite antispam está activado por defecto para las acciones solicitadas por
-integrantes: permite hasta 160 mensajes por hora y hasta 80 mensajes por hora
-en grupos de más de 50 integrantes. Las respuestas generadas por comandos del
-dueño tienen prioridad interna y no consumen esta cuota. WhatsApp conserva sus
-propios controles externos para todas las cuentas.
-`!limitesmensaje off` no lo apaga directamente; primero muestra una advertencia
-de posible restricción o baneo y exige responder `!límites si`. Con `!límites no`
-se cancela. El dueño es responsable de cualquier envío realizado con el límite
-desactivado.
+Las acciones `!sacar`, `!cerrarchat`, `!abrirchat`, `!nombregp`, `!promover` y `!degradar` requieren que el dueño, el bot y el grupo tengan los permisos necesarios; el código confirma el cambio exacto y vence a los dos minutos. `!linkgrupo` requiere que el dueño y el bot sean administradores, pero no modifica el grupo. `!bh` se confirma en el chat privado del bot y vacía historiales locales; no borra los mensajes de los teléfonos de los demás integrantes.
+
+El límite antispam está activado por defecto para las acciones solicitadas por integrantes: permite hasta 160 mensajes por hora y hasta 80 mensajes por hora en grupos de más de 50 integrantes. Las respuestas generadas por comandos del dueño tienen prioridad interna y no consumen esta cuota. WhatsApp conserva sus propios controles externos para todas las cuentas.
+
+`!limitesmensaje off` no lo apaga directamente; primero muestra una advertencia de posible restricción o baneo y exige responder `!límites si`. Con `!límites no` se cancela. El dueño es responsable de cualquier envío realizado con el límite desactivado.
 
 El saludo diario se intenta desde las 8:00 AM hasta antes del mediodía, usando la zona horaria de Termux/Android. Si el bot se reconecta durante esa ventana, recupera el saludo pendiente; no debe enviarlo dos veces el mismo día.
 

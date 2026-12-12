@@ -35,12 +35,23 @@ function createGroupQuizService(options = {}) {
     active.delete(groupJid);
     if (game.timer) cancel(game.timer);
     let correct = 0;
-    for (const answer of game.votes.values()) if (answer === game.question.answer) correct += 1;
+    const correctVoters = [];
+    for (const [userJid, answer] of game.votes) {
+      if (answer === game.question.answer) {
+        correct += 1;
+        correctVoters.push(userJid);
+      }
+    }
+    const winnerJid = correctVoters.length
+      ? correctVoters[Math.min(correctVoters.length - 1, Math.floor(random() * correctVoters.length))]
+      : '';
     const result = {
       totalVotes: game.votes.size,
       correctVotes: correct,
       answer: LETTERS[game.question.answer],
       answerText: game.question.options[game.question.answer],
+      winnerJid,
+      rewardCoins: winnerJid ? 5 + Math.min(10, Math.floor(random() * 11)) : 0,
     };
     try {
       Promise.resolve(onFinish(groupJid, result, game.context)).catch(() => {});

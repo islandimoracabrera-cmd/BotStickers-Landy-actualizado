@@ -1,10 +1,10 @@
 'use strict';
 
 const PUBLIC_COMMANDS = new Set([
-  '!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3',
-  '!grupo', '!admins', '!tagall', '!reglas',
+  '!comandos', '!menu', '!menú', '!ayuda', '!help', '!options', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3',
+  '!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!confirmar', '!cancelarconfirmacion',
   '!videoinfo', '!video', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta',
-  '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!quiz',
+  '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!quiz', '!acertijo', '!bingo',
   '!car', '!perfil', '!aventura', '!trabajar', '!inventario',
   '!toimg', '!mp4', '!recortar', '!tomp3',
 ]);
