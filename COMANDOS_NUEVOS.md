@@ -22,6 +22,8 @@ El prefijo oficial es `!`. Los aliases antiguos con `#` ya no forman parte de la
 
 `!comandos` es el menú público y cada integrante puede usarlo una vez por hora. `!menu`, `!menú`, `!ayuda`, `!help` y `!options` muestran el catálogo completo con los 90 comandos y aliases registrados y sus permisos. Los menús especiales `!menugrupo`, `!menuaudio`, `!menurpg`, `!menuowner` y `!menufree`, además de `!ping`, `!speedtest`, `!creador` y `!info`, son solo para el dueño.
 
+En grupos, el bot reacciona con `😏` cuando un mensaje contiene `bb` o `amor` como palabras completas. Ignora esos términos dentro de otras palabras, los comandos y los mensajes enviados por el propio bot.
+
 El límite horario de `!comandos` se conserva al reiniciar el bot. El menú completo agrupa los 90 comandos registrados según los permisos requeridos.
 
 ## Perfil, RPG y minijuegos

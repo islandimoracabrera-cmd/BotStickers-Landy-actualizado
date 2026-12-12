@@ -131,6 +131,7 @@ reacciona con `❌`.
 | `!acertijo` | Acertijo cooperativo con pistas y premio sorteado entre participantes |
 | `!bingo` | Cartón de cinco números y premio por el mejor resultado |
 | `!ajustesgrupo` | Resume quién puede escribir, editar información y añadir miembros |
+| `bb` / `amor` | Reacciona con 😏 en grupos si aparecen como palabras completas |
 | `!comandos` | Muestra los comandos públicos; cada integrante puede usarlo una vez por hora |
 | `!menu` / `!menú` / `!options` | Muestra el catálogo completo y los permisos de los comandos |
 

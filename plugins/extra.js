@@ -21,6 +21,8 @@ const { groupActionConfirmations } = require('../utils/groupActionConfirmation')
 const { downloadContentFromMessage } = require('../utils/baileys');
 const { suppressGroupAction, clearSuppressedGroupAction, consumeSuppressedGroupAction } = require('../utils/groupActionSuppression');
 
+const AFFECTION_REACTION_PATTERN = /(?:^|[^\p{L}\p{N}])(?:bb|amor)(?=$|[^\p{L}\p{N}])/iu;
+
 function validateBotData(value) {
   const isRecord = (item) => item !== null && typeof item === 'object' && !Array.isArray(item);
   if (!isRecord(value.chat) || !isRecord(value.rpg)) {
@@ -1215,9 +1217,13 @@ async function onMessage(message, sock) {
   const jid = message?.key?.remoteJid;
   if (!jid?.endsWith('@g.us')) return;
   recordMessage(message);
+  const body = getMessageContent(message);
+  const isCommand = /^[!#][^\s]+/.test(body);
+  if (!message.key.fromMe && !isCommand && AFFECTION_REACTION_PATTERN.test(body)) {
+    await sendReaction(sock, message, '😏');
+  }
   const state = data.chat[jid];
   if (!state?.antilink || !message.message) return;
-  const body = getMessageContent(message);
   if (!/https?:\/\//i.test(body)) return;
   const now = Date.now();
   if (now - (lastLinkWarning.get(jid) || 0) < 60 * 1000) return;
