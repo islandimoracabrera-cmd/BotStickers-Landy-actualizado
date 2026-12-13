@@ -85,7 +85,7 @@ async function readPublicPage(url, options = {}) {
   });
   if (!response?.ok) {
     await response?.body?.cancel().catch(() => {});
-    throw new Error(`La página pública respondió HTTP ${response?.status || 0}.`);
+    throw Object.assign(new Error(`La página pública respondió HTTP ${response?.status || 0}.`), { status: response?.status || 0 });
   }
   return readBodyTextLimited(response.body);
 }
@@ -198,7 +198,20 @@ function parseTikTokPageMetadata(html, sourceUrl, profileLink = isProfileUrl(sou
 
 async function extractTikTokPageMetadata(sourceUrl, profileLink, options = {}) {
   const html = await readPublicPage(sourceUrl, options);
+  if (/couldn.t find this account|account not found|couldn.t find this video|video not found/i.test(html)) {
+    throw Object.assign(new Error('TikTok no encontró ese contenido público.'), {
+      code: profileLink ? 'PUBLIC_PROFILE_NOT_FOUND' : 'PUBLIC_VIDEO_NOT_FOUND',
+    });
+  }
   return parseTikTokPageMetadata(html, sourceUrl, profileLink);
+}
+
+function hasEnoughTikTokMetrics(info, profileLink) {
+  const fields = profileLink
+    ? ['channel_follower_count', 'channel_following_count', 'channel_likes_count', 'channel_video_count']
+    : ['view_count', 'like_count', 'comment_count', 'share_count', 'save_count'];
+  const minimum = profileLink ? 3 : 4;
+  return fields.filter((key) => Number.isFinite(info?.[key])).length >= minimum;
 }
 
 function oEmbedEndpoint(sourceUrl) {
@@ -277,7 +290,14 @@ function hasBasicMetadata(info, profileLink) {
   return Boolean(firstValue(root, ['title'])) && hasCreator;
 }
 
-function metadataFailure(error) {
+function metadataFailure(error, { profileLink = false, isTikTok = false } = {}) {
+  const detail = String(error?.stderr || error?.message || '');
+  if (isTikTok && (error?.code === 'PUBLIC_PROFILE_NOT_FOUND' || error?.code === 'PUBLIC_VIDEO_NOT_FOUND'
+      || error?.status === 404 || /unable to extract secondary user id|couldn.t find this (?:account|video)/i.test(detail))) {
+    return new Error(profileLink
+      ? 'TikTok no encontró ese perfil ni sus datos públicos. Verifica el @usuario y que la cuenta siga disponible públicamente; el bot no inicia sesión ni puede leer cuentas privadas o eliminadas.'
+      : 'TikTok no encontró ese video ni sus datos públicos. Verifica el enlace y que el video siga disponible públicamente; el bot no inicia sesión ni puede leer contenido privado o eliminado.');
+  }
   if (error?.code === 'ENOENT') return new Error('No encuentro yt-dlp y el sitio no ofreció datos públicos de respaldo. TikTok y los datos básicos de YouTube se consultan sin iniciar sesión cuando la página pública está disponible.');
   if (error?.killed || error?.code === 'ETIMEDOUT') return new Error('La plataforma tardó demasiado en responder; inténtalo más tarde.');
   return new Error('No pude leer ese enlace. Confirma que el contenido sea público y que no pida iniciar sesión.');
@@ -294,11 +314,13 @@ async function extractPublicMetadata(value, options = {}) {
   await (options.validateUrl || validatePublicDownloadUrl)(normalizedUrl);
 
   const profileLink = isProfileUrl(normalizedUrl);
+  let pageInfo = null;
+  let publicPageError = null;
   if (isTikTokUrl(normalizedUrl)) {
     try {
-      const pageInfo = await extractTikTokPageMetadata(normalizedUrl, profileLink, options);
-      if (pageInfo) return { info: pageInfo, profileLink, sourceUrl: normalizedUrl };
-    } catch {}
+      pageInfo = await extractTikTokPageMetadata(normalizedUrl, profileLink, options);
+      if (pageInfo && hasEnoughTikTokMetrics(pageInfo, profileLink)) return { info: pageInfo, profileLink, sourceUrl: normalizedUrl };
+    } catch (error) { publicPageError = error; }
   }
 
   const args = [
@@ -307,7 +329,7 @@ async function extractPublicMetadata(value, options = {}) {
     ...(profileLink ? ['--flat-playlist', '--playlist-end', '1'] : ['--no-playlist']),
     '--', normalizedUrl,
   ];
-  let info = null;
+  let info = pageInfo;
   let metadataError = null;
   let proxy;
   try {
@@ -320,7 +342,7 @@ async function extractPublicMetadata(value, options = {}) {
     );
     const parsed = JSON.parse(stdout);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('metadata inválida');
-    info = parsed;
+    info = mergeMissingMetadata(parsed, pageInfo);
   } catch (error) {
     metadataError = error;
   } finally {
@@ -337,7 +359,12 @@ async function extractPublicMetadata(value, options = {}) {
   if (fallback && (fallback.title || fallback.channel || fallback.id)) {
     return { info: fallback, profileLink, sourceUrl: normalizedUrl };
   }
-  if (metadataError) throw metadataFailure(metadataError);
+  if (metadataError) throw metadataFailure(
+    publicPageError?.code === 'PUBLIC_PROFILE_NOT_FOUND' || publicPageError?.code === 'PUBLIC_VIDEO_NOT_FOUND'
+      ? publicPageError : metadataError,
+    { profileLink, isTikTok: isTikTokUrl(normalizedUrl) },
+  );
+  if (publicPageError) throw metadataFailure(publicPageError, { profileLink, isTikTok: isTikTokUrl(normalizedUrl) });
   throw new Error('La plataforma no devolvió información pública legible para ese enlace.');
 }
 
@@ -431,6 +458,11 @@ function formatVideoInfo(info, sourceUrl) {
   if (Array.isArray(mentions) && mentions.length) {
     lines.push(`Cuentas mencionadas (no confirma colaboración): ${mentions.map(displayValue).join(', ').slice(0, 250)}`);
   }
+  if (['view_count', 'like_count', 'comment_count'].every((key) => video[key] === null || video[key] === undefined)) {
+    lines.push(platformName(video) === 'YouTube'
+      ? 'Nota: YouTube solo entregó datos básicos. Actualiza yt-dlp para intentar obtener métricas públicas; no hace falta iniciar sesión.'
+      : 'Nota: la plataforma no entregó métricas públicas en esta consulta; confirma que el video esté disponible públicamente y prueba más tarde.');
+  }
   lines.push(`Enlace: ${displayValue(video.webpage_url || sourceUrl)}`);
   return lines.join('\n');
 }
@@ -456,6 +488,11 @@ function formatProfileInfo(info, sourceUrl, profileLink) {
   ];
   const description = firstValue(profile, ['channel_description', 'uploader_description', 'bio', 'bio_description', 'signature']);
   if (description) lines.push(`Descripción: ${displayValue(description)}`);
+  if (platformName(profile) === 'TikTok'
+      && ['channel_follower_count', 'channel_following_count', 'channel_likes_count', 'channel_video_count']
+        .every((key) => profile[key] === null || profile[key] === undefined)) {
+    lines.push('Nota: TikTok no entregó las métricas públicas en esta consulta; confirma que el perfil siga disponible públicamente y prueba más tarde.');
+  }
   if (!isDirectProfile) lines.push(`Video consultado: ${displayValue(profile.title)}`);
   return lines.join('\n');
 }

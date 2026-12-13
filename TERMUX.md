@@ -117,6 +117,20 @@ pkg install -y yt-dlp python
 python -m pip install --upgrade instaloader
 ```
 
+`!perfilinfo <link>` y `!videoinfo <link>` consultan información pública sin
+iniciar sesión ni usar cookies de TikTok o YouTube. Para obtener métricas de
+YouTube, mantén `yt-dlp` actualizado; `start.sh` lo instala si falta, pero no
+actualiza una versión que ya esté instalada. Actualízalo con:
+
+```bash
+pkg update -y && pkg install -y yt-dlp
+```
+
+TikTok solo permite mostrar datos que la página pública devuelva. Si TikTok dice
+que no encuentra el perfil/video, o es privado o fue eliminado, no hay datos que
+el bot pueda consultar anónimamente; comprueba que el enlace y el `@usuario` sean
+correctos.
+
 Con esas herramientas, `!dcg <link> [duración]` descarga videos de YouTube,
 TikTok, Pinterest y otros enlaces públicos que yt-dlp pueda procesar; la compatibilidad
 varía por sitio y puede cambiar. Si omites la duración, intenta bajar el video completo.

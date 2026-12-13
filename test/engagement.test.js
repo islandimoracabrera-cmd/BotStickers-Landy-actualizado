@@ -67,6 +67,9 @@ test('formateadores muestran datos públicos conocidos y campos ausentes como No
   assert.match(profile, /Seguidores\/suscriptores: 42/);
   assert.match(profile, /Likes acumulados del creador: No disponible/);
   assert.match(profile, /Vistas acumuladas del canal: No disponible/);
+
+  const limitedTikTokProfile = formatProfileInfo({ extractor_key: 'TikTok', title: 'Creador', username: 'creator' }, tiktokProfile, true);
+  assert.match(limitedTikTokProfile, /TikTok no entregó las métricas públicas/);
 });
 
 test('recordatorio valida tiempos, formatos y JID estándar de grupo', () => {
@@ -242,6 +245,54 @@ test('!videoinfo obtiene estadísticas del video TikTok y datos públicos de su 
   assert.match(formatted, /Perfil: https:\/\/www\.tiktok\.com\/@the_landy_edits/);
 });
 
+test('!videoinfo completa datos TikTok parciales con yt-dlp sin cookies', async () => {
+  const videoUrl = 'https://www.tiktok.com/@creator/video/1234567890123456789';
+  const state = {
+    __DEFAULT_SCOPE__: {
+      'webapp.video-detail': {
+        itemInfo: {
+          itemStruct: {
+            id: '1234567890123456789', desc: 'Video público',
+            video: { duration: 12 },
+            author: { uniqueId: 'creator', nickname: 'Creador' },
+            stats: { playCount: 40, collectCount: 2 },
+          },
+        },
+      },
+    },
+  };
+  const html = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify(state)}</script>`;
+  let args;
+  const result = await extractPublicMetadata(videoUrl, {
+    validateUrl: async () => {},
+    fetchPublicUrl: async () => ({ ok: true, status: 200, body: new Response(html).body }),
+    startSafeEgressProxy: async () => ({ url: 'http://127.0.0.1:12345', close: async () => {} }),
+    ytDlpPath: '/usr/bin/yt-dlp',
+    runner: (_bin, invocationArgs, _options, callback) => {
+      args = invocationArgs;
+      callback(null, JSON.stringify({ extractor_key: 'TikTok', title: 'Video actualizado', channel: 'Creador', view_count: 41, like_count: 8, comment_count: 3 }), '');
+    },
+  });
+  const formatted = formatVideoInfo(result.info, result.sourceUrl);
+  assert.ok(args.includes('--no-cookies'));
+  assert.match(formatted, /Título: Video actualizado/);
+  assert.match(formatted, /Vistas: 41/);
+  assert.match(formatted, /Likes: 8/);
+  assert.match(formatted, /Guardados: 2/);
+});
+
+test('!perfilinfo explica si TikTok no encuentra la cuenta pública y no exige iniciar sesión', async () => {
+  const html = '<html><body>Couldn\'t find this account</body></html>';
+  await assert.rejects(() => extractPublicMetadata(tiktokProfile, {
+    validateUrl: async () => {},
+    fetchPublicUrl: async (url) => url.includes('/oembed')
+      ? ({ ok: false, status: 400, body: null })
+      : ({ ok: true, status: 200, body: new Response(html).body }),
+    startSafeEgressProxy: async () => ({ url: 'http://127.0.0.1:12345', close: async () => {} }),
+    runner: (_bin, _args, _options, callback) => callback(new Error('extractor failure'), '', 'Unable to extract secondary user ID'),
+  }), /TikTok no encontró ese perfil.*no inicia sesión/i);
+});
+
 test('!videoinfo usa YouTube oEmbed como respaldo básico si yt-dlp no está disponible', async () => {
   const videoUrl = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
   const oembed = {
@@ -266,4 +317,5 @@ test('!videoinfo usa YouTube oEmbed como respaldo básico si yt-dlp no está dis
   assert.match(formatted, /Vistas: No disponible/);
   assert.match(formatted, /Perfil: https:\/\/www\.youtube\.com\/@canalpublico/);
   assert.match(formatted, /Miniatura: https:\/\/i\.ytimg\.com\/vi\/dQw4w9WgXcQ\/hqdefault\.jpg/);
+  assert.match(formatted, /Actualiza yt-dlp.*no hace falta iniciar sesión/i);
 });
