@@ -6,7 +6,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const plugin = require('../plugins/tiktokDelivery');
-const { createScheduledOwnerVideoService } = require('../utils/scheduledOwnerVideo');
+const { createScheduledOwnerVideoService, MAX_CAPTION_LENGTH, captionLength } = require('../utils/scheduledOwnerVideo');
 
 test('!subir tiktok interpreta enlace, descripción y hora final', () => {
   assert.deepEqual(plugin.parseRequest('!subir TikTok https://example.com/v.mp4 #free fire 17:45'), {
@@ -20,6 +20,14 @@ test('!subir tiktok interpreta enlace, descripción y hora final', () => {
 test('el parser rechaza hora inválida y requiere formato de hora', () => {
   assert.match(plugin.parseRequest('!subir tiktok #hola').error, /Falta la hora/);
   assert.match(plugin.parseRequest('!subir tiktok #hola 27:90').error, /no es válida/);
+});
+
+test('el límite de caption cuenta caracteres Unicode igual en parser y servicio', () => {
+  const caption = '😀'.repeat(MAX_CAPTION_LENGTH);
+  const accepted = plugin.parseRequest(`!subir tiktok ${caption} 17:45`);
+  assert.equal(accepted.caption, caption);
+  assert.equal(captionLength(accepted.caption), MAX_CAPTION_LENGTH);
+  assert.match(plugin.parseRequest(`!subir tiktok ${caption}😀 17:45`).error, /supera el máximo/);
 });
 
 test('la hora local pasada se programa para mañana y una futura para hoy', () => {

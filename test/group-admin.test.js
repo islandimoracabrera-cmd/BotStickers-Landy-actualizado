@@ -404,6 +404,8 @@ test('!sacar, !promover y !degradar rechazan resultados de WhatsApp malformados'
     ['sparse-middle', () => [{ status: '200' }, , { status: '200' }]],
     ['non-200', () => [{ status: '403' }]],
     ['mixed', () => [{ status: '200' }, { status: '403' }]],
+    ['missing-jid', () => [{ status: '200' }]],
+    ['wrong-jid', () => [{ status: '200', jid: '50287654321@s.whatsapp.net' }]],
   ];
   for (const cmd of ['!sacar', '!promover', '!degradar']) {
     for (const [label, makeResults] of malformedResponses) {

@@ -22,13 +22,11 @@ function participantFor(metadata, jid) {
   return (metadata?.participants || []).find((participant) => idsOf(participant).some((id) => targetIds.has(id)));
 }
 
-function hasSuccessfulParticipantsUpdate(results) {
-  if (!Array.isArray(results) || results.length === 0) return false;
-  for (let index = 0; index < results.length; index += 1) {
-    if (!Object.prototype.hasOwnProperty.call(results, index)) return false;
-    if (String(results[index]?.status) !== '200') return false;
-  }
-  return true;
+function hasSuccessfulParticipantsUpdate(results, target) {
+  if (!Array.isArray(results) || results.length !== 1 || !target) return false;
+  if (!Object.prototype.hasOwnProperty.call(results, 0) || String(results[0]?.status) !== '200') return false;
+  const targetIds = new Set(idsOf(target));
+  return idsOf(results[0]).some((jid) => targetIds.has(jid));
 }
 
 function actorIds(message) {
@@ -246,7 +244,7 @@ async function removeMember(sock, reply, message, isGroup, body) {
     suppressGroupAction(message.key.remoteJid, currentTarget, 'remove');
     try {
       const results = await currentSock.groupParticipantsUpdate(message.key.remoteJid, [currentTarget], 'remove');
-      if (!hasSuccessfulParticipantsUpdate(results)) {
+      if (!hasSuccessfulParticipantsUpdate(results, currentMember)) {
         throw new Error('WhatsApp rechazó la solicitud de retiro.');
       }
       return `Integrante retirado del grupo: @${String(currentTarget).split('@')[0]}.`;
@@ -322,7 +320,7 @@ async function groupAdminCommand(sock, reply, message, isGroup, body, cmd) {
       if (cmd === '!degradar' && !wasAdmin) throw new Error('La persona ya no es administradora.');
       const currentTarget = latestMember.id || latestMember.jid || latestMember.lid || pending.target;
       const results = await currentSock.groupParticipantsUpdate(jid, [currentTarget], cmd === '!promover' ? 'promote' : 'demote');
-      if (!hasSuccessfulParticipantsUpdate(results)) {
+      if (!hasSuccessfulParticipantsUpdate(results, latestMember)) {
         throw new Error('WhatsApp rechazó el cambio de rol.');
       }
       return `${cmd === '!promover' ? 'Administrador añadido' : 'Administrador retirado'}: @${String(currentTarget).split('@')[0]}.`;

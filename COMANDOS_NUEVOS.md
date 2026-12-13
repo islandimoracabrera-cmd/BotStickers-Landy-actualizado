@@ -60,7 +60,7 @@ Los integrantes pueden usar `!s` y `!s+a` siempre. Estas funciones permanecen ac
 
 ## Descargas
 
-`!dcg <link> [duración]` es el único comando para descargar videos. Acepta duraciones como `5 s`, `20 minutos`, `todo` o `completo` y conserva la mejor calidad/resolución disponible. Sin duración descarga el video completo. La descarga y normalización usan como máximo 2 GiB de espacio temporal; WhatsApp puede rechazar archivos demasiado grandes para enviarlos. `!ytmp3` se mantiene para audio solamente y solo acepta los sitios admitidos.
+`!dcg <link> [duración]` es el único comando para descargar videos. Acepta duraciones como `5 s`, `20 minutos`, `todo` o `completo` y limita la resolución a un máximo de 720p; si el origen ofrece menos, usa la resolución menor disponible. Sin duración descarga el video completo. La descarga y normalización usan como máximo 2 GiB de espacio temporal; WhatsApp puede rechazar archivos demasiado grandes para enviarlos. `!ytmp3 <link>` se mantiene para audio solamente y solo acepta los sitios admitidos.
 
 En Termux, `start.sh` intenta instalar automáticamente `yt-dlp` e `instaloader`. Si falla, ejecuta `pkg install -y yt-dlp python` y luego `python -m pip install --upgrade instaloader`. El bot valida enlaces, aplica límites de tamaño y elimina temporales al terminar. No se deben usar enlaces privados ni contenido que infrinja derechos.
 

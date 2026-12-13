@@ -50,7 +50,11 @@ const videoDownloadSemaphore = createSemaphore(10);
 let activeAudioDownload = false;
 const carTimers = new Map();
 const groupReceiptTracker = createGroupReceiptTracker();
+const reportGameFinishError = (name) => (error, groupJid) => {
+  logger.error(`[${name}] No se pudo anunciar el resultado final en ${groupJid}: ${error?.message || error}`);
+};
 const groupQuiz = createGroupQuizService({
+  onFinishError: reportGameFinishError('!quiz'),
   onFinish: async (groupJid, result, sock) => {
     let text = `TRIVIA FINALIZADA\nRespuesta: ${result.answer}) ${result.answerText}\nAciertos: ${result.correctVotes}/${result.totalVotes} votos.`;
     if (result.winnerJid) {
@@ -64,6 +68,7 @@ const groupQuiz = createGroupQuizService({
   },
 });
 const groupRiddle = createGroupRiddleService({
+  onFinishError: reportGameFinishError('!acertijo'),
   onFinish: async (groupJid, result, sock) => {
     let text;
     if (result.winnerJid) {
@@ -77,6 +82,7 @@ const groupRiddle = createGroupRiddleService({
   },
 });
 const groupBingo = createGroupBingoService({
+  onFinishError: reportGameFinishError('!bingo'),
   onFinish: async (groupJid, result, sock) => {
     const numbers = result.drawn.join(', ');
     let text = `BINGO FINALIZADO\nNúmeros sorteados: ${numbers}\nCartones registrados: ${result.tickets}.`;
@@ -199,8 +205,8 @@ const menu = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━
 ╰──────────────❦
 
 ╭─❦ *DESCARGAS* ❦
-│ ✦ !dcg <link> [duración] — sin duración, video completo
-│ ✦ !ytmp3
+│ ✦ !dcg <link> [duración] — video completo, resolución máxima 720p
+│ ✦ !ytmp3 <link> — descarga solo el audio
 │ ✦ !videoinfo <link> (también !vídeoinfo) — métricas públicas del video (también !video info)
 │ ✦ !perfilinfo <link> — métricas públicas del perfil o creador
 ╰──────────────❦
@@ -232,7 +238,7 @@ const menu = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━
 │ ✦ !linkgrupo
 │ ✦ !confirmar <código> / !cancelarconfirmacion — confirmar o cancelar acciones de grupo
 │ ✦ !subir tiktok <video/link> <descripción> <hora>
-│ ✦ !bh — prepara el borrado de historiales de grupos; requiere !bh confirmar
+│ ✦ !bh — prepara el borrado de historiales; confirma con !bh si o cancela con !bh no
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
@@ -309,8 +315,8 @@ const menuEnglish = (ownerName) => spaceOutMenuCommands(`╭━━━━━━�
 ╰──────────────❦
 
 ╭─❦ *DOWNLOADS* ❦
-│ ✦ !dcg <link> [duration] — full video if duration is omitted
-│ ✦ !ytmp3 — download audio
+│ ✦ !dcg <link> [duration] — full video, maximum resolution 720p
+│ ✦ !ytmp3 <link> — download audio only
 │ ✦ !videoinfo <link> — public video metrics (also !video info)
 │ ✦ !perfilinfo <link> — public creator profile metrics
 ╰──────────────❦
@@ -372,8 +378,8 @@ function publicCommandsMenu() {
     '╰───────────❦',
     '',
     '╭──❦ *DESCARGA*',
-    '│ ✦ !dcg <link> [duración] — descarga video; ejemplo: !dcg <link> 10 s.',
-    '│   Omite duración para descargarlo completo.',
+    '│ ✦ !dcg <link> [duración] — descarga video hasta 720p; ejemplo: !dcg <link> 10 s.',
+    '│   Omite duración para descargarlo completo, con un máximo de 720p.',
     '│ ✦ !ytmp3 <link> — descarga solo el audio.',
     '│ ✦ !videoinfo <link> (también !vídeoinfo) — consulta métricas públicas del video (también !video info <link>).',
     '│ ✦ !perfilinfo <link> — consulta métricas públicas del perfil o del creador del video.',
@@ -393,7 +399,7 @@ function publicCommandsMenu() {
     '╰───────────❦',
     '',
     '╭──❦ *JUEGOS Y RPG*',
-    '│ ✦ !verdad — pregunta de verdad aleatoria.',
+    '│ ✦ !verdad — pregunta de verdad aleatoria en el grupo.',
     '│ ✦ !reto — reto aleatorio para el grupo.',
     '│ ✦ !personalidad — resultado de personalidad aleatorio.',
     '│ ✦ !parejas / !ship — pareja aleatoria y compatibilidad.',
@@ -1037,6 +1043,9 @@ async function confirmGroupAction(message, sock, reply, isGroup, body, cancel = 
 
 async function game(message, sock, reply, body, cmd) {
   const jid = message.key.remoteJid;
+  if ((cmd === '!verdad' || cmd === '!reto') && !jid?.endsWith('@g.us')) {
+    return reply(`${cmd} solo funciona dentro de un grupo.`);
+  }
   const g = await groupMetadata(sock, jid);
   const members = g?.participants || [{ id: message.key.participant || jid }];
   if (cmd === '!verdad') return reply(`*Verdad:* ${pick(truths)}`);

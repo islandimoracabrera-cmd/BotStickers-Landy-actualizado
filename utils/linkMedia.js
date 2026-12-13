@@ -237,7 +237,7 @@ function originalVideoArgs(durationSeconds = null) {
   }
   return [
     '--js-runtimes', 'node', '--remote-components', 'ejs:github',
-    '-f', 'bv*+ba/b', '--merge-output-format', 'mp4',
+    '-f', 'bv*[height<=720]+ba/b[height<=720]', '--merge-output-format', 'mp4',
     ...(durationSeconds === null ? [] : ['--download-sections', `*0-${durationSeconds}`]),
     '--break-match-filters', '!is_live',
   ];

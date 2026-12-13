@@ -10,6 +10,7 @@ const MAX_SECONDS = 5 * 60;
 const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_DOC_BYTES = 100 * 1024 * 1024;
 const FFMPEG_TIMEOUT = 300 * 1000;
+const DOWNLOAD_TIMEOUT = 120 * 1000;
 const MAX_QUEUE = 3;
 const SIDE_NORMAL = 720;
 const SIDE_HQ = 1920;
@@ -135,20 +136,55 @@ function getVideoSource(message) {
   return ctx?.quotedMessage ? pickVideo(ctx.quotedMessage) : null;
 }
 
-async function downloadToFile(media, type, filePath, maxBytes) {
-  const stream = await downloadContentFromMessage(media, type);
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of stream) {
-    size += chunk.length;
-    if (size > maxBytes) throw Object.assign(new Error('archivo demasiado grande'), { userMsg: 'El video es demasiado grande.' });
-    chunks.push(chunk);
+async function downloadToFile(media, type, filePath, maxBytes, options = {}) {
+  const timeoutMs = Number.isSafeInteger(options.timeoutMs) && options.timeoutMs > 0
+    ? options.timeoutMs : DOWNLOAD_TIMEOUT;
+  const downloadContent = options.downloadContent || downloadContentFromMessage;
+  const timeoutError = Object.assign(new Error('timeout descargando video'), {
+    userMsg: 'La descarga tardó demasiado y se canceló.',
+  });
+  let stream;
+  let timedOut = false;
+  let complete = false;
+  let timer;
+  const sourcePromise = Promise.resolve().then(() => downloadContent(media, type)).then((source) => {
+    stream = source;
+    if (timedOut) {
+      try { source?.destroy?.(); } catch {}
+    }
+    return source;
+  });
+  const timeoutPromise = new Promise((_resolve, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      try { stream?.destroy?.(timeoutError); } catch {}
+      reject(timeoutError);
+    }, timeoutMs);
+  });
+
+  try {
+    stream = await Promise.race([sourcePromise, timeoutPromise]);
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of stream) {
+      size += chunk.length;
+      if (size > maxBytes) throw Object.assign(new Error('archivo demasiado grande'), { userMsg: 'El video es demasiado grande.' });
+      chunks.push(chunk);
+    }
+    fs.writeFileSync(filePath, Buffer.concat(chunks));
+    complete = true;
+  } finally {
+    clearTimeout(timer);
+    if (!complete) {
+      try { stream?.destroy?.(); } catch {}
+    }
   }
-  fs.writeFileSync(filePath, Buffer.concat(chunks));
 }
 
 module.exports = {
   command: '!recortar',
+  downloadToFile,
+  DOWNLOAD_TIMEOUT,
   handler: async (message, sock, reply) => {
     const body   = getMessageContent(message);
     const chat   = message.key.remoteJid;

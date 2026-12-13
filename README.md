@@ -121,7 +121,7 @@ reacciona con `❌`.
 | `!tomp3` | Extrae a MP3 el audio del video o audio respondido |
 | `!s-name "paquete" "autor"` | Cambia el nombre y el autor de un sticker |
 | `!s-name "paquete"` | Cambia el nombre de un sticker y lo deja sin autor |
-| `!dcg <link> [duración]` | Descarga un video de un sitio público que yt-dlp pueda procesar; sin duración, baja el video completo |
+| `!dcg <link> [duración]` | Descarga hasta 720p de un sitio público que yt-dlp pueda procesar; sin duración, baja el video completo |
 | `!ytmp3 <link>` | Descarga audio MP3 desde un enlace público de un sitio admitido |
 | `!perfil @usuario` | Foto pública, nombre, número, XP por mensajes, monedas e inventario |
 | `!parejas` / `!ship` | Elige dos integrantes distintos y los etiqueta al azar |
@@ -161,11 +161,11 @@ y confirmación. `!linkgrupo` requiere que el dueño y el bot sean administrador
 El único comando para descargar videos es `!dcg <link> [duración]`. Acepta enlaces públicos de YouTube, TikTok, Pinterest y otros sitios que yt-dlp pueda procesar. La compatibilidad varía por sitio y puede cambiar; un extractor listado no garantiza que cada video funcione. Si omites
 la duración (`!dcg <link>`), se descarga el video completo. También puedes indicar
 `5 s`, `8 s`, `20 minutos`, `todo` o `completo`; si se omite la unidad numérica,
-se interpreta en segundos. `todo` y `completo` solicitan el video entero. No se
-escala ni limita la resolución: se selecciona la mejor pista disponible. Si el
-archivo no usa MP4/H.264/AAC compatible, solo `!dcg` lo convierte a H.264/AAC de
-alta calidad conservando la resolución; esto puede tardar y la recodificación no
-es idéntica bit a bit al original. La descarga y conversión temporal tienen
+se interpreta en segundos. `todo` y `completo` solicitan el video entero. La
+resolución máxima es 720p; si el origen ofrece menos, se descarga la mejor
+resolución inferior disponible y no se amplía. Si el archivo no usa MP4/H.264/AAC
+compatible, solo `!dcg` lo convierte a H.264/AAC conservando su resolución; esto
+puede tardar y la recodificación no es idéntica bit a bit al original. La descarga y conversión temporal tienen
 un límite de almacenamiento de 2 GiB. El envío usa un stream para evitar cargar
 todo el archivo en memoria, pero WhatsApp puede rechazar archivos que excedan
 sus límites aplicables; deja espacio libre en Termux y usa una conexión estable.

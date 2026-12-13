@@ -1,5 +1,7 @@
 'use strict';
 
+const { notifyGroupFinish } = require('./groupFinish');
+
 const ROUND_MS = 90 * 1000;
 const COOLDOWN_MS = 10 * 60 * 1000;
 const NUMBER_MAX = 75;
@@ -36,6 +38,7 @@ function createGroupBingoService(options = {}) {
   const roundMs = Number.isSafeInteger(options.roundMs) && options.roundMs > 0 ? options.roundMs : ROUND_MS;
   const cooldownMs = Number.isSafeInteger(options.cooldownMs) && options.cooldownMs >= 0 ? options.cooldownMs : COOLDOWN_MS;
   const onFinish = options.onFinish || (() => {});
+  const onFinishError = options.onFinishError || (() => {});
   const active = new Map();
   const cooldowns = new Map();
 
@@ -64,7 +67,7 @@ function createGroupBingoService(options = {}) {
       rewardCoins: winner ? randomInt(random, rewardRange[0], rewardRange[1]) : 0,
     };
     game.tickets.clear();
-    try { Promise.resolve(onFinish(groupJid, result, game.context)).catch(() => {}); } catch {}
+    notifyGroupFinish(onFinish, onFinishError, groupJid, result, game.context);
     return result;
   }
 

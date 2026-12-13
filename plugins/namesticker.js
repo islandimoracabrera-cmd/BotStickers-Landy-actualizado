@@ -1,6 +1,6 @@
 const { downloadContentFromMessage } = require('../utils/baileys');
 const webpmux = require('node-webpmux');
-const { getMessageContent } = require('../utils/common');
+const { getMessageContent, unwrapMessage } = require('../utils/common');
 const logger = require('../utils/logger');
 const { sendSoundSticker, findSoundStickerAudio } = require('../utils/soundSticker');
 const zlib = require('zlib');
@@ -193,7 +193,7 @@ async function downloadAudio(audioMsg) {
 }
 
 function quotedContext(message) {
-  const m = message.message;
+  const m = unwrapMessage(message?.message);
   return (
     m?.extendedTextMessage?.contextInfo ||
     m?.imageMessage?.contextInfo ||
@@ -204,7 +204,7 @@ function quotedContext(message) {
 }
 
 function resolveQuotedSticker(message) {
-  const q = quotedContext(message)?.quotedMessage;
+  const q = unwrapMessage(quotedContext(message)?.quotedMessage);
   if (!q) return null;
 
   return (
@@ -293,4 +293,6 @@ module.exports = {
   handler,
   modifyWasMetadata,
   collectLimited,
+  quotedContext,
+  resolveQuotedSticker,
 };

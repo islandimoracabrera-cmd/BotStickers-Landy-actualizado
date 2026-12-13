@@ -116,7 +116,7 @@ https://github.com/user-attachments/assets/dbd03b35-76f3-4806-a1fa-f1958b2dbc60
 | `!tomp3` | Extracts MP3 audio from replied video/audio |
 | `!s-name "pack" "author"` | Changes a sticker's pack name and author |
 | `!s-name "pack"` | Changes a sticker's pack name and leaves it with no author |
-| `!dcg <link> [duration]` | Downloads a video from a public site supported by yt-dlp |
+| `!dcg <link> [duration]` | Downloads a video at up to 720p from a public site supported by yt-dlp |
 | `!ytmp3 <link>` | Downloads MP3 audio from an allowed public link |
 
 Send the command together with the photo or video, or as a reply to a

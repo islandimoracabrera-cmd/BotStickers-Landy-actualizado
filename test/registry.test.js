@@ -120,6 +120,16 @@ test('!quiz está disponible públicamente, pero sus rondas solo funcionan en gr
   assert.ok(PUBLIC_COMMANDS.has('!quiz'));
 });
 
+test('!verdad y !reto se restringen a grupos como indican sus menús', async () => {
+  const replies = [];
+  const reply = async (text) => replies.push(text);
+  const sock = { async groupMetadata() { throw new Error('no debe consultar grupos desde un privado'); } };
+  for (const command of ['!verdad', '!reto']) {
+    await extraPlugin.handler({ key: { remoteJid: 'private@test' } }, sock, reply, false, command);
+    assert.match(replies.at(-1), /solo funciona dentro de un grupo/);
+  }
+});
+
 test('!comandos documenta stickers, descarga, grupo y todos los juegos RPG solicitados', () => {
   const menu = extraPlugin.publicCommandsMenu();
   for (const command of ['!s+a', '!s —', '!dcg <link>', '!grupo —', '!admins —', '!tagall [aviso]', '!reglas —',
@@ -129,6 +139,7 @@ test('!comandos documenta stickers, descarga, grupo y todos los juegos RPG solic
     assert.ok(menu.includes(command), `el menú debe describir ${command}`);
   }
   assert.match(menu, /Usa !comandos una vez cada hora/);
+  assert.match(menu, /!dcg <link>.*720p/);
   assert.equal(menu.includes('!cm1'), false);
   for (const privateCommand of ['!activar', '!eliminar', '!fotogp', '!agregar', '!subir tiktok']) {
     assert.equal(menu.includes(privateCommand), false, `${privateCommand} no debe figurar en el menú público`);
@@ -158,6 +169,10 @@ test('!menú incluye el catálogo completo con permisos y contexto para comandos
   }
   assert.match(catalog, /│ ✦ !eliminar\n│   < · · · · · · · · >\n│ ✦ !fotogp/);
   assert.match(menu, /│ ✦ !grupo — datos del grupo\n│   < · · · · · · · · >\n│ ✦ !admins/);
+  assert.match(menu, /!ytmp3 <link>/);
+  assert.match(menu, /!bh si.*!bh no/);
+  assert.doesNotMatch(menu, /!bh confirmar/);
+  assert.match(menu, /720p/);
 });
 
 test('el código solo se pide cuando Baileys ya entregó el evento QR', () => {

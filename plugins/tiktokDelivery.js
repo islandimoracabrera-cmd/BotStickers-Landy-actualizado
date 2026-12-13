@@ -7,6 +7,7 @@ const { downloadDcg, removeDownloaded } = require('../utils/downloadCommands');
 const {
   MAX_VIDEO_BYTES,
   MAX_CAPTION_LENGTH,
+  captionLength,
   scheduledOwnerVideoService,
 } = require('../utils/scheduledOwnerVideo');
 
@@ -34,7 +35,7 @@ function parseRequest(body) {
   const linkMatch = beforeTime.match(/^(https?:\/\/\S+)(?:\s+|$)/i);
   const url = linkMatch ? linkMatch[1].replace(/[),.;]+$/, '') : null;
   const caption = (linkMatch ? beforeTime.slice(linkMatch[0].length) : beforeTime).trim();
-  if (Array.from(caption).length > MAX_CAPTION_LENGTH) {
+  if (captionLength(caption) > MAX_CAPTION_LENGTH) {
     return { error: `La descripción supera el máximo de ${MAX_CAPTION_LENGTH} caracteres.` };
   }
   return { url, caption, hour, minute, time: timeMatch[1] };

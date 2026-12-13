@@ -1,5 +1,7 @@
 'use strict';
 
+const { notifyGroupFinish } = require('./groupFinish');
+
 const QUESTIONS = [
   { question: '¿Cuál es el planeta más grande del sistema solar?', options: ['Marte', 'Júpiter', 'Venus', 'Mercurio'], answer: 1 },
   { question: '¿Qué gas absorben las plantas durante la fotosíntesis?', options: ['Oxígeno', 'Helio', 'Dióxido de carbono', 'Hidrógeno'], answer: 2 },
@@ -26,6 +28,7 @@ function createGroupQuizService(options = {}) {
   const roundMs = Number.isSafeInteger(options.roundMs) && options.roundMs > 0 ? options.roundMs : ROUND_MS;
   const cooldownMs = Number.isSafeInteger(options.cooldownMs) && options.cooldownMs >= 0 ? options.cooldownMs : COOLDOWN_MS;
   const onFinish = options.onFinish || (() => {});
+  const onFinishError = options.onFinishError || (() => {});
   const active = new Map();
   const cooldowns = new Map();
 
@@ -53,9 +56,7 @@ function createGroupQuizService(options = {}) {
       winnerJid,
       rewardCoins: winnerJid ? 5 + Math.min(10, Math.floor(random() * 11)) : 0,
     };
-    try {
-      Promise.resolve(onFinish(groupJid, result, game.context)).catch(() => {});
-    } catch {}
+    notifyGroupFinish(onFinish, onFinishError, groupJid, result, game.context);
     game.votes.clear();
     return true;
   }

@@ -13,6 +13,7 @@ const MAX_VIDEO_BYTES = 80 * 1024 * 1024;
 const MAX_CAPTION_LENGTH = 1024;
 const MAX_PENDING_JOBS = 20;
 const RETRY_DELAY_MS = 5 * 60 * 1000;
+const captionLength = (caption) => Array.from(caption).length;
 const ALLOWED_EXTENSIONS = new Set(['mp4', 'm4v', 'mov', 'webm']);
 const MIME_BY_EXTENSION = {
   mp4: 'video/mp4',
@@ -27,7 +28,7 @@ function validateState(data) {
     if (!job || typeof job !== 'object'
       || !/^[a-f0-9-]{36}$/i.test(job.id || '')
       || !/^\d{8,15}@s\.whatsapp\.net$/.test(job.ownerJid || '')
-      || typeof job.caption !== 'string' || job.caption.length > MAX_CAPTION_LENGTH
+      || typeof job.caption !== 'string' || captionLength(job.caption) > MAX_CAPTION_LENGTH
       || !Number.isFinite(Date.parse(job.scheduledAt))
       || !/^[a-f0-9-]{36}\.(mp4|m4v|mov|webm)$/i.test(job.fileName || '')
       || (job.nextAttemptAt && !Number.isFinite(Date.parse(job.nextAttemptAt)))) {
@@ -135,7 +136,7 @@ function createScheduledOwnerVideoService(options = {}) {
 
   async function persistJob({ ownerJid, caption, scheduledAt, extension, writeMedia }) {
     if (!/^\d{8,15}@s\.whatsapp\.net$/.test(String(ownerJid || ''))) throw new Error('No pude identificar el WhatsApp privado del dueño.');
-    if (typeof caption !== 'string' || caption.length > MAX_CAPTION_LENGTH) throw new Error(`La descripción no puede superar ${MAX_CAPTION_LENGTH} caracteres.`);
+    if (typeof caption !== 'string' || captionLength(caption) > MAX_CAPTION_LENGTH) throw new Error(`La descripción no puede superar ${MAX_CAPTION_LENGTH} caracteres.`);
     const when = Date.parse(scheduledAt);
     if (!Number.isFinite(when) || when <= now()) throw new Error('La hora programada debe estar en el futuro.');
     if (store.data.jobs.length + pendingReservations >= MAX_PENDING_JOBS) throw new Error(`Ya hay ${MAX_PENDING_JOBS} videos pendientes. Espera a que se entreguen antes de programar otro.`);
@@ -151,7 +152,7 @@ function createScheduledOwnerVideoService(options = {}) {
         const job = {
           id,
           ownerJid,
-          caption: caption.slice(0, MAX_CAPTION_LENGTH),
+          caption: Array.from(caption).slice(0, MAX_CAPTION_LENGTH).join(''),
           scheduledAt: new Date(when).toISOString(),
           fileName,
           attempts: 0,
@@ -242,6 +243,7 @@ const scheduledOwnerVideoService = createScheduledOwnerVideoService();
 module.exports = {
   MAX_VIDEO_BYTES,
   MAX_CAPTION_LENGTH,
+  captionLength,
   MAX_PENDING_JOBS,
   extensionFrom,
   createScheduledOwnerVideoService,

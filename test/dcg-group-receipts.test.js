@@ -21,20 +21,20 @@ test('!dcg parsea segundos, minutos y descarga completa', () => {
   assert.throws(() => parseDcgCommand(`!dcg ${URL} 999999999999999999 m`), RangeError);
 });
 
-test('!dcg usa la mejor pista de video y audio sin selector de resolución', () => {
+test('!dcg conserva la mejor pista disponible con un máximo de 720p', () => {
   const args = originalVideoArgs(5);
   assert.ok(args.includes('--js-runtimes'));
   assert.ok(args.includes('node'));
   assert.ok(args.includes('--remote-components'));
   assert.ok(args.includes('ejs:github'));
-  assert.ok(args.includes('bv*+ba/b'));
+  assert.ok(args.includes('bv*[height<=720]+ba/b[height<=720]'));
   assert.ok(args.includes('--download-sections'));
   assert.ok(args.includes('*0-5'));
   assert.equal(args.includes('-S'), false);
-  assert.equal(args.some((arg) => /res:\d+/.test(arg)), false);
+  assert.ok(args.some((arg) => /height<=720/.test(arg)));
   assert.deepEqual(originalVideoArgs(null), [
     '--js-runtimes', 'node', '--remote-components', 'ejs:github',
-    '-f', 'bv*+ba/b', '--merge-output-format', 'mp4', '--break-match-filters', '!is_live',
+    '-f', 'bv*[height<=720]+ba/b[height<=720]', '--merge-output-format', 'mp4', '--break-match-filters', '!is_live',
   ]);
 });
 

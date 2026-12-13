@@ -1,5 +1,7 @@
 'use strict';
 
+const { notifyGroupFinish } = require('./groupFinish');
+
 const RIDDLES = [
   { prompt: 'Tengo agujas y no sé coser. ¿Qué soy?', answers: ['reloj'], hints: ['Mido el paso del tiempo.', 'Puedo estar en la pared o en tu muñeca.'] },
   { prompt: 'Cuanto más me quitas, más grande me vuelvo. ¿Qué soy?', answers: ['agujero', 'hoyo'], hints: ['No soy un objeto que puedas guardar.', 'Puedo aparecer al cavar la tierra.'] },
@@ -44,6 +46,7 @@ function createGroupRiddleService(options = {}) {
   const roundMs = Number.isSafeInteger(options.roundMs) && options.roundMs > 0 ? options.roundMs : ROUND_MS;
   const cooldownMs = Number.isSafeInteger(options.cooldownMs) && options.cooldownMs >= 0 ? options.cooldownMs : COOLDOWN_MS;
   const onFinish = options.onFinish || (() => {});
+  const onFinishError = options.onFinishError || (() => {});
   const active = new Map();
   const cooldowns = new Map();
 
@@ -67,7 +70,7 @@ function createGroupRiddleService(options = {}) {
     };
     game.contributors.clear();
     game.attempts.clear();
-    try { Promise.resolve(onFinish(groupJid, result, game.context)).catch(() => {}); } catch {}
+    notifyGroupFinish(onFinish, onFinishError, groupJid, result, game.context);
     return result;
   }
 
