@@ -2,16 +2,35 @@
 
 const { execFile } = require('node:child_process');
 const { isAllowedLink, validatePublicDownloadUrl, ytDlpPath } = require('./linkMedia');
-const { startSafeEgressProxy, safeDownloaderArgs, proxyRunner } = require('./safeEgressProxy');
+const {
+  startSafeEgressProxy,
+  safeDownloaderArgs,
+  proxyRunner,
+  fetchPublicUrl,
+} = require('./safeEgressProxy');
 
 const METADATA_TIMEOUT_MS = 45 * 1000;
 const MAX_METADATA_BYTES = 8 * 1024 * 1024;
+const MAX_PUBLIC_PAGE_BYTES = 3 * 1024 * 1024;
+const PUBLIC_PAGE_TIMEOUT_MS = 20 * 1000;
+const PUBLIC_PAGE_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+function isTikTokUrl(value) {
+  try { return /(^|\.)tiktok\.com$/i.test(new URL(value).hostname); } catch { return false; }
+}
+
+function isYouTubeUrl(value) {
+  try {
+    const hostname = new URL(value).hostname;
+    return hostname === 'youtu.be' || /(^|\.)youtube\.com$/i.test(hostname);
+  } catch { return false; }
+}
 
 function isProfileUrl(value) {
   let url;
   try { url = new URL(value); } catch { return false; }
   const path = url.pathname.replace(/\/+$/, '');
-  if (/tiktok\.com$/i.test(url.hostname)) return /^\/@[\w.-]+$/i.test(path);
+  if (isTikTokUrl(value)) return /^\/@[\w.-]+$/i.test(path);
   if (/(^|\.)youtube\.com$/i.test(url.hostname)) {
     return /^\/@[\w.-]+$/i.test(path) || /^\/(?:channel|c|user)\/[^/]+$/i.test(path);
   }
@@ -31,6 +50,239 @@ function runMetadataCommand(runner, bin, args, timeoutMs) {
   });
 }
 
+async function readBodyTextLimited(body, maxBytes = MAX_PUBLIC_PAGE_BYTES) {
+  if (!body) return '';
+  const reader = body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) throw new Error('La página pública excede el límite de lectura.');
+      chunks.push(Buffer.from(value));
+    }
+    return Buffer.concat(chunks, totalBytes).toString('utf8');
+  } catch (error) {
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function readPublicPage(url, options = {}) {
+  const fetcher = options.fetchPublicUrl || fetchPublicUrl;
+  const response = await fetcher(url, {
+    timeoutMs: options.timeoutMs || PUBLIC_PAGE_TIMEOUT_MS,
+    maxRedirects: 4,
+    headers: {
+      'user-agent': PUBLIC_PAGE_USER_AGENT,
+      accept: 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+      'accept-language': 'es,en-US;q=0.8,en;q=0.7',
+    },
+  });
+  if (!response?.ok) {
+    await response?.body?.cancel().catch(() => {});
+    throw new Error(`La página pública respondió HTTP ${response?.status || 0}.`);
+  }
+  return readBodyTextLimited(response.body);
+}
+
+function parseTikTokState(html) {
+  const match = String(html || '').match(/<script\b(?=[^>]*\bid\s*=\s*["']__UNIVERSAL_DATA_FOR_REHYDRATION__["'])[^>]*>([\s\S]*?)<\/script>/i);
+  if (!match) return null;
+  try {
+    const state = JSON.parse(match[1]);
+    return state && typeof state === 'object' ? state.__DEFAULT_SCOPE__ || null : null;
+  } catch {
+    return null;
+  }
+}
+
+function numberOrNull(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function statValue(primary, secondary, key) {
+  return numberOrNull(primary?.[key] ?? secondary?.[key]);
+}
+
+function canonicalTikTokProfileUrl(uniqueId, fallback) {
+  if (!uniqueId || !/^[\w.-]+$/.test(String(uniqueId))) return fallback;
+  return `https://www.tiktok.com/@${encodeURIComponent(uniqueId)}`;
+}
+
+function parseTikTokPageMetadata(html, sourceUrl, profileLink = isProfileUrl(sourceUrl)) {
+  const scope = parseTikTokState(html);
+  if (!scope) return null;
+
+  if (profileLink) {
+    const userInfo = scope['webapp.user-detail']?.userInfo;
+    const user = userInfo?.user;
+    if (!user || typeof user !== 'object') return null;
+    const stats = userInfo.statsV2 || userInfo.stats || {};
+    const uniqueId = user.uniqueId || user.unique_id || null;
+    const nickname = user.nickname || user.nickName || uniqueId;
+    const profileUrl = canonicalTikTokProfileUrl(uniqueId, sourceUrl);
+    return {
+      extractor: 'TikTok',
+      extractor_key: 'TikTok',
+      _type: 'profile',
+      id: user.id || null,
+      title: nickname,
+      channel: nickname,
+      uploader: uniqueId || nickname,
+      username: uniqueId,
+      user_id: uniqueId || user.id || null,
+      channel_id: uniqueId || user.id || null,
+      uploader_id: uniqueId || user.id || null,
+      channel_url: profileUrl,
+      uploader_url: profileUrl,
+      webpage_url: profileUrl,
+      channel_description: user.signature || '',
+      channel_follower_count: statValue(stats, userInfo.stats, 'followerCount'),
+      channel_following_count: statValue(stats, userInfo.stats, 'followingCount'),
+      channel_likes_count: numberOrNull(stats.heartCount ?? stats.heart ?? userInfo.stats?.heartCount ?? userInfo.stats?.heart),
+      channel_video_count: statValue(stats, userInfo.stats, 'videoCount'),
+      channel_is_verified: typeof user.verified === 'boolean' ? user.verified : null,
+    };
+  }
+
+  const item = scope['webapp.video-detail']?.itemInfo?.itemStruct;
+  if (!item || typeof item !== 'object') return null;
+  const videoId = String(item.id || '');
+  const requestedId = new URL(sourceUrl).pathname.match(/\/video\/(\d+)/)?.[1];
+  if (requestedId && videoId && requestedId !== videoId) return null;
+
+  const author = item.author || {};
+  const stats = item.statsV2 || item.stats || {};
+  const authorStats = item.authorStatsV2 || item.authorStats || {};
+  const uniqueId = author.uniqueId || author.unique_id || null;
+  const profileUrl = canonicalTikTokProfileUrl(uniqueId, null);
+  const video = item.video || {};
+  return {
+    extractor: 'TikTok',
+    extractor_key: 'TikTok',
+    _type: 'video',
+    id: videoId || null,
+    title: item.desc || null,
+    description: item.desc || '',
+    channel: author.nickname || uniqueId || null,
+    uploader: uniqueId || author.nickname || null,
+    username: uniqueId,
+    user_id: uniqueId || author.id || null,
+    channel_id: uniqueId || author.id || null,
+    uploader_id: uniqueId || author.id || null,
+    channel_url: profileUrl,
+    uploader_url: profileUrl,
+    webpage_url: sourceUrl,
+    duration: numberOrNull(video.duration),
+    timestamp: numberOrNull(item.createTime),
+    view_count: statValue(stats, item.stats, 'playCount'),
+    like_count: statValue(stats, item.stats, 'diggCount'),
+    comment_count: statValue(stats, item.stats, 'commentCount'),
+    share_count: statValue(stats, item.stats, 'shareCount'),
+    save_count: statValue(stats, item.stats, 'collectCount'),
+    channel_follower_count: statValue(authorStats, item.authorStats, 'followerCount'),
+    channel_following_count: statValue(authorStats, item.authorStats, 'followingCount'),
+    channel_likes_count: numberOrNull(authorStats.heartCount ?? authorStats.heart ?? item.authorStats?.heartCount ?? item.authorStats?.heart),
+    channel_video_count: statValue(authorStats, item.authorStats, 'videoCount'),
+    channel_is_verified: typeof author.verified === 'boolean' ? author.verified : null,
+    channel_description: author.signature || '',
+  };
+}
+
+async function extractTikTokPageMetadata(sourceUrl, profileLink, options = {}) {
+  const html = await readPublicPage(sourceUrl, options);
+  return parseTikTokPageMetadata(html, sourceUrl, profileLink);
+}
+
+function oEmbedEndpoint(sourceUrl) {
+  const url = new URL(sourceUrl);
+  let base;
+  if (isTikTokUrl(sourceUrl)) base = 'https://www.tiktok.com/oembed';
+  else if (isYouTubeUrl(sourceUrl)) base = 'https://www.youtube.com/oembed';
+  else return null;
+  const endpoint = new URL(base);
+  endpoint.searchParams.set('url', sourceUrl);
+  if (isYouTubeUrl(sourceUrl)) endpoint.searchParams.set('format', 'json');
+  return endpoint.href;
+}
+
+async function fetchOEmbedMetadata(sourceUrl, profileLink, options = {}) {
+  const endpoint = oEmbedEndpoint(sourceUrl);
+  if (!endpoint) return null;
+  let response;
+  try {
+    const fetcher = options.fetchPublicUrl || fetchPublicUrl;
+    response = await fetcher(endpoint, {
+      timeoutMs: options.timeoutMs || PUBLIC_PAGE_TIMEOUT_MS,
+      maxRedirects: 2,
+      headers: { accept: 'application/json', 'user-agent': PUBLIC_PAGE_USER_AGENT },
+    });
+    if (!response?.ok) {
+      await response?.body?.cancel().catch(() => {});
+      return null;
+    }
+    const text = await readBodyTextLimited(response.body, 1024 * 1024);
+    const data = JSON.parse(text);
+    if (!data || typeof data !== 'object') return null;
+
+    const authorUrl = typeof data.author_url === 'string' ? data.author_url : null;
+    const authorHandle = authorUrl?.match(/\/@([^/?#]+)/)?.[1] || null;
+    const author = data.author_name || authorHandle || null;
+    const productId = data.embed_product_id || new URL(sourceUrl).pathname.match(/\/(?:video|shorts)\/(\d+)/)?.[1] || null;
+    const platform = isTikTokUrl(sourceUrl) ? 'TikTok' : 'YouTube';
+    return {
+      extractor: platform,
+      extractor_key: platform,
+      _type: profileLink ? 'profile' : 'video',
+      id: productId,
+      title: profileLink ? (author || data.title || null) : (data.title || null),
+      channel: author,
+      uploader: authorHandle || author,
+      username: authorHandle,
+      user_id: authorHandle,
+      channel_id: authorHandle,
+      uploader_id: authorHandle,
+      channel_url: authorUrl,
+      uploader_url: authorUrl,
+      webpage_url: sourceUrl,
+      thumbnail: data.thumbnail_url || null,
+    };
+  } catch {
+    await response?.body?.cancel().catch(() => {});
+    return null;
+  }
+}
+
+function mergeMissingMetadata(primary, fallback) {
+  if (!fallback) return primary;
+  const merged = { ...primary };
+  for (const [key, value] of Object.entries(fallback)) {
+    if ((merged[key] === undefined || merged[key] === null || merged[key] === '')
+        && value !== undefined && value !== null && value !== '') merged[key] = value;
+  }
+  return merged;
+}
+
+function hasBasicMetadata(info, profileLink) {
+  const root = metadataRoot(info);
+  const hasCreator = Boolean(firstValue(root, ['channel', 'uploader', 'creator', 'artist']));
+  if (profileLink) return hasCreator || Boolean(firstValue(root, ['title']));
+  return Boolean(firstValue(root, ['title'])) && hasCreator;
+}
+
+function metadataFailure(error) {
+  if (error?.code === 'ENOENT') return new Error('No encuentro yt-dlp y el sitio no ofreció datos públicos de respaldo. TikTok y los datos básicos de YouTube se consultan sin iniciar sesión cuando la página pública está disponible.');
+  if (error?.killed || error?.code === 'ETIMEDOUT') return new Error('La plataforma tardó demasiado en responder; inténtalo más tarde.');
+  return new Error('No pude leer ese enlace. Confirma que el contenido sea público y que no pida iniciar sesión.');
+}
+
 async function extractPublicMetadata(value, options = {}) {
   let url;
   try { url = new URL(String(value)); } catch {
@@ -42,36 +294,51 @@ async function extractPublicMetadata(value, options = {}) {
   await (options.validateUrl || validatePublicDownloadUrl)(normalizedUrl);
 
   const profileLink = isProfileUrl(normalizedUrl);
+  if (isTikTokUrl(normalizedUrl)) {
+    try {
+      const pageInfo = await extractTikTokPageMetadata(normalizedUrl, profileLink, options);
+      if (pageInfo) return { info: pageInfo, profileLink, sourceUrl: normalizedUrl };
+    } catch {}
+  }
+
   const args = [
     '--ignore-config', '--no-cookies', '--no-warnings', '--no-progress',
     '--socket-timeout', '15', '--dump-single-json', '--skip-download', '--ignore-no-formats-error',
     ...(profileLink ? ['--flat-playlist', '--playlist-end', '1'] : ['--no-playlist']),
     '--', normalizedUrl,
   ];
-  let stdout;
+  let info = null;
+  let metadataError = null;
   let proxy;
   try {
-    proxy = await startSafeEgressProxy();
-    stdout = await runMetadataCommand(
+    proxy = await (options.startSafeEgressProxy || startSafeEgressProxy)();
+    const stdout = await runMetadataCommand(
       proxyRunner(options.runner || execFile, proxy.url),
       options.ytDlpPath || ytDlpPath,
       safeDownloaderArgs(args, proxy.url),
       options.timeoutMs || METADATA_TIMEOUT_MS,
     );
+    const parsed = JSON.parse(stdout);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('metadata inválida');
+    info = parsed;
   } catch (error) {
-    if (error.code === 'ENOENT') throw new Error('No encuentro yt-dlp. Instálalo con el comando de instalación del bot.');
-    if (error.killed || error.code === 'ETIMEDOUT') throw new Error('La plataforma tardó demasiado en responder; inténtalo más tarde.');
-    throw new Error('No pude leer ese enlace. Confirma que el contenido sea público y que no pida iniciar sesión.');
+    metadataError = error;
   } finally {
     await proxy?.close().catch(() => {});
   }
-  try {
-    const info = JSON.parse(stdout);
-    if (!info || typeof info !== 'object' || Array.isArray(info)) throw new Error('metadata inválida');
-    return { info, profileLink, sourceUrl: normalizedUrl };
-  } catch {
-    throw new Error('La plataforma no devolvió información pública legible para ese enlace.');
+
+  if (info && (!hasBasicMetadata(info, profileLink) || (profileLink && isTikTokUrl(normalizedUrl)))) {
+    const fallback = await fetchOEmbedMetadata(normalizedUrl, profileLink, options);
+    info = mergeMissingMetadata(info, fallback);
   }
+  if (info) return { info, profileLink, sourceUrl: normalizedUrl };
+
+  const fallback = await fetchOEmbedMetadata(normalizedUrl, profileLink, options);
+  if (fallback && (fallback.title || fallback.channel || fallback.id)) {
+    return { info: fallback, profileLink, sourceUrl: normalizedUrl };
+  }
+  if (metadataError) throw metadataFailure(metadataError);
+  throw new Error('La plataforma no devolvió información pública legible para ese enlace.');
 }
 
 function firstValue(object, keys) {
@@ -110,6 +377,31 @@ function platformName(info) {
   return displayValue(info.extractor || info.extractor_key);
 }
 
+function canonicalProfileUrl(info, fallback) {
+  const candidates = [info?.uploader_url, info?.creator_url, info?.channel_url];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    try {
+      const url = new URL(candidate);
+      if (isTikTokUrl(candidate)) {
+        const handle = url.pathname.match(/^\/@([\w.-]+)/)?.[1];
+        if (handle) return `https://www.tiktok.com/@${handle}`;
+      }
+      if (isYouTubeUrl(candidate) && /youtube\.com$/i.test(url.hostname)) return candidate;
+    } catch {}
+  }
+  return fallback || null;
+}
+
+function profileUser(info) {
+  const url = canonicalProfileUrl(info, null);
+  const tiktokHandle = url && isTikTokUrl(url) ? new URL(url).pathname.match(/^\/@([\w.-]+)/)?.[1] : null;
+  const username = firstValue(info, ['username', 'unique_id']);
+  if (username && isTikTokUrl(url || '')) return `@${String(username).replace(/^@/, '')}`;
+  return username || (tiktokHandle ? `@${tiktokHandle}` : null)
+    || firstValue(info, ['uploader_id', 'channel_id', 'user_id', 'id']);
+}
+
 function formatVideoInfo(info, sourceUrl) {
   const video = metadataRoot(info);
   const collabs = firstValue(video, ['collaborators', 'coauthors', 'co_authors']);
@@ -121,16 +413,19 @@ function formatVideoInfo(info, sourceUrl) {
     `Plataforma: ${platformName(video)}`,
     `Título: ${displayValue(video.title)}`,
     `Creador: ${displayValue(firstValue(video, ['channel', 'uploader', 'creator', 'artist']))}`,
-    `Perfil: ${displayValue(firstValue(video, ['channel_url', 'uploader_url', 'creator_url']))}`,
+    `Perfil: ${displayValue(canonicalProfileUrl(video, firstValue(video, ['channel_url', 'uploader_url', 'creator_url'])))}`,
     `Duración: ${displayDuration(video.duration)}`,
     `Vistas: ${displayValue(firstValue(video, ['view_count']))}`,
     `Likes: ${displayValue(firstValue(video, ['like_count']))}`,
     `Comentarios: ${displayValue(firstValue(video, ['comment_count']))}`,
     `Compartidos: ${displayValue(firstValue(video, ['share_count']))}`,
+    `Guardados: ${displayValue(firstValue(video, ['save_count', 'bookmark_count']))}`,
     `Reposts: ${displayValue(firstValue(video, ['repost_count']))}`,
     `Seguidores/suscriptores del creador: ${displayValue(firstValue(video, ['channel_follower_count', 'uploader_follower_count', 'follower_count', 'subscriber_count']))}`,
     `Likes acumulados del creador: ${displayValue(firstValue(video, ['channel_likes_count', 'uploader_likes_count', 'likes_count']))}`,
   ];
+  if (video.id) lines.push(`ID del video: ${displayValue(video.id)}`);
+  if (video.thumbnail) lines.push(`Miniatura: ${displayValue(video.thumbnail)}`);
   if (collaborators.length) lines.push(`Colaboradores declarados por la plataforma: ${collaborators.join(', ').slice(0, 250)}`);
   const mentions = firstValue(video, ['video_mention_list']);
   if (Array.isArray(mentions) && mentions.length) {
@@ -142,21 +437,24 @@ function formatVideoInfo(info, sourceUrl) {
 
 function formatProfileInfo(info, sourceUrl, profileLink) {
   const profile = metadataRoot(info);
-  const isDirectProfile = profileLink || info._type === 'playlist' || Array.isArray(info.entries);
+  const isDirectProfile = profileLink || info._type === 'playlist' || info._type === 'profile' || Array.isArray(info.entries);
   const creator = firstValue(profile, ['channel', 'uploader', 'creator', 'artist', 'title']);
   const lines = [
     '*[BOT]* Información pública del perfil',
     `Plataforma: ${platformName(profile)}`,
     `Creador: ${displayValue(creator)}`,
-    `Usuario: ${displayValue(firstValue(profile, ['channel_id', 'uploader_id', 'user_id', 'id']))}`,
-    `Perfil: ${displayValue(firstValue(profile, ['channel_url', 'uploader_url', 'creator_url']) || (isDirectProfile ? sourceUrl : null))}`,
+    `Usuario: ${displayValue(profileUser(profile))}`,
+    `Perfil: ${displayValue(canonicalProfileUrl(profile, isDirectProfile ? sourceUrl : null))}`,
     `Seguidores/suscriptores: ${displayValue(firstValue(profile, ['channel_follower_count', 'uploader_follower_count', 'follower_count', 'subscriber_count']))}`,
+    `Siguiendo: ${displayValue(firstValue(profile, ['channel_following_count', 'following_count']))}`,
     `Likes acumulados del creador: ${displayValue(firstValue(profile, ['channel_likes_count', 'uploader_likes_count', 'likes_count']))}`,
     `Vistas acumuladas del canal: ${displayValue(firstValue(profile, ['channel_view_count', 'uploader_view_count']))}`,
-    `Videos publicados: ${displayValue(firstValue(profile, ['channel_video_count', 'uploader_video_count', 'video_count', 'playlist_count']))}`,
-    `Verificado: ${typeof profile.channel_is_verified === 'boolean' || typeof profile.is_verified === 'boolean' ? (profile.channel_is_verified ?? profile.is_verified ? 'Sí' : 'No') : 'No disponible'}`,
+    `Videos publicados: ${displayValue(firstValue(profile, ['channel_video_count', 'uploader_video_count', 'video_count']))}`,
+    `Verificado: ${typeof profile.channel_is_verified === 'boolean' || typeof profile.is_verified === 'boolean' || typeof profile.verified === 'boolean'
+      ? ((profile.channel_is_verified ?? profile.is_verified ?? profile.verified) ? 'Sí' : 'No')
+      : 'No disponible'}`,
   ];
-  const description = firstValue(profile, ['channel_description', 'uploader_description', 'bio', 'bio_description']);
+  const description = firstValue(profile, ['channel_description', 'uploader_description', 'bio', 'bio_description', 'signature']);
   if (description) lines.push(`Descripción: ${displayValue(description)}`);
   if (!isDirectProfile) lines.push(`Video consultado: ${displayValue(profile.title)}`);
   return lines.join('\n');
@@ -164,6 +462,9 @@ function formatProfileInfo(info, sourceUrl, profileLink) {
 
 module.exports = {
   extractPublicMetadata,
+  extractTikTokPageMetadata,
+  parseTikTokPageMetadata,
+  fetchOEmbedMetadata,
   formatVideoInfo,
   formatProfileInfo,
   displayValue,

@@ -22,6 +22,7 @@ const tiktokProfile = 'https://www.tiktok.com/@creator';
   let invocation;
   const result = await extractPublicMetadata(tiktokVideo, {
     validateUrl: async () => {},
+    fetchPublicUrl: async () => ({ ok: false, status: 403, body: null }),
     runner: (bin, args, options, callback) => {
       invocation = { bin, args, options };
       callback(null, JSON.stringify({ title: 'Video', view_count: 17 }), '');
@@ -160,8 +161,109 @@ test('!videoinfo, !perfilinfo y !video info contestan con datos ausentes visible
   await plugin.handler(message, {}, reply, false, `!videoinfo ${tiktokVideo}`);
   assert.match(response, /Vistas: 8/);
   assert.match(response, /Likes: No disponible/);
+  await plugin.handler(message, {}, reply, false, `!vídeoinfo ${tiktokVideo}`);
+  assert.match(response, /Información del video/);
   await plugin.handler(message, {}, reply, false, `!video info ${tiktokVideo}`);
   assert.match(response, /Información del video/);
   await plugin.handler(message, {}, reply, false, `!perfilinfo ${tiktokProfile}`);
   assert.match(response, /Información pública del perfil/);
+});
+
+
+test('!perfilinfo lee métricas públicas TikTok desde el perfil sin depender de yt-dlp', async () => {
+  const profileUrl = 'https://www.tiktok.com/@the_landy_edits?_r=1&_t=ZS-9CB2nimMLFF';
+  const state = {
+    __DEFAULT_SCOPE__: {
+      'webapp.user-detail': {
+        userInfo: {
+          user: {
+            id: '7559397133854786581', uniqueId: 'the_landy_edits', nickname: 'THE LANDY EDITS',
+            signature: 'Creador de contenido', verified: true,
+          },
+          stats: { followerCount: 1270, followingCount: 49, heartCount: 11700, videoCount: 243 },
+          statsV2: { followerCount: '1270', followingCount: '49', heartCount: '11710', videoCount: '243' },
+        },
+      },
+    },
+  };
+  const html = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify(state)}</script>`;
+  const result = await extractPublicMetadata(profileUrl, {
+    validateUrl: async () => {},
+    fetchPublicUrl: async (url) => {
+      assert.equal(new URL(url).pathname, '/@the_landy_edits');
+      return { ok: true, status: 200, body: new Response(html).body };
+    },
+    runner: () => { throw new Error('TikTok HTML debe evitar yt-dlp cuando ya contiene estadísticas.'); },
+  });
+  const formatted = formatProfileInfo(result.info, result.sourceUrl, result.profileLink);
+  assert.equal(result.profileLink, true);
+  assert.match(formatted, /Creador: THE LANDY EDITS/);
+  assert.match(formatted, /Usuario: @the_landy_edits/);
+  assert.match(formatted, /Perfil: https:\/\/www\.tiktok\.com\/@the_landy_edits/);
+  assert.match(formatted, /Seguidores\/suscriptores: 1[.,\s]?270/);
+  assert.match(formatted, /Siguiendo: 49/);
+  assert.match(formatted, /Likes acumulados del creador: 11[.,\s]?710/);
+  assert.match(formatted, /Videos publicados: 243/);
+  assert.match(formatted, /Verificado: Sí/);
+});
+
+test('!videoinfo obtiene estadísticas del video TikTok y datos públicos de su creador desde la página', async () => {
+  const videoUrl = 'https://www.tiktok.com/@the_landy_edits/video/7718427940500933908';
+  const state = {
+    __DEFAULT_SCOPE__: {
+      'webapp.video-detail': {
+        itemInfo: {
+          itemStruct: {
+            id: '7718427940500933908', desc: '#freefire', createTime: '1797086554',
+            video: { duration: 18 },
+            author: { id: '7559397133854786581', uniqueId: 'the_landy_edits', nickname: 'THE LANDY EDITS', signature: 'Creador de contenido', verified: false },
+            stats: { playCount: 3, diggCount: 2, commentCount: 0, shareCount: 0, collectCount: '1' },
+            authorStats: { followerCount: 1270, followingCount: 49, heartCount: 11710, videoCount: 243 },
+          },
+        },
+      },
+    },
+  };
+  const html = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify(state)}</script>`;
+  const result = await extractPublicMetadata(videoUrl, {
+    validateUrl: async () => {},
+    fetchPublicUrl: async () => ({ ok: true, status: 200, body: new Response(html).body }),
+    runner: () => { throw new Error('TikTok HTML debe evitar yt-dlp cuando ya contiene estadísticas.'); },
+  });
+  const formatted = formatVideoInfo(result.info, result.sourceUrl);
+  assert.equal(result.profileLink, false);
+  assert.match(formatted, /Título: #freefire/);
+  assert.match(formatted, /Vistas: 3/);
+  assert.match(formatted, /Likes: 2/);
+  assert.match(formatted, /Comentarios: 0/);
+  assert.match(formatted, /Compartidos: 0/);
+  assert.match(formatted, /Guardados: 1/);
+  assert.match(formatted, /Seguidores\/suscriptores del creador: 1[.,\s]?270/);
+  assert.match(formatted, /Perfil: https:\/\/www\.tiktok\.com\/@the_landy_edits/);
+});
+
+test('!videoinfo usa YouTube oEmbed como respaldo básico si yt-dlp no está disponible', async () => {
+  const videoUrl = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+  const oembed = {
+    title: 'Video público', author_name: 'Canal público', author_url: 'https://www.youtube.com/@canalpublico',
+    thumbnail_url: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+  };
+  const result = await extractPublicMetadata(videoUrl, {
+    validateUrl: async () => {},
+    startSafeEgressProxy: async () => ({ url: 'http://127.0.0.1:12345', close: async () => {} }),
+    runner: (_bin, _args, _options, callback) => callback(Object.assign(new Error('not installed'), { code: 'ENOENT' }), '', ''),
+    fetchPublicUrl: async (url) => {
+      const endpoint = new URL(url);
+      assert.equal(endpoint.hostname, 'www.youtube.com');
+      assert.equal(endpoint.pathname, '/oembed');
+      assert.equal(endpoint.searchParams.get('format'), 'json');
+      return { ok: true, status: 200, body: new Response(JSON.stringify(oembed)).body };
+    },
+  });
+  const formatted = formatVideoInfo(result.info, result.sourceUrl);
+  assert.match(formatted, /Título: Video público/);
+  assert.match(formatted, /Creador: Canal público/);
+  assert.match(formatted, /Vistas: No disponible/);
+  assert.match(formatted, /Perfil: https:\/\/www\.youtube\.com\/@canalpublico/);
+  assert.match(formatted, /Miniatura: https:\/\/i\.ytimg\.com\/vi\/dQw4w9WgXcQ\/hqdefault\.jpg/);
 });

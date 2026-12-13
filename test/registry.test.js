@@ -24,7 +24,8 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 90);
+  assert.equal(commands.size, 91);
+  assert.ok(commands.has('!vídeoinfo'));
   for (const removed of ['!cm1', '!sticker', '!stiker', '!q', '!qc', '!qc2', '!texto', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!stickertoimg', '!s2img', '!1:1', '!1x1', '!square', '!toaudio']) {
     assert.equal(commands.has(removed), false, `${removed} no debe seguir registrado`);
   }
@@ -56,7 +57,7 @@ test('!bh está registrado dentro del plugin exclusivo del dueño', () => {
 
 test('solo los comandos públicos reciben acceso; los demás y los owner-only requieren reacción de error', () => {
   for (const command of ['!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3', '!grupo', '!admins', '!tagall', '!reglas', '!confirmar', '!cancelarconfirmacion',
-    '!videoinfo', '!video', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta',
+    '!videoinfo', '!vídeoinfo', '!video', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta',
     '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car', '!quiz', '!perfil',
     '!aventura', '!trabajar', '!inventario', '!toimg', '!mp4', '!recortar', '!tomp3']) {
     assert.ok(PUBLIC_COMMANDS.has(command), `${command} debe estar permitido`);

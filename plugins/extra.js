@@ -201,7 +201,7 @@ const menu = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━
 ╭─❦ *DESCARGAS* ❦
 │ ✦ !dcg <link> [duración] — sin duración, video completo
 │ ✦ !ytmp3
-│ ✦ !videoinfo <link> — métricas públicas del video (también !video info)
+│ ✦ !videoinfo <link> (también !vídeoinfo) — métricas públicas del video (también !video info)
 │ ✦ !perfilinfo <link> — métricas públicas del perfil o creador
 ╰──────────────❦
 
@@ -375,7 +375,7 @@ function publicCommandsMenu() {
     '│ ✦ !dcg <link> [duración] — descarga video; ejemplo: !dcg <link> 10 s.',
     '│   Omite duración para descargarlo completo.',
     '│ ✦ !ytmp3 <link> — descarga solo el audio.',
-    '│ ✦ !videoinfo <link> — consulta métricas públicas del video (también !video info <link>).',
+    '│ ✦ !videoinfo <link> (también !vídeoinfo) — consulta métricas públicas del video (también !video info <link>).',
     '│ ✦ !perfilinfo <link> — consulta métricas públicas del perfil o del creador del video.',
     '╰───────────❦',
     '',

@@ -50,10 +50,11 @@ function createPlugin(dependencies = {}) {
 
   return {
     command: '!videoinfo',
-    aliases: ['!video', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta'],
+    aliases: ['!video', '!vídeoinfo', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta'],
     handler: async (message, sock, reply, isGroup, suppliedBody) => {
       const body = String(suppliedBody || getMessageContent(message) || '').trim();
-      const command = body.split(/\s+/, 1)[0].toLowerCase();
+      let command = body.split(/\s+/, 1)[0].toLowerCase();
+      if (command === '!vídeoinfo') command = '!videoinfo';
       const chatJid = message?.key?.remoteJid;
 
       if (command === '!videoinfo' || command === '!video') {
