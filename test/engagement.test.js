@@ -9,6 +9,9 @@ const {
   extractPublicMetadata, formatVideoInfo, formatProfileInfo, isProfileUrl,
 } = require('../utils/publicVideoInfo');
 const {
+  platformForUrl, parsePublicPageMetadata, parseYouTubePageMetadata,
+} = require('../utils/publicMetadataSources');
+const {
   parseReminderRequest, createReminderService, isJid,
 } = require('../utils/reminders');
 const {
@@ -318,4 +321,162 @@ test('!videoinfo usa YouTube oEmbed como respaldo básico si yt-dlp no está dis
   assert.match(formatted, /Perfil: https:\/\/www\.youtube\.com\/@canalpublico/);
   assert.match(formatted, /Miniatura: https:\/\/i\.ytimg\.com\/vi\/dQw4w9WgXcQ\/hqdefault\.jpg/);
   assert.match(formatted, /Actualiza yt-dlp.*no hace falta iniciar sesión/i);
+});
+
+test('clasifica URLs de perfiles y videos de las plataformas públicas admitidas', () => {
+  assert.equal(platformForUrl(tiktokProfile), 'TikTok');
+  assert.equal(platformForUrl('https://www.youtube.com/@canal'), 'YouTube');
+  assert.equal(platformForUrl('https://www.facebook.com/creador'), 'Facebook');
+  assert.equal(platformForUrl('https://x.com/creador'), 'X');
+  assert.equal(platformForUrl('https://www.instagram.com/creador'), 'Instagram');
+  assert.equal(platformForUrl('https://www.pinterest.com/creador'), 'Pinterest');
+  assert.equal(isProfileUrl('https://x.com/creador/status/123'), false);
+  assert.equal(isProfileUrl('https://www.facebook.com/reel/123'), false);
+});
+
+test('extrae metadatos y contadores públicos de Open Graph y JSON-LD', () => {
+  const html = `<meta property="og:title" content="Clip público">
+    <meta property="og:description" content="Descripción &amp; detalles">
+    <script type="application/ld+json">${JSON.stringify({
+      '@context': 'https://schema.org', '@type': 'VideoObject', name: 'Clip JSON-LD',
+      duration: 'PT1M2S', interactionStatistic: [
+        { '@type': 'InteractionCounter', interactionType: 'https://schema.org/WatchAction', userInteractionCount: '1234' },
+        { '@type': 'InteractionCounter', interactionType: 'https://schema.org/LikeAction', userInteractionCount: 56 },
+      ], author: { '@type': 'Person', name: 'Canal público', url: 'https://www.youtube.com/@canal' },
+    })}</script>`;
+  const info = parsePublicPageMetadata(html, 'https://www.youtube.com/watch?v=abc', false);
+  assert.equal(info.title, 'Clip JSON-LD');
+  assert.equal(info.description, 'Descripción & detalles');
+  assert.equal(info.duration, 62);
+  assert.equal(info.view_count, 1234);
+  assert.equal(info.like_count, 56);
+  assert.equal(info.channel, 'Canal público');
+  assert.equal(info.channel_url, 'https://www.youtube.com/@canal');
+});
+
+test('extrae campos públicos básicos y contadores declarados en perfil Facebook sin oEmbed', () => {
+  const html = '<meta property="og:title" content="Página Landy">'
+    + '<meta property="og:description" content="Creador público">'
+    + '<meta name="profile:username" content="landy">'
+    + '<meta name="profile:followers" content="1200">';
+  const info = parsePublicPageMetadata(html, 'https://www.facebook.com/landy', true);
+  assert.equal(info.extractor_key, 'Facebook');
+  assert.equal(info.title, 'Página Landy');
+  assert.equal(info.username, 'landy');
+  assert.equal(info.channel_follower_count, 1200);
+  assert.equal(info.channel_description, 'Creador público');
+});
+
+test('lee nombre, suscriptores, videos y vistas de canal de YouTube desde ytInitialData', () => {
+  const data = {
+    metadata: { channelMetadataRenderer: {
+      title: 'Canal público', description: 'Descripción del canal',
+      vanityChannelUrl: '/@canalpublico', externalId: 'UC123',
+    } },
+    header: { c4TabbedHeaderRenderer: {
+      subscriberCountText: { simpleText: '1.2K subscribers' },
+      videosCountText: { simpleText: '34 videos' },
+      viewCountText: { simpleText: '56K views' },
+    } },
+  };
+  const html = `var ytInitialData = ${JSON.stringify(data)};`;
+  const info = parseYouTubePageMetadata(html, 'https://www.youtube.com/@canalpublico', true);
+  assert.equal(info.title, 'Canal público');
+  assert.equal(info.channel, 'Canal público');
+  assert.equal(info.channel_url, 'https://www.youtube.com/@canalpublico');
+  assert.equal(info.channel_id, 'UC123');
+  assert.equal(info.channel_follower_count, 1200);
+  assert.equal(info.channel_video_count, 34);
+  assert.equal(info.channel_view_count, 56000);
+  assert.equal(info.channel_description, 'Descripción del canal');
+});
+
+test('!videoinfo conserva datos YouTube de la página pública y no exige iniciar sesión', async () => {
+  const videoUrl = 'https://www.youtube.com/watch?v=abc123';
+  const player = { videoDetails: {
+    videoId: 'abc123', title: 'Clip visible', shortDescription: 'Descripción', author: 'Canal',
+    channelId: 'UC123', viewCount: '321', lengthSeconds: '44',
+    thumbnail: { thumbnails: [{ url: 'https://i.ytimg.com/vi/abc123/hqdefault.jpg' }] },
+  } };
+  const html = `var ytInitialPlayerResponse = ${JSON.stringify(player)};`;
+  const result = await extractPublicMetadata(videoUrl, {
+    validateUrl: async () => {},
+    fetchPublicUrl: async () => ({ ok: true, status: 200, body: new Response(html).body }),
+    runner: () => { throw new Error('No debe llamar yt-dlp si la página ya entrega métricas completas.'); },
+  });
+  const formatted = formatVideoInfo(result.info, result.sourceUrl);
+  assert.match(formatted, /Título: Clip visible/);
+  assert.match(formatted, /Vistas: 321/);
+  assert.match(formatted, /Duración: 0:44/);
+  assert.match(formatted, /Perfil: https:\/\/www\.youtube\.com\/channel\/UC123/);
+});
+
+test('!videoinfo usa oEmbed público de X como respaldo básico sin atribuir métricas', async () => {
+  const videoUrl = 'https://x.com/creador/status/123456789';
+  const oembed = { author_name: 'Creador X', author_url: 'https://x.com/creador', html: '<blockquote><p>Publicación abierta</p></blockquote>' };
+  let requestedEmbed = false;
+  const result = await extractPublicMetadata(videoUrl, {
+    validateUrl: async () => {},
+    startSafeEgressProxy: async () => ({ url: 'http://127.0.0.1:12345', close: async () => {} }),
+    runner: (_bin, _args, _options, callback) => callback(Object.assign(new Error('not installed'), { code: 'ENOENT' }), '', ''),
+    fetchPublicUrl: async (url) => {
+      if (new URL(url).pathname === '/oembed') {
+        requestedEmbed = true;
+        return { ok: true, status: 200, body: new Response(JSON.stringify(oembed)).body };
+      }
+      return { ok: true, status: 200, body: new Response('<html></html>').body };
+    },
+  });
+  const formatted = formatVideoInfo(result.info, result.sourceUrl);
+  assert.equal(requestedEmbed, true);
+  assert.match(formatted, /Creador: Creador X/);
+  assert.match(formatted, /Vistas: No disponible/);
+  assert.match(formatted, /Likes: No disponible/);
+});
+
+test('!perfilinfo no consulta Instagram oEmbed para analítica y no usa cookies', async () => {
+  const profileUrl = 'https://www.instagram.com/creador/';
+  let invocation;
+  const result = await extractPublicMetadata(profileUrl, {
+    validateUrl: async () => {},
+    startSafeEgressProxy: async () => ({ url: 'http://127.0.0.1:12345', close: async () => {} }),
+    runner: (_bin, args, _options, callback) => {
+      invocation = args;
+      callback(null, JSON.stringify({ extractor_key: 'Instagram', channel: 'Creador', username: 'creador' }), '');
+    },
+    fetchPublicUrl: async (url) => {
+      assert.equal(new URL(url).pathname, '/creador/');
+      return { ok: true, status: 200, body: new Response('<html></html>').body };
+    },
+  });
+  assert.equal(result.profileLink, true);
+  assert.ok(invocation.includes('--no-cookies'));
+  assert.equal(invocation.some((arg) => /oembed/i.test(arg)), false);
+});
+
+test('!perfilinfo obtiene datos públicos del canal YouTube directamente de su página', async () => {
+  const profileUrl = 'https://www.youtube.com/@canalpublico';
+  const data = {
+    metadata: { channelMetadataRenderer: {
+      title: 'Canal público', description: 'Descripción visible',
+      vanityChannelUrl: '/@canalpublico', externalId: 'UC123',
+    } },
+    header: { c4TabbedHeaderRenderer: {
+      subscriberCountText: { simpleText: '1.2K subscribers' },
+      videosCountText: { simpleText: '34 videos' },
+      viewCountText: { simpleText: '56K views' },
+    } },
+  };
+  const html = `var ytInitialData = ${JSON.stringify(data)};`;
+  const result = await extractPublicMetadata(profileUrl, {
+    validateUrl: async () => {},
+    fetchPublicUrl: async () => ({ ok: true, status: 200, body: new Response(html).body }),
+    runner: () => { throw new Error('No debe llamar yt-dlp cuando el HTML público ya trae estadísticas del canal.'); },
+  });
+  const formatted = formatProfileInfo(result.info, result.sourceUrl, result.profileLink);
+  assert.equal(result.profileLink, true);
+  assert.match(formatted, /Creador: Canal público/);
+  assert.match(formatted, /Seguidores\/suscriptores: 1[.,\s]?200/);
+  assert.match(formatted, /Vistas acumuladas del canal: 56[.,\s]?000/);
+  assert.match(formatted, /Videos publicados: 34/);
 });
