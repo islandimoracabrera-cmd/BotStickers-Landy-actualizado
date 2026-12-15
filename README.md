@@ -21,6 +21,9 @@ así que puedes abrirlos y leer lo que hacen.
   !stickers, !descargas, !saludo, !listagrupos, !permitir, !quitar, !sacar,
   !dinamica y !paquete) solo funcionan con tu número personal. Si otra persona los
   manda, el bot no le contesta.
+- Desde el chat privado, el dueño puede gestionar hasta tres cuentas secundarias
+  propias con !cuentas y !cuenta. Las secundarias solo aceptan los comandos del
+  dueño en privado; la cuenta principal conserva las acciones de grupo.
 - Convierte en stickers las fotos y videos que le mandan, y borra solo
   los archivos temporales.
 
@@ -68,6 +71,28 @@ dentro de la carpeta del bot.
 
 También puedes cerrar la sesión desde WhatsApp, en Dispositivos
 vinculados.
+
+Las sesiones secundarias se guardan por separado en
+`data/multi-accounts/<id>/auth`; el registro `data/multi-accounts.json` contiene
+los números y el estado de conexión. `data/` está excluida del repositorio. No
+compartas ni publiques esa carpeta: las credenciales permiten acceder a las
+cuentas vinculadas. El código temporal de vinculación se entrega solo al chat
+privado del dueño y no se guarda en el registro ni en los logs.
+
+Para gestionar cuentas, usa los comandos en el chat privado del dueño:
+
+```text
+!cuentas
+!cuenta conectar +<código de país y número>
+!cuenta estado <ID>
+!cuenta reconectar <ID>
+!cuenta desconectar <ID>
+!cuenta desconectar <ID> confirmar
+```
+
+La desconexión exige confirmación en un plazo de dos minutos. Los procesos
+secundarios usan carpetas de sesión aisladas, no ejecutan comandos de grupo y
+no se inician si la licencia compartida del bot principal no está activa.
 
 Tu número de dueño se guarda en `config/owners.json`, y lo que eliges con
 !grupos, !privado, !limite, !permitir y !paquete se guarda en `config/settings.json`. Los
@@ -202,6 +227,10 @@ chats privados.
 | `!listagrupos` | Muestra los grupos donde está el bot |
 | `!permitir <número>` | Hace que el bot solo funcione en los grupos que permitas |
 | `!quitar <número>` | Quita un grupo de los permitidos |
+| `!cuentas` | Lista las cuentas secundarias y su estado |
+| `!cuenta conectar <número>` | Inicia la vinculación de una cuenta propia (máximo tres secundarias) |
+| `!cuenta estado <ID>` / `!cuenta reconectar <ID>` | Consulta o reinicia una sesión secundaria |
+| `!cuenta desconectar <ID>` | Solicita confirmación privada antes de cerrar y borrar sus credenciales |
 | `!paquete "nombre" "autor"` | Cambia el paquete y el autor de los stickers que hace el bot |
 | `!paquete "nombre" +n` | Cambia el paquete y deja como autor el nombre de quien hace el sticker |
 | `!paquete "nombre"` | Cambia el paquete y deja los stickers sin autor |

@@ -21,6 +21,7 @@ const { installSendLimiter } = require('./utils/sendLimiter');
 const { installGroupCache, cachedGroupMetadata } = require('./utils/groupCache');
 const { startTempCleaner } = require('./utils/tempCleaner');
 const { normalizeJid } = require('./utils/jid');
+const { canProcessManagedMessage } = require('./utils/managedAccountPolicy');
 const { scheduledOwnerVideoService } = require('./utils/scheduledOwnerVideo');
 const {
   DEFAULT_SESSION_DAYS, MIN_SESSION_DAYS, MAX_SESSION_DAYS, validateSessionDays,
@@ -30,11 +31,12 @@ const { createSessionLicenseNotice } = require('./utils/sessionLicenseNotice');
 const { normalizeTagallCommand } = require('./utils/tagallCommand');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 const engagementPlugin = require('./plugins/engagement');
+const { multiAccountManager } = require('./utils/multiAccountManager');
 installFluentFfmpegQueue();
 
 const commands = new Map();
 const commandSources = new Map();
-for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement']) {
+for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount']) {
   const plugin = require(`./plugins/${name}`);
   for (const c of [plugin.command, ...(plugin.aliases || [])]) {
     if (!/^[#!][^\s]+$/.test(c)) throw new Error(`Comando inválido en ${name}: ${c}`);
@@ -45,10 +47,14 @@ for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'ow
 }
 const extraPlugin = require('./plugins/extra');
 
-const AUTH_DIR = path.join(__dirname, 'baileys_auth_info');
-const QR_FILE = path.join(__dirname, 'qr.txt');
+const MANAGED_ACCOUNT_ID = String(process.env.BOT_MANAGED_ACCOUNT_ID || '').toLowerCase();
+if (MANAGED_ACCOUNT_ID && !/^[a-f0-9]{8}$/.test(MANAGED_ACCOUNT_ID)) throw new Error('Identificador de cuenta secundaria inválido.');
+const IS_MANAGED_ACCOUNT = Boolean(MANAGED_ACCOUNT_ID);
+const MANAGED_ACCOUNT_DIR = IS_MANAGED_ACCOUNT ? path.join(__dirname, 'data', 'multi-accounts', MANAGED_ACCOUNT_ID) : null;
+const AUTH_DIR = IS_MANAGED_ACCOUNT ? path.join(MANAGED_ACCOUNT_DIR, 'auth') : path.join(__dirname, 'baileys_auth_info');
+const QR_FILE = IS_MANAGED_ACCOUNT ? path.join(MANAGED_ACCOUNT_DIR, 'qr.txt') : path.join(__dirname, 'qr.txt');
 const SESSION_EXPIRED_FILE = path.join(__dirname, 'config', 'session-expired');
-let pairingNumber = (process.env.PAIRING_NUMBER || '').replace(/\D/g, '');
+let pairingNumber = (process.env.BOT_PAIRING_NUMBER || process.env.PAIRING_NUMBER || '').replace(/\D/g, '');
 let pairingAsked = !!pairingNumber;
 let sessionReset = false;
 let sessionExpired = false;
@@ -148,6 +154,49 @@ let connectionInProgress = false;
 let reconnectTimer = null;
 let reconnectAttempts = 0;
 let pairingRequested = false;
+let managedLogoutRequested = false;
+
+function sendManagedEvent(event) {
+  if (!IS_MANAGED_ACCOUNT || typeof process.send !== 'function') return;
+  try { process.send({ ...event, accountId: MANAGED_ACCOUNT_ID }); }
+  catch (error) { logger.warn(`No se pudo enviar un evento al supervisor de cuentas: ${error?.message || error}`); }
+}
+
+function stopManagedWorker(code) {
+  process.exitCode = code;
+  if (!IS_MANAGED_ACCOUNT) return;
+  try { process.disconnect(); }
+  catch { process.exit(code); }
+}
+
+async function logoutManagedAccount() {
+  if (!IS_MANAGED_ACCOUNT) return;
+  if (!sock?.user || typeof sock.logout !== 'function') {
+    managedLogoutRequested = true;
+    return;
+  }
+  try {
+    await sock.logout('Desconexión solicitada por el dueño del bot');
+    fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+    try { fs.unlinkSync(QR_FILE); } catch {}
+    sendManagedEvent({ type: 'unlinked' });
+    setTimeout(() => process.exit(0), 200).unref?.();
+  } catch (error) {
+    managedLogoutRequested = false;
+    logger.warn(`WhatsApp no confirmó el cierre de la cuenta secundaria: ${error?.message || error}`);
+    sendManagedEvent({ type: 'logout-failed' });
+  }
+}
+
+if (IS_MANAGED_ACCOUNT && typeof process.send === 'function') {
+  process.on('message', (message) => {
+    if (message?.type === 'logout' && message.accountId === MANAGED_ACCOUNT_ID) {
+      managedLogoutRequested = true;
+      void logoutManagedAccount();
+    }
+  });
+  process.on('disconnect', () => process.exit(Number.isInteger(process.exitCode) ? process.exitCode : 1));
+}
 
 function askSessionDuration() {
   const saved = readSessionLicense();
@@ -217,6 +266,14 @@ async function handleMessage(message) {
   const chatId = message.key.remoteJid;
   if (!chatId || chatId === 'status@broadcast' || chatId.endsWith('@newsletter')) return;
   const autoIsGroup = chatId.endsWith('@g.us');
+  const incomingSenderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
+  if (!canProcessManagedMessage({
+    isManagedAccount: IS_MANAGED_ACCOUNT,
+    isGroup: autoIsGroup,
+    key: message.key,
+    senderId: incomingSenderId,
+    authDir: AUTH_DIR,
+  })) return;
   if (isChatAllowed(autoIsGroup, chatId)) await extraPlugin.onMessage?.(message, sock);
 
   const body = getMessageContent(message);
@@ -224,8 +281,8 @@ async function handleMessage(message) {
   const tagallBody = normalizeTagallCommand(body);
   const commandBody = tagallBody || body;
   const cmd = tagallBody ? '!tagall' : body.split(/\s+/, 1)[0].toLowerCase();
-  const senderId = (message.key.participant || chatId).replace(/:\d+@/, '@');
-  const owner = isSessionIdentity(message) || isOwnerMessage(message.key, senderId);
+  const senderId = incomingSenderId;
+  const owner = isSessionIdentity(message) || isOwnerMessage(message.key, senderId, AUTH_DIR);
   const plugin = commands.get(cmd);
   const isCommand = /^[!#][^\s]+/.test(body.trim());
   const botActive = isChatAllowed(autoIsGroup, chatId);
@@ -316,7 +373,7 @@ async function expireSession(currentSock) {
   if (sessionExpiryInProgress) return;
   sessionExpiryInProgress = true;
   sessionExpired = true;
-  setPanelConnectionState('offline');
+  if (!IS_MANAGED_ACCOUNT) setPanelConnectionState('offline');
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   if (sessionExpiryTimer) { clearTimeout(sessionExpiryTimer); sessionExpiryTimer = null; }
   logger.warn('Venció el tiempo de uso configurado; se cerrará la sesión de WhatsApp y no se reconectará automáticamente.');
@@ -342,8 +399,10 @@ async function expireSession(currentSock) {
   try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch (error) {
     logger.error(`No se pudieron borrar las credenciales vencidas: ${error.message}`);
   }
-  try { fs.writeFileSync(SESSION_EXPIRED_FILE, new Date().toISOString(), { mode: 0o600 }); } catch (error) {
-    logger.error(`No se pudo marcar la sesión vencida: ${error.message}`);
+  if (!IS_MANAGED_ACCOUNT) {
+    try { fs.writeFileSync(SESSION_EXPIRED_FILE, new Date().toISOString(), { mode: 0o600 }); } catch (error) {
+      logger.error(`No se pudo marcar la sesión vencida: ${error.message}`);
+    }
   }
   await new Promise((resolve) => setTimeout(resolve, 200));
   process.exit(42);
@@ -385,7 +444,7 @@ function scheduleReconnect() {
 async function connectToWhatsApp() {
   if (sessionExpired || connectionInProgress) return;
   connectionInProgress = true;
-  setPanelConnectionState('connecting');
+  if (!IS_MANAGED_ACCOUNT) setPanelConnectionState('connecting');
 
   try {
     const baileys = await import('@whiskeysockets/baileys');
@@ -411,6 +470,11 @@ async function connectToWhatsApp() {
     };
     let { state, saveCreds } = await loadAuthState();
     if (isSessionExpired(readSessionLicense())) {
+      if (IS_MANAGED_ACCOUNT) {
+        logger.warn('La licencia compartida del bot principal venció; esta cuenta secundaria se detendrá sin modificarla.');
+        process.exit(42);
+        return;
+      }
       logger.warn('La sesión venció mientras el bot estaba detenido; se borrarán las credenciales locales y se solicitará una nueva vinculación.');
       try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {}
       clearSessionLicense();
@@ -428,7 +492,12 @@ async function connectToWhatsApp() {
       pairingNumber = await askPairingNumber();
     }
     await askOwnerNumber();
-    await askSessionDuration();
+    if (!IS_MANAGED_ACCOUNT) await askSessionDuration();
+    else if (!readSessionLicense()?.expiresAt) {
+      logger.error('La cuenta principal todavía no tiene una licencia de sesión activa; se cancela el worker sin cambiar la configuración.');
+      process.exit(43);
+      return;
+    }
     let latest = null;
     if (typeof baileys.fetchLatestWaWebVersion === 'function') {
       try {
@@ -477,10 +546,13 @@ async function connectToWhatsApp() {
       try {
         const rawCode = await currentSock.requestPairingCode(pairingNumber);
         const code = normalizePairingCode(rawCode);
-        console.log(`\nCódigo de vinculación (escríbelo sin guion): ${code}`);
-        console.log('En el teléfono del bot: WhatsApp > Ajustes > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono.');
-        console.log(`El número solicitado fue +${pairingNumber}. Si no corresponde al teléfono del bot, cierra el bot, elimina baileys_auth_info y vuelve a empezar.`);
-        console.log('El código es temporal: introdúcelo inmediatamente y no lo compartas con nadie.');
+        if (IS_MANAGED_ACCOUNT) sendManagedEvent({ type: 'pairing-code', code });
+        else {
+          console.log(`\nCódigo de vinculación (escríbelo sin guion): ${code}`);
+          console.log('En el teléfono del bot: WhatsApp > Ajustes > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono.');
+          console.log(`El número solicitado fue +${pairingNumber}. Si no corresponde al teléfono del bot, cierra el bot, elimina baileys_auth_info y vuelve a vincular.`);
+          console.log('El código es temporal: introdúcelo inmediatamente y no lo compartas con nadie.');
+        }
         logger.info('Código de vinculación generado; no se guarda el código en los logs.');
       } catch (e) {
         pairingRequested = false;
@@ -489,7 +561,7 @@ async function connectToWhatsApp() {
     };
 
     currentSock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
-      if (connection === 'connecting' || qr) setPanelConnectionState('connecting');
+      if (!IS_MANAGED_ACCOUNT && (connection === 'connecting' || qr)) setPanelConnectionState('connecting');
       if (qr && !pairingNumber) {
         qrcode.generate(qr, { small: true });
         try {
@@ -513,40 +585,49 @@ async function connectToWhatsApp() {
 
       if (connection === 'close') {
         if (currentSock !== sock) return;
-        scheduledOwnerVideoService.setSocket(null);
-        engagementPlugin.setSocket(null);
+        if (IS_MANAGED_ACCOUNT) sendManagedEvent({ type: 'offline' });
+        else {
+          scheduledOwnerVideoService.setSocket(null);
+          engagementPlugin.setSocket(null);
+        }
         if (sessionExpired || sessionExpiryInProgress) return;
         const error = lastDisconnect?.error;
         const rawCode = error?.output?.statusCode ?? error?.data?.reason ?? error?.statusCode;
         const numericCode = Number(rawCode);
         const code = Number.isFinite(numericCode) && numericCode > 0 ? numericCode : rawCode;
-        setPanelConnectionState('offline', Number.isFinite(Number(code)) && Number(code) > 0 ? Number(code) : null);
+        if (!IS_MANAGED_ACCOUNT) setPanelConnectionState('offline', Number.isFinite(Number(code)) && Number(code) > 0 ? Number(code) : null);
         const loggedOut = code === DisconnectReason.loggedOut;
         logger.warn(`Conexión cerrada. Código: ${code}. Detalle: ${error?.message || 'sin detalle'}.`);
         try { fs.unlinkSync(QR_FILE); } catch {}
         if (code === 403) {
           logger.error('Código 403: WhatsApp suspendió este número. Se pausa la reconexión automática; revisa la cuenta antes de iniciar otra vez.');
           if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
-          process.exitCode = 43;
+          stopManagedWorker(43);
           return;
         }
         if (code === 405) logger.error('Código 405: WhatsApp rechazó esta sesión o conexión. Detén el bot, elimina baileys_auth_info y vuelve a vincular si el error continúa.');
         if (code === 405) {
           logger.error('Se pausa la reconexión automática para no repetir una sesión que WhatsApp rechazó. Corrige la sesión y vuelve a iniciar manualmente.');
           if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
-          process.exitCode = 43;
+          stopManagedWorker(43);
           return;
         }
         if (code === DisconnectReason.connectionReplaced) {
           logger.error('Código 440 (connectionReplaced): WhatsApp reemplazó esta conexión porque otra instancia está usando la misma sesión.');
           logger.error('Se pausa la reconexión automática para evitar que dos instancias sigan expulsándose. Detén todas las copias del bot y ejecuta npm start una sola vez. No borres baileys_auth_info por este error.');
           if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
-          process.exitCode = 43;
+          stopManagedWorker(43);
           return;
         }
         if (loggedOut) {
-          setPanelConnectionState('unlinked', Number.isFinite(Number(code)) && Number(code) > 0 ? Number(code) : null);
-          logger.error('Sesión cerrada por WhatsApp. Borra baileys_auth_info y vuelve a vincular.');
+          if (!IS_MANAGED_ACCOUNT) setPanelConnectionState('unlinked', Number.isFinite(Number(code)) && Number(code) > 0 ? Number(code) : null);
+          if (IS_MANAGED_ACCOUNT && managedLogoutRequested) return;
+          if (IS_MANAGED_ACCOUNT) {
+            try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); }
+            catch (error) { logger.error(`No se pudieron borrar las credenciales secundarias cerradas: ${error.message}`); }
+          }
+          logger.error(`Sesión cerrada por WhatsApp. Borra ${IS_MANAGED_ACCOUNT ? `data/multi-accounts/${MANAGED_ACCOUNT_ID}/auth` : 'baileys_auth_info'} y vuelve a vincular.`);
+          if (IS_MANAGED_ACCOUNT) stopManagedWorker(43);
           return;
         }
 
@@ -557,33 +638,47 @@ async function connectToWhatsApp() {
       }
 
       if (connection === 'open') {
+        if (IS_MANAGED_ACCOUNT && managedLogoutRequested) {
+          void logoutManagedAccount();
+          return;
+        }
         reconnectAttempts = 0;
         if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
         try { fs.unlinkSync(QR_FILE); } catch {}
-        const license = activateSessionLicense();
-        if (!license) {
+        const license = IS_MANAGED_ACCOUNT ? readSessionLicense() : activateSessionLicense();
+        if (!license?.expiresAt) {
+          if (IS_MANAGED_ACCOUNT) {
+            logger.error('No hay una licencia principal activa; no se modificará desde el worker.');
+            process.exit(43);
+            return;
+          }
           logger.error('No existe una duración válida para esta sesión; se cerrará la conexión por seguridad.');
           void expireSession(currentSock);
           return;
         }
         scheduleSessionExpiry(currentSock);
-        setPanelConnectionState('online');
+        if (!IS_MANAGED_ACCOUNT) setPanelConnectionState('online');
         logger.info(`La sesión vence el ${new Date(license.expiresAt).toISOString()}.`);
         logger.info('Bot Conectado');
         const notice = createSessionLicenseNotice(license);
-        if (notice && OWNERS.length) {
+        if (!IS_MANAGED_ACCOUNT && notice && OWNERS.length) {
           for (const ownerNumber of OWNERS) {
             void Promise.resolve()
               .then(() => currentSock.sendMessage(`${ownerNumber}@s.whatsapp.net`, { text: notice }))
               .catch((error) => logger.warn(`No se pudo enviar al dueño el aviso de vigencia: ${error?.message || error}`));
           }
-        } else if (!OWNERS.length) {
+        } else if (!IS_MANAGED_ACCOUNT && !OWNERS.length) {
           logger.warn('No hay un dueño configurado para enviar el aviso de vigencia por WhatsApp.');
         }
-        scheduledOwnerVideoService.setSocket(currentSock);
-        engagementPlugin.setSocket(currentSock);
-        startTempCleaner();
-        extraPlugin.startDailyGreeting?.(currentSock);
+        if (IS_MANAGED_ACCOUNT) sendManagedEvent({ type: 'online' });
+        else {
+          multiAccountManager.setControlSocket(currentSock);
+          multiAccountManager.start();
+          scheduledOwnerVideoService.setSocket(currentSock);
+          engagementPlugin.setSocket(currentSock);
+        }
+        if (!IS_MANAGED_ACCOUNT) startTempCleaner();
+        if (!IS_MANAGED_ACCOUNT) extraPlugin.startDailyGreeting?.(currentSock);
       }
     });
 
@@ -591,10 +686,12 @@ async function connectToWhatsApp() {
     currentSock.ev.on('message-receipt.update', (updates) => {
       extraPlugin.onMessageReceiptUpdate?.(updates);
     });
-    currentSock.ev.on('group-participants.update', (update) => {
-      Promise.resolve(extraPlugin.onGroupParticipantsUpdate?.(update, currentSock))
-        .catch((e) => logger.warn(`Automatización de grupo: ${e.message}`));
-    });
+    if (!IS_MANAGED_ACCOUNT) {
+      currentSock.ev.on('group-participants.update', (update) => {
+        Promise.resolve(extraPlugin.onGroupParticipantsUpdate?.(update, currentSock))
+          .catch((e) => logger.warn(`Automatización de grupo: ${e.message}`));
+      });
+    }
   } catch (error) {
     logger.error(`No se pudo iniciar la conexión: ${error?.stack || error}`);
     if (String(error?.code || '').startsWith('SESSION_LICENSE_')) {

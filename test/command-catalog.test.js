@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { getCommandCatalog, formatCommandCatalog } = require('../utils/commandCatalog');
 
-const pluginNames = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement'];
+const pluginNames = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount'];
 
 test('el catálogo coincide con todos los comandos y aliases registrados por los plugins', () => {
   const expected = new Set();
@@ -18,6 +18,8 @@ test('el catálogo coincide con todos los comandos y aliases registrados por los
   assert.equal(catalog.length, expected.size);
   assert.deepEqual(new Set(catalog.map(({ command }) => command)), expected);
   assert.ok(catalog.some(({ command, access }) => command === '!sacar' && access === 'owner'));
+  assert.ok(catalog.some(({ command, access, permission }) => command === '!cuentas' && access === 'owner' && permission === 'owner'));
+  assert.ok(catalog.some(({ command, access, permission }) => command === '!cuenta' && access === 'owner' && permission === 'owner'));
   assert.ok(catalog.some(({ command, access }) => command === '!acertijo' && access === 'public'));
   assert.ok(catalog.some(({ command, access, permission }) => command === '!confirmar' && access === 'public' && permission === 'groupAction'));
   assert.ok(catalog.some(({ command, permission }) => command === '!cancelarconfirmacion' && permission === 'groupAction'));

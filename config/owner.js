@@ -54,13 +54,13 @@ function isOwner(senderId) {
 const AUTH_DIR = path.join(__dirname, '..', 'baileys_auth_info');
 
 /** Número real detrás de un LID (WhatsApp oculta el número), según el mapeo que guarda Baileys. */
-function phoneFromLid(jid) {
+function phoneFromLid(jid, authDir = AUTH_DIR) {
   const s = String(jid || '');
   if (!s.endsWith('@lid')) return null;
   const lid = cleanNumber(s.split('@')[0].split(':')[0]);
   if (!lid) return null;
   try {
-    return cleanNumber(JSON.parse(fs.readFileSync(path.join(AUTH_DIR, `lid-mapping-${lid}_reverse.json`), 'utf8')));
+    return cleanNumber(JSON.parse(fs.readFileSync(path.join(authDir, `lid-mapping-${lid}_reverse.json`), 'utf8')));
   } catch {
     return null;
   }
@@ -70,7 +70,7 @@ function phoneFromLid(jid) {
  * ¿El mensaje es de un dueño? Revisa el remitente, su JID alterno (número real cuando
  * WhatsApp manda un LID) y, si hace falta, el mapeo LID → número de la sesión.
  */
-function isOwnerMessage(key, senderId) {
+function isOwnerMessage(key, senderId, authDir = AUTH_DIR) {
   const candidates = [
     senderId,
     key?.participantAlt,
@@ -81,9 +81,9 @@ function isOwnerMessage(key, senderId) {
     key?.remoteJidLid,
     key?.senderPn,
     key?.senderLid,
-    phoneFromLid(senderId),
-    phoneFromLid(key?.participantLid),
-    phoneFromLid(key?.remoteJidLid),
+    phoneFromLid(senderId, authDir),
+    phoneFromLid(key?.participantLid, authDir),
+    phoneFromLid(key?.remoteJidLid, authDir),
   ];
   return candidates.some((c) => c && isOwner(c));
 }

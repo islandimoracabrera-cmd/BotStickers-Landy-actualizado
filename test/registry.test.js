@@ -10,7 +10,7 @@ const { getSetting, setSetting } = require('../config/settings');
 const { suppressGroupAction } = require('../utils/groupActionSuppression');
 const { PUBLIC_COMMANDS, shouldReactWithCommandError } = require('../utils/commandPolicy');
 
-const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement'];
+const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount'];
 
 test('todos los plugins tienen comando, handler y aliases únicos', () => {
   const commands = new Map();
@@ -24,8 +24,10 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 91);
+  assert.equal(commands.size, 93);
   assert.ok(commands.has('!vídeoinfo'));
+  assert.ok(commands.has('!cuentas'));
+  assert.ok(commands.has('!cuenta'));
   for (const removed of ['!cm1', '!sticker', '!stiker', '!q', '!qc', '!qc2', '!texto', '!tomp4', '!stickertovideo', '!s2mp4', '!tovideo', '!gifvideo', '!stickertoimg', '!s2img', '!1:1', '!1x1', '!square', '!toaudio']) {
     assert.equal(commands.has(removed), false, `${removed} no debe seguir registrado`);
   }
@@ -158,13 +160,14 @@ test('!menú incluye el catálogo completo con permisos y contexto para comandos
   const menu = reply[0];
   for (const entry of [
     '!ajustesgrupo', '!acertijo', '!bingo', '!confirmar', '!cancelarconfirmacion', '!sacar',
+    '!cuentas', '!cuenta',
     'Públicos', 'Admin del grupo', 'Solo dueño', 'En el grupo; solo quien inició la acción', 'Dueño + admin del grupo + bot admin; confirmar',
   ]) assert.ok(menu.includes(entry), `el menú completo debe indicar ${entry}`);
   const catalog = menu.slice(menu.indexOf('TODOS LOS COMANDOS REGISTRADOS'));
   const catalogLines = catalog.split('\n');
   assert.ok(catalogLines.includes('│ *Dueño + admin del grupo + bot admin; confirmar:*'));
   assert.ok(catalogLines.includes('│ *En el grupo; solo quien inició la acción:*'));
-  for (const command of ['!eliminar', '!sacar', '!confirmar', '!cancelarconfirmacion']) {
+  for (const command of ['!eliminar', '!sacar', '!confirmar', '!cancelarconfirmacion', '!cuentas', '!cuenta']) {
     assert.ok(catalogLines.includes(`│ ✦ ${command}`), `el catálogo debe mostrar ${command} en su propia línea`);
   }
   assert.match(catalog, /│ ✦ !eliminar\n│   < · · · · · · · · >\n│ ✦ !fotogp/);
