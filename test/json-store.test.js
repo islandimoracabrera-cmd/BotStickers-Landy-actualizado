@@ -61,3 +61,20 @@ test('rechaza nodos anidados inválidos en chat y RPG', () => {
     { chat: {}, rpg: { '1@s.whatsapp.net': { inventory: {} } } },
   ]) assert.throws(() => validateBotData(invalid), TypeError);
 });
+
+test('el estado por defecto de una secundaria queda en su carpeta privada', () => {
+  const rootDir = fs.mkdtempSync(path.join(os.tmpdir(), 'json-store-account-'));
+  const previous = process.env.BOT_MANAGED_ACCOUNT_ID;
+  process.env.BOT_MANAGED_ACCOUNT_ID = 'abcdef12';
+  try {
+    const store = createStore('state.json', { chat: {} }, { rootDir });
+    assert.equal(store.file, path.join(rootDir, 'data', 'multi-accounts', 'abcdef12', 'data', 'state.json'));
+    store.data.chat.example = true;
+    store.save();
+    assert.equal(fs.existsSync(store.file), true);
+  } finally {
+    if (previous === undefined) delete process.env.BOT_MANAGED_ACCOUNT_ID;
+    else process.env.BOT_MANAGED_ACCOUNT_ID = previous;
+    fs.rmSync(rootDir, { recursive: true, force: true });
+  }
+});

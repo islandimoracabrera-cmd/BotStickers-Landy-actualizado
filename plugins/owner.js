@@ -4,6 +4,8 @@ const { suppressGroupAction, clearSuppressedGroupAction } = require('../utils/gr
 const { sendReaction, unwrapMessage } = require('../utils/common');
 const { normalizeJid } = require('../utils/jid');
 const { groupActionConfirmations } = require('../utils/groupActionConfirmation');
+const { multiAccountManager } = require('../utils/multiAccountManager');
+const { botDataPurger } = require('../utils/botDataPurge');
 
 const pendingLimitConfirmation = new Map();
 const pendingHistoryClear = new Map();
@@ -90,23 +92,28 @@ async function clearAllGroupHistory(message, sock, reply, arg) {
   if (chat.endsWith('@g.us')) {
     return reply('Por seguridad, usa !bh desde el chat privado del bot; no se ejecuta desde un grupo.');
   }
+  if (!multiAccountManager.isController) {
+    return reply('!bh solo puede borrar todas las cuentas desde la cuenta principal.');
+  }
   const ownerKey = message.key.participant || chat;
   if (!arg) {
-    let groupIds;
+    let groupIds = [];
+    let groupLookupFailed = false;
     try {
       groupIds = participatingGroupIds(await sock.groupFetchAllParticipating());
     } catch (error) {
-      logger.error(`!bh no pudo consultar los grupos: ${error?.stack || error}`);
-      return reply('No pude consultar los grupos del bot. No se borró ningún historial.');
+      groupLookupFailed = true;
+      logger.warn(`!bh no pudo consultar los grupos: ${error?.stack || error}`);
     }
-    if (!groupIds.length) return reply('El bot no está en ningún grupo; no hay historiales para borrar.');
+    const accounts = multiAccountManager.listAccounts();
+    const accountCount = accounts.ok ? accounts.accounts.length : 'cantidad desconocida';
     const previous = pendingHistoryClear.get(ownerKey);
     if (previous?.timer) clearTimeout(previous.timer);
-    const pending = { groupIds, expiresAt: Date.now() + HISTORY_CLEAR_CONFIRMATION_TTL_MS, timer: null };
+    const pending = { groupIds, groupLookupFailed, expiresAt: Date.now() + HISTORY_CLEAR_CONFIRMATION_TTL_MS, timer: null };
     pending.timer = setTimeout(() => pendingHistoryClear.delete(ownerKey), HISTORY_CLEAR_CONFIRMATION_TTL_MS);
     pending.timer.unref?.();
     pendingHistoryClear.set(ownerKey, pending);
-    return reply(`⚠️ Esto vaciará el historial local de ${groupIds.length} grupos en la cuenta del bot y sus dispositivos vinculados. No borra mensajes de los teléfonos de los demás integrantes. Para confirmar, escribe !bh si en este chat privado dentro de 2 minutos; para cancelar, escribe !bh no. No se borró nada todavía.`);
+    return reply(`⚠️ BORRADO TOTAL: vaciará el historial local e intentará sacar la cuenta principal de ${groupLookupFailed ? 'los grupos que se puedan consultar' : `${groupIds.length} grupos`}; cerrará y borrará las credenciales de la cuenta principal y de ${accountCount} cuentas secundarias; y eliminará los datos, publicaciones, temporales, logs, número del dueño, ajustes y licencia locales. ${groupLookupFailed ? 'No pude enumerar todos los grupos; algunos podrían quedar sin limpiar o sin abandonar. ' : ''}WhatsApp/Baileys no ofrece un listado completo de chats privados para borrarlos uno por uno; no borra mensajes de los teléfonos de los demás integrantes. Al terminar habrá que configurar el dueño y la vigencia y volver a vincular la cuenta principal. Si WhatsApp no confirma algún cierre, quita manualmente ese dispositivo desde WhatsApp. Para confirmar, escribe exactamente !bh si en este chat privado dentro de 2 minutos; para cancelar, escribe !bh no. No se borró nada todavía.`);
   }
 
   if (arg === 'no') {
@@ -114,10 +121,10 @@ async function clearAllGroupHistory(message, sock, reply, arg) {
     pendingHistoryClear.delete(ownerKey);
     if (pending?.timer) clearTimeout(pending.timer);
     return reply(pending && pending.expiresAt >= Date.now()
-      ? 'Operación cancelada. No se borró ningún historial.'
-      : 'No hay una confirmación vigente. No se borró ningún historial.');
+      ? 'Operación cancelada. No se borró ningún dato ni sesión.'
+      : 'No hay una confirmación vigente. No se borró ningún dato ni sesión.');
   }
-  if (arg !== 'si') return reply('Uso: !bh para preparar la operación, !bh si para confirmar o !bh no para cancelar.');
+  if (arg !== 'si') return reply('Uso: !bh para preparar el borrado total, !bh si para confirmar o !bh no para cancelar.');
   const pending = pendingHistoryClear.get(ownerKey);
   pendingHistoryClear.delete(ownerKey);
   if (pending?.timer) clearTimeout(pending.timer);
@@ -125,7 +132,11 @@ async function clearAllGroupHistory(message, sock, reply, arg) {
     return reply('No hay una confirmación vigente. Escribe !bh para preparar una nueva operación.');
   }
 
+  try { await sock.prepareForDataPurge?.(); }
+  catch (error) { logger.warn(`!bh no pudo detener la persistencia de la sesión: ${error?.message || error}`); }
+
   let succeeded = 0;
+  let groupsLeft = 0;
   for (const jid of pending.groupIds) {
     try {
       if (typeof sock.chatModify !== 'function') throw new Error('Baileys no ofrece chatModify para vaciar el historial.');
@@ -134,13 +145,56 @@ async function clearAllGroupHistory(message, sock, reply, arg) {
     } catch (error) {
       logger.warn(`!bh no pudo vaciar el historial de ${jid}: ${error?.message || error}`);
     }
+    try {
+      const ownJid = sock?.user?.id || sock?.user?.jid || sock?.user?.lid;
+      if (!ownJid || typeof sock.groupLeave !== 'function') throw new Error('Baileys no ofrece groupLeave para esta sesión.');
+      suppressGroupAction(jid, ownJid, 'remove');
+      await sock.groupLeave(jid);
+      groupsLeft++;
+    } catch (error) {
+      logger.warn(`!bh no pudo abandonar el grupo ${jid}: ${error?.message || error}`);
+    }
     if (jid !== pending.groupIds.at(-1)) {
       await new Promise((resolve) => setTimeout(resolve, HISTORY_CLEAR_GROUP_DELAY_MS));
     }
   }
-  const complete = pending.groupIds.length > 0 && succeeded === pending.groupIds.length;
-  logger.info(`!bh terminó: ${succeeded}/${pending.groupIds.length} historiales vaciados.`);
+  const accountPurge = await multiAccountManager.clearAllAccounts();
+  logger.disableFileLogging?.();
+  const localPurge = botDataPurger.clearLocalData();
+  const groupsComplete = !pending.groupLookupFailed
+    && succeeded === pending.groupIds.length
+    && groupsLeft === pending.groupIds.length;
+  const complete = groupsComplete && accountPurge.ok && localPurge.ok;
+  const problems = [
+    ...(!accountPurge.ok ? [`cuentas: ${accountPurge.message || 'no se pudo confirmar la limpieza'}`] : []),
+    ...(localPurge.errors || []),
+    ...(!groupsComplete ? [`historiales limpiados: ${succeeded}/${pending.groupIds.length}; grupos abandonados: ${groupsLeft}/${pending.groupIds.length}`] : []),
+    ...(pending.groupLookupFailed ? ['no se pudieron enumerar todos los grupos'] : []),
+  ];
+  await reply(`${complete ? '✅' : '⚠️'} !bh terminó. Se limpiaron ${succeeded}/${pending.groupIds.length} historiales locales de grupo y se abandonaron ${groupsLeft}/${pending.groupIds.length} grupos; se intentó borrar los datos, credenciales, ajustes, licencia y cerrar las cuentas vinculadas. ${problems.length ? `Revisa: ${problems.join('; ')}. ` : ''}La cuenta principal se desconectará y no se reconectará automáticamente; para usar el bot otra vez, reinícialo, configura dueño/vigencia y vuelve a vincular. No se borran mensajes de los teléfonos de otros integrantes ni se pueden enumerar aquí todos los chats privados.`);
   await sendReaction(sock, message, complete ? '😀' : '😔');
+  if (typeof sock.logout === 'function') {
+    const timeout = setTimeout(() => {
+      logger.warn('!bh agotó el tiempo de espera al cerrar la cuenta principal; se cerrará la conexión local.');
+      try { void sock.end?.(new Error('Credenciales eliminadas por !bh')); } catch {}
+      sock.finishDataPurge?.();
+    }, 10000);
+    timeout.unref?.();
+    const timer = setTimeout(() => {
+      Promise.resolve().then(() => sock.logout('Borrado total confirmado por el dueño del bot'))
+        .then(() => { clearTimeout(timeout); sock.finishDataPurge?.(); })
+        .catch((error) => {
+          clearTimeout(timeout);
+          logger.warn(`!bh no pudo cerrar remotamente la cuenta principal: ${error?.message || error}`);
+          try { void sock.end?.(new Error('Credenciales eliminadas por !bh')); } catch {}
+          sock.finishDataPurge?.();
+        });
+    }, 500);
+    timer.unref?.();
+  } else {
+    try { void sock.end?.(new Error('Credenciales eliminadas por !bh')); } catch {}
+    sock.finishDataPurge?.();
+  }
 }
 
 const OPTIONS = {

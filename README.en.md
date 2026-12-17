@@ -21,6 +21,9 @@ so you can open them and read what they do.
 - The owner commands (!grupos, !privado, !limite, !listagrupos, !permitir,
   !quitar and !paquete) only work from your personal number. If someone else sends
   them, the bot doesn't answer.
+- The owner can manage up to ten secondary accounts from the primary account.
+  Secondary accounts run public commands and automations in allowed groups;
+  full menus and account management remain restricted to the owner on the primary.
 - Turns the photos and videos people send into stickers, and deletes the
   temporary files by itself.
 
@@ -67,6 +70,29 @@ On Windows, close the bot and delete the `baileys_auth_info` folder inside
 the bot's folder.
 
 You can also log out the session from WhatsApp, in Linked devices.
+
+Secondary sessions and per-account game/reminder data are kept separately under
+`data/multi-accounts/<id>/`. Their pairing code and temporary QR are delivered
+to the owner's private chat together in one message and are not written to logs.
+From the primary private chat, the owner can request `!cuenta <ID> <command>`;
+for example, `!cuenta a1b2c3d4 !listagrupos`. The result is sent back privately.
+
+The owner can register a WhatsApp Channel where the primary account has an
+ADMIN/OWNER role, then use `!cns` and `!activarcanal <number>` to choose the
+global destination. Group members can publish text or compatible attached/
+quoted content with `!cn`; it is limited to one post per sender every 24 hours.
+The post and attachment are archived locally under `data/whatsapp-channels/`
+until `!bh` removes them. The library cannot reliably enumerate every channel,
+so `!cns` lists only registered channels.
+
+`!bh` prepares a complete reset; reply `!bh si` within two minutes to confirm.
+It attempts to clear the primary account's local group histories and leave those
+groups, closes linked secondary sessions, and deletes local account data,
+credentials, channels, logs, owner/settings/license files. WhatsApp/Baileys does
+not provide a complete list of private chats here, and this cannot erase messages
+from other participants' phones. The supervisor stops without restarting
+automatically; run `npm start`, configure the owner/license again, and relink the
+primary account.
 
 Your owner number is saved in `config/owners.json`, and what you choose
 with !grupos, !privado, !limite, !permitir and !paquete is saved in

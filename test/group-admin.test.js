@@ -7,6 +7,28 @@ const { isGroupAdmin, shouldDeleteLinkedMessage, handler, updateGroupPicture } =
 const ownerPlugin = require('../plugins/owner');
 const { getSetting, setSetting } = require('../config/settings');
 const { consumeSuppressedGroupAction } = require('../utils/groupActionSuppression');
+const { multiAccountManager } = require('../utils/multiAccountManager');
+const { botDataPurger } = require('../utils/botDataPurge');
+
+async function withSafeBhPurges(run) {
+  const originalClearAllAccounts = multiAccountManager.clearAllAccounts;
+  const originalClearLocalData = botDataPurger.clearLocalData;
+  const calls = { accounts: 0, local: 0 };
+  multiAccountManager.clearAllAccounts = async () => {
+    calls.accounts++;
+    return { ok: true, accounts: 0 };
+  };
+  botDataPurger.clearLocalData = () => {
+    calls.local++;
+    return { ok: true, errors: [] };
+  };
+  try {
+    return await run(calls);
+  } finally {
+    multiAccountManager.clearAllAccounts = originalClearAllAccounts;
+    botDataPurger.clearLocalData = originalClearLocalData;
+  }
+}
 
 function confirmationCode(text) {
   const match = String(text).match(/!confirmar ([A-F0-9]{6})/);
@@ -458,12 +480,16 @@ test('!promover y !degradar anuncian éxito al recibir estados 200 completos', a
   }
 });
 
-test('!bh prepara sin borrar y solo limpia los historiales al confirmar con !bh si', async () => {
+test('!bh prepara sin borrar y purga datos al confirmar con !bh si', async () => {
   const ownerJid = '50211111111@s.whatsapp.net';
   const cleared = [];
+  const left = [];
   const reactions = [];
   const replies = [];
+  let preparedForPurge = false;
   const sock = {
+    user: { id: '50299999999@s.whatsapp.net' },
+    async prepareForDataPurge() { preparedForPurge = true; },
     async groupFetchAllParticipating() {
       return {
         '120000000000001@g.us': { id: '120000000000001@g.us', subject: 'Grupo A' },
@@ -472,6 +498,7 @@ test('!bh prepara sin borrar y solo limpia los historiales al confirmar con !bh 
       };
     },
     async chatModify(...args) { cleared.push(args); },
+    async groupLeave(jid) { left.push(jid); },
     async sendMessage(jid, content) { reactions.push({ jid, content }); },
   };
   const reply = async (text) => replies.push(text);
@@ -480,25 +507,36 @@ test('!bh prepara sin borrar y solo limpia los historiales al confirmar con !bh 
   assert.match(replies[0], /2 grupos/);
   assert.match(replies[0], /!bh si/);
   assert.match(replies[0], /!bh no/);
-  assert.match(replies[0], /No borra mensajes de los teléfonos de los demás integrantes/);
+  assert.match(replies[0], /no borra mensajes de los teléfonos de los demás integrantes/i);
+  assert.match(replies[0], /número del dueño, ajustes y licencia locales/);
+  assert.match(replies[0], /no ofrece un listado completo de chats privados/i);
 
-  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm' } }, sock, reply, false, '!bh si');
-  assert.deepEqual(cleared, [
-    [{ clear: true, lastMessages: [] }, '120000000000001@g.us'],
-    [{ clear: true, lastMessages: [] }, '120000000000002@g.us'],
-  ]);
+  await withSafeBhPurges(async (purges) => {
+    await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm' } }, sock, reply, false, '!bh si');
+    assert.deepEqual(cleared, [
+      [{ clear: true, lastMessages: [] }, '120000000000001@g.us'],
+      [{ clear: true, lastMessages: [] }, '120000000000002@g.us'],
+    ]);
+    assert.deepEqual(left, ['120000000000001@g.us', '120000000000002@g.us']);
+    assert.equal(purges.accounts, 1);
+    assert.equal(purges.local, 1);
+    assert.match(replies.at(-1), /se intentó borrar los datos, credenciales, ajustes, licencia/);
+  });
+  assert.equal(preparedForPurge, true);
   assert.deepEqual(reactions.map((item) => item.content.react.text), ['😀']);
 });
 
 test('!bh no cancela la operación y !bh si después de cancelar no borra nada', async () => {
   const ownerJid = '50211111113@s.whatsapp.net';
   const cleared = [];
+  const left = [];
   const replies = [];
   const sock = {
     async groupFetchAllParticipating() {
       return { '120000000000005@g.us': { id: '120000000000005@g.us' } };
     },
     async chatModify(...args) { cleared.push(args); },
+    async groupLeave(jid) { left.push(jid); },
   };
   const reply = async (text) => replies.push(text);
 
@@ -509,6 +547,7 @@ test('!bh no cancela la operación y !bh si después de cancelar no borra nada',
 
   await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm-after-cancel' } }, sock, reply, false, '!bh si');
   assert.equal(cleared.length, 0);
+  assert.equal(left.length, 0);
   assert.match(replies[2], /No hay una confirmación vigente/);
 });
 
@@ -525,11 +564,16 @@ test('!bh reacciona 😔 si falla al vaciar cualquier historial', async () => {
     async chatModify(_mod, jid) {
       if (jid === '120000000000004@g.us') throw new Error('ack de WhatsApp rechazado');
     },
+    async groupLeave() {},
     async sendMessage(jid, content) { reactions.push({ jid, content }); },
   };
   const reply = async () => {};
   await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-prepare-fail' } }, sock, reply, false, '!bh');
-  await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm-fail' } }, sock, reply, false, '!bh si');
+  await withSafeBhPurges(async (purges) => {
+    await ownerPlugin.handler({ key: { remoteJid: ownerJid, id: 'bh-confirm-fail' } }, sock, reply, false, '!bh si');
+    assert.equal(purges.accounts, 1);
+    assert.equal(purges.local, 1);
+  });
   assert.deepEqual(reactions.map((item) => item.content.react.text), ['😔']);
 });
 

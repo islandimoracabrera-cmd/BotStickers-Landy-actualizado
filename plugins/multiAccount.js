@@ -28,7 +28,7 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     if (!result.ok) return result.message;
     if (!result.accounts.length) return 'No hay cuentas secundarias registradas. Usa !cuenta conectar <número con código de país> desde este chat privado.';
     const lines = result.accounts.map((account) => `• ${account.id} — ${account.number} — ${statusLabel(account.status)}`);
-    return `Cuentas secundarias (máximo ${manager.maxAccounts}):\n${lines.join('\n')}\n\nLas cuentas secundarias solo aceptan comandos del dueño en privado. La cuenta principal conserva los grupos.`;
+    return `Cuentas secundarias (máximo ${manager.maxAccounts}):\n${lines.join('\n')}\n\nLas secundarias ejecutan comandos públicos y automatizaciones en grupos permitidos. El menú completo y la administración de cuentas solo están disponibles para el dueño desde la cuenta principal.`;
   }
 
   async function handler(message, _sock, reply, isGroup, body) {
@@ -39,6 +39,13 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     if (isGroup || !chatJid) return reply('Por seguridad, el gestor multi-cuenta solo funciona en el chat privado del dueño.');
     const senderJid = message?.key?.participant || chatJid;
     if (!isOwnerMessage(message?.key, senderJid)) return reply('Solo el dueño configurado puede administrar cuentas secundarias.');
+
+    const remoteMatch = String(body || '').trim().match(/^!cuenta\s+([a-f0-9]{8})\s+(![^\s]+(?:\s+[^\r\n]+)?)$/i);
+    if (remoteMatch) {
+      if (typeof manager.runCommand !== 'function') return reply('El control remoto no está disponible en esta instalación del gestor.');
+      const result = manager.runCommand(remoteMatch[1].toLowerCase(), remoteMatch[2].trim(), chatJid);
+      return reply(result.message);
+    }
 
     const parts = String(body || '').trim().split(/\s+/);
     const command = parts[0]?.toLowerCase();
@@ -60,7 +67,7 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
       }
       const result = manager.addAccount(number, chatJid);
       if (!result.ok) return reply(result.message);
-      return reply(`${result.message}\nCuando llegue el código, introdúcelo en el teléfono de esa cuenta dentro de Dispositivos vinculados. No lo compartas ni lo pegues en un grupo.`);
+      return reply(`${result.message}\nTe enviaré al privado un único mensaje con el código y el QR temporal. Úsalo inmediatamente en el teléfono de esa cuenta; no lo compartas ni lo pegues en un grupo.`);
     }
 
     if (action === 'estado' || action === 'status') {
@@ -113,7 +120,7 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     }
 
     logger.info('Se solicitó ayuda del gestor multi-cuenta.');
-    return reply('Gestor multi-cuenta (solo dueño, chat privado):\n!cuentas — ver cuentas secundarias y estado.\n!cuenta conectar <número> — vincular otra cuenta propia.\n!cuenta estado <ID> — consultar conexión.\n!cuenta reconectar <ID> — reiniciar esa sesión.\n!cuenta desconectar <ID> — solicitar confirmación antes de cerrar sesión.\n\nLas cuentas secundarias responden solo al dueño en privado; no ejecutan acciones de grupo ni envían mensajes a terceros.');
+    return reply('Gestor multi-cuenta (solo dueño, chat privado):\n!cuentas — ver cuentas secundarias y estado.\n!cuenta conectar <número> — vincular otra cuenta propia.\n!cuenta estado <ID> — consultar conexión.\n!cuenta reconectar <ID> — reiniciar esa sesión.\n!cuenta desconectar <ID> — solicitar confirmación antes de cerrar sesión.\n!cuenta <ID> <comando> — pedir a esa secundaria que ejecute un comando; la respuesta llega a este chat privado. Ejemplo: !cuenta a1b2c3d4 !listagrupos.\n\nEl control remoto no puede gestionar cuentas, usar !bh ni acceder a los canales. Los comandos de dueño remotos son consultas sin argumentos; los comandos públicos se ejecutan en privado.');
   }
 
   return { command: '!cuentas', aliases: ['!cuenta'], ownerOnly: true, handler };

@@ -3,7 +3,12 @@ const fs = require('fs');
 const path = require('path');
 
 function createStore(fileName, defaults = {}, options = {}) {
-  const file = path.join(options.directory || path.join(__dirname, '..', 'data'), fileName);
+  const rootDir = path.resolve(options.rootDir || path.join(__dirname, '..'));
+  const accountId = String(process.env.BOT_MANAGED_ACCOUNT_ID || '').toLowerCase();
+  const isolatedDirectory = /^[a-f0-9]{8}$/.test(accountId)
+    ? path.join(rootDir, 'data', 'multi-accounts', accountId, 'data')
+    : path.join(rootDir, 'data');
+  const file = path.join(options.directory || isolatedDirectory, fileName);
   const dir = path.dirname(file);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
   const clone = (v) => JSON.parse(JSON.stringify(v));

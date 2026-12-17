@@ -302,6 +302,11 @@ while true; do
     echo "Para volver a vincular una cuenta, inicia de nuevo con: npm start"
     break
   fi
+  if [ "$exit_code" -eq 44 ]; then
+    echo "El borrado total se completó. El bot quedó detenido y no se reiniciará automáticamente."
+    echo "Para configurar el dueño y volver a vincular una cuenta, inicia de nuevo con: npm start"
+    break
+  fi
   if [ "$exit_code" -eq 42 ]; then
     echo "El plazo de uso terminó. El bot quedó desconectado y no se reiniciará automáticamente."
     echo "Para volver a vincular una cuenta, inicia de nuevo con: npm start"

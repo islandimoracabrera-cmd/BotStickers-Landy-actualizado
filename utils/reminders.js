@@ -1,7 +1,6 @@
 'use strict';
 
 const crypto = require('node:crypto');
-const path = require('node:path');
 const { createStore } = require('./jsonStore');
 const loggerDefault = require('./logger');
 
@@ -51,11 +50,9 @@ function parseReminderRequest(body, now = Date.now()) {
 }
 
 function createReminderService(options = {}) {
-  const directory = options.directory || path.join(__dirname, '..', 'data');
-  const store = createStore(options.fileName || 'reminders.json', { reminders: [] }, {
-    directory,
-    validate: validateState,
-  });
+  const storeOptions = { validate: validateState };
+  if (options.directory) storeOptions.directory = options.directory;
+  const store = createStore(options.fileName || 'reminders.json', { reminders: [] }, storeOptions);
   const now = options.now || Date.now;
   const setTimeoutFn = options.setTimeout || setTimeout;
   const clearTimeoutFn = options.clearTimeout || clearTimeout;

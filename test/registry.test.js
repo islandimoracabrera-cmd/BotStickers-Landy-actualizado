@@ -10,7 +10,7 @@ const { getSetting, setSetting } = require('../config/settings');
 const { suppressGroupAction } = require('../utils/groupActionSuppression');
 const { PUBLIC_COMMANDS, shouldReactWithCommandError } = require('../utils/commandPolicy');
 
-const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount'];
+const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount', 'channels'];
 
 test('todos los plugins tienen comando, handler y aliases únicos', () => {
   const commands = new Map();
@@ -24,7 +24,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 93);
+  assert.equal(commands.size, 98);
   assert.ok(commands.has('!vídeoinfo'));
   assert.ok(commands.has('!cuentas'));
   assert.ok(commands.has('!cuenta'));
@@ -68,6 +68,12 @@ test('solo los comandos públicos reciben acceso; los demás y los owner-only re
   assert.equal(shouldReactWithCommandError('!cm1', undefined, false), true);
   assert.equal(shouldReactWithCommandError('!activar', { ownerOnly: true }, false), true);
   assert.equal(shouldReactWithCommandError('!menufree', {}, false), true);
+  assert.ok(PUBLIC_COMMANDS.has('!comandos'), '!comandos conserva el menú público');
+  for (const command of ['!menu', '!menú', '!ayuda', '!help', '!options']) {
+    assert.equal(PUBLIC_COMMANDS.has(command), false, `${command} no debe ser público`);
+    assert.equal(shouldReactWithCommandError(command, {}, false), true, `${command} debe reservarse`);
+    assert.equal(shouldReactWithCommandError(command, {}, true), false, `${command} sigue disponible para el dueño principal`);
+  }
   assert.equal(shouldReactWithCommandError('!cualquiercosa', undefined, false), true);
   assert.equal(shouldReactWithCommandError('!activar', { ownerOnly: true }, true), false);
   assert.equal(shouldReactWithCommandError('hola', undefined, false, { isCommand: false }), false);

@@ -1296,12 +1296,18 @@ async function runDailyGreetingOnce(sock, now = new Date(), dependencies = {}) {
 const runDailyGreeting = createSingleFlight(runDailyGreetingOnce);
 
 function startDailyGreeting(sock) {
-  if (greetingTimer) clearInterval(greetingTimer);
+  stopDailyGreeting();
   const run = () => { void runDailyGreeting(sock).catch((error) => logger.warn(`Saludo diario: ${error.message}`)); };
   run();
   greetingTimer = setInterval(run, 30 * 1000);
   greetingTimer.unref?.();
 }
+
+function stopDailyGreeting() {
+  if (greetingTimer) clearInterval(greetingTimer);
+  greetingTimer = null;
+}
+
 module.exports = {
   command: '!menu',
   aliases: [
@@ -1314,6 +1320,7 @@ module.exports = {
   onMessageReceiptUpdate: rememberMessageReceipts,
   onMessage,
   startDailyGreeting,
+  stopDailyGreeting,
   runDailyGreeting,
   runDailyGreetingOnce,
   isGroupAdmin,

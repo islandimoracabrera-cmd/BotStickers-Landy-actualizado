@@ -41,7 +41,7 @@ function setupManager(options = {}) {
       children.push(child);
       return child;
     },
-    deliver: async (jid, text) => delivered.push({ jid, text }),
+    deliver: async (jid, text, qrImage) => delivered.push({ jid, text, qrImage }),
     logger: { info: (text) => logs.push(text), warn: (text) => logs.push(text), error: (text) => logs.push(text) },
     installExitHandler: false,
     ...options,
@@ -52,8 +52,17 @@ function setupManager(options = {}) {
 
 const delay = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function waitFor(predicate, timeoutMs = 2000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await delay(10);
+  }
+  assert.ok(predicate(), 'la condición esperada no ocurrió antes del timeout');
+}
+
 test('valida números, IDs, duplicados y el máximo del registro', () => {
-  assert.equal(MAX_SECONDARY_ACCOUNTS, 3);
+  assert.equal(MAX_SECONDARY_ACCOUNTS, 10);
   assert.equal(cleanNumber('+1 (555) 000-0001'), '15550000001');
   assert.equal(maskNumber('15550000001'), '+*******0001');
   assert.throws(() => validateRegistry({}), /lista/);
@@ -62,13 +71,13 @@ test('valida números, IDs, duplicados y el máximo del registro', () => {
     { id: 'aaaaaaaa', phone: '15550000001' },
     { id: 'bbbbbbbb', phone: '15550000001' },
   ]), /repetidos/);
-  assert.throws(() => validateRegistry(Array.from({ length: 4 }, (_, index) => ({
+  assert.throws(() => validateRegistry(Array.from({ length: 11 }, (_, index) => ({
     id: index.toString(16).padStart(8, '0'),
-    phone: `1555000000${index}`,
-  }))), /máximo de 3/);
+    phone: `1555123456${String(index).padStart(2, '0')}`,
+  }))), /máximo de 10/);
 });
 
-test('registra hasta tres sesiones aisladas y rechaza duplicados y el número principal', (t) => {
+test('registra hasta diez sesiones aisladas y rechaza duplicados y el número principal', (t) => {
   const ctx = setupManager();
   t.after(() => fs.rmSync(ctx.rootDir, { recursive: true, force: true }));
   const first = ctx.manager.addAccount('+1 555 000 0001', '15551234567@s.whatsapp.net');
@@ -77,28 +86,50 @@ test('registra hasta tres sesiones aisladas y rechaza duplicados y el número pr
   assert.equal(ctx.children[0].account.phone, '15550000001');
   assert.equal(ctx.manager.addAccount('15550000001', '15551234567@s.whatsapp.net').ok, false);
   assert.equal(ctx.manager.addAccount('15550000000', '15551234567@s.whatsapp.net').ok, false);
-  assert.equal(ctx.manager.addAccount('15550000002', '15551234567@s.whatsapp.net').ok, true);
-  assert.equal(ctx.manager.addAccount('15550000003', '15551234567@s.whatsapp.net').ok, true);
-  const full = ctx.manager.addAccount('15550000004', '15551234567@s.whatsapp.net');
+  for (let index = 2; index < 11; index++) {
+    assert.equal(ctx.manager.addAccount(`155500000${String(index).padStart(2, '0')}`, '15551234567@s.whatsapp.net').ok, true);
+  }
+  const full = ctx.manager.addAccount('15550000011', '15551234567@s.whatsapp.net');
   assert.equal(full.ok, false);
-  assert.match(full.message, /máximo es 3/);
-  assert.equal(ctx.children.length, 3);
+  assert.match(full.message, /máximo es 10/);
+  assert.equal(ctx.children.length, 10);
 });
 
-test('entrega pairing code solo al requester privado y nunca lo persiste ni lo registra', async (t) => {
+test('entrega el código y un QR PNG real en un solo aviso privado, sin persistir secretos', async (t) => {
   const ctx = setupManager();
   t.after(() => fs.rmSync(ctx.rootDir, { recursive: true, force: true }));
   const result = ctx.manager.addAccount('15550000001', '15551234567@s.whatsapp.net');
   const child = ctx.children[0];
-  child.emit('message', { type: 'pairing-code', accountId: result.id, code: 'ABCD1234' });
-  await delay();
+  child.emit('message', { type: 'pairing-code', accountId: result.id, code: 'ABCD1234', qr: 'wa-pairing-secret-payload' });
+  await waitFor(() => ctx.delivered.length > 0);
   assert.equal(ctx.delivered.length, 1);
   assert.equal(ctx.delivered[0].jid, '15551234567@s.whatsapp.net');
   assert.match(ctx.delivered[0].text, /ABCD1234/);
+  assert.ok(Buffer.isBuffer(ctx.delivered[0].qrImage), 'el QR debe ser un PNG adjuntable');
+  assert.equal(ctx.delivered.length, 1, 'código y QR deben llegar en un solo mensaje');
   const registry = fs.readFileSync(path.join(ctx.rootDir, 'data', 'multi-accounts.json'), 'utf8');
   assert.equal(registry.includes('ABCD1234'), false);
   assert.equal(ctx.logs.some((line) => line.includes('ABCD1234')), false);
   assert.equal(ctx.manager.status(result.id).account.status, 'pairing');
+});
+
+test('el RPC solo se envía a una cuenta conectada y valida comando y chat privado', (t) => {
+  const ctx = setupManager();
+  t.after(() => fs.rmSync(ctx.rootDir, { recursive: true, force: true }));
+  const result = ctx.manager.addAccount('15550000001', '15551234567@s.whatsapp.net');
+  const child = ctx.children[0];
+  assert.equal(ctx.manager.runCommand(result.id, '!listagrupos', '15551234567@s.whatsapp.net').ok, false);
+  child.emit('message', { type: 'online', accountId: result.id });
+  assert.equal(ctx.manager.runCommand(result.id, '!listagrupos', '15551234567@s.whatsapp.net').ok, true);
+  assert.deepEqual(child.sent.at(-1), {
+    type: 'run-command',
+    accountId: result.id,
+    requesterJid: '15551234567@s.whatsapp.net',
+    command: '!listagrupos',
+    requestId: child.sent.at(-1).requestId,
+  });
+  assert.match(child.sent.at(-1).requestId, /^[a-f0-9]{16}$/);
+  assert.equal(ctx.manager.runCommand(result.id, '!bh si', '15551234567@g.us').ok, false);
 });
 
 test('persiste estado, permite reconexión y no reinicia una cuenta desconectada', async (t) => {
@@ -133,6 +164,33 @@ test('un cierre inesperado programa la reconexión automática', async (t) => {
   assert.equal(ctx.children.length, 2);
 });
 
+test('purga global solicita logout y elimina registro y credenciales secundarias', async (t) => {
+  const ctx = setupManager({ logoutTimeoutMs: 100 });
+  t.after(() => fs.rmSync(ctx.rootDir, { recursive: true, force: true }));
+  const result = ctx.manager.addAccount('15550000001', '15551234567@s.whatsapp.net');
+  const child = ctx.children[0];
+  child.send = (message) => {
+    child.sent.push(message);
+    if (message.type === 'logout') {
+      setImmediate(() => {
+        child.emit('message', { type: 'unlinked', accountId: result.id });
+        child.emit('exit', 0, null);
+      });
+    }
+    return true;
+  };
+  fs.mkdirSync(path.join(ctx.rootDir, 'data', 'multi-accounts', result.id, 'auth'), { recursive: true });
+  fs.writeFileSync(path.join(ctx.rootDir, 'data', 'multi-accounts', result.id, 'auth', 'creds.json'), '{}');
+
+  const cleared = await ctx.manager.clearAllAccounts();
+  assert.deepEqual(child.sent.at(-1), { type: 'logout', accountId: result.id, purge: true });
+  assert.equal(cleared.ok, true);
+  assert.equal(cleared.accounts, 1);
+  assert.equal(ctx.manager.listAccounts().accounts.length, 0);
+  assert.equal(fs.existsSync(path.join(ctx.rootDir, 'data', 'multi-accounts.json')), false);
+  assert.equal(fs.existsSync(path.join(ctx.rootDir, 'data', 'multi-accounts')), false);
+});
+
 test('restaura en memoria una cuenta si falla el guardado de su eliminación', async (t) => {
   const ctx = setupManager();
   t.after(() => fs.rmSync(ctx.rootDir, { recursive: true, force: true }));
@@ -151,11 +209,12 @@ test('gestor: solo el dueño en privado puede ejecutar comandos con argumentos e
   const calls = { list: 0, add: [], disconnect: [], status: [], reconnect: [] };
   const manager = {
     isController: true,
-    maxAccounts: 3,
+    maxAccounts: 10,
     listAccounts() { calls.list++; return { ok: true, accounts: [] }; },
     addAccount(number, jid) { calls.add.push({ number, jid }); return { ok: true, message: 'Vinculación iniciada.' }; },
     status(id) { calls.status.push(id); return { ok: true, account: { id, number: '+***1234', status: 'online' } }; },
     reconnect(id, jid) { calls.reconnect.push({ id, jid }); return { ok: true, message: 'Reconexión iniciada.' }; },
+    runCommand(id, command, jid) { calls.remote = { id, command, jid }; return { ok: true, message: 'Comando enviado.' }; },
     disconnect(id, jid) { calls.disconnect.push({ id, jid }); return { ok: true, message: 'Desconexión solicitada.' }; },
   };
   const plugin = createMultiAccountPlugin(manager);
@@ -185,6 +244,10 @@ test('gestor: solo el dueño en privado puede ejecutar comandos con argumentos e
   await run(owner, '!cuenta estado abcdef12');
   assert.equal(calls.status.at(-1), 'abcdef12');
 
+  await run(owner, '!cuenta abcdef12 !grupos');
+  assert.deepEqual(calls.remote, { id: 'abcdef12', command: '!grupos', jid: owner.key.remoteJid });
+  assert.equal(replies.at(-1), 'Comando enviado.');
+
   await run(owner, '!cuenta desconectar abcdef12');
   assert.match(replies.at(-1), /Para seguir/);
   assert.equal(calls.disconnect.length, 0);
@@ -194,7 +257,7 @@ test('gestor: solo el dueño en privado puede ejecutar comandos con argumentos e
 });
 
 test('gestor: un worker secundario nunca administra las demás cuentas', async () => {
-  const manager = { isController: false, maxAccounts: 3 };
+  const manager = { isController: false, maxAccounts: 10 };
   const plugin = createMultiAccountPlugin(manager);
   const replies = [];
   await plugin.handler(
@@ -207,7 +270,7 @@ test('gestor: un worker secundario nunca administra las demás cuentas', async (
   assert.match(replies.at(-1), /solo está disponible en la cuenta principal/);
 });
 
-test('los workers aceptan solo el dueño por privado, resuelven LID aislados y no cambian permisos de la principal', (t) => {
+test('los workers aceptan comandos públicos en grupos y al dueño por privado con LID aislados', (t) => {
   const authDir = fs.mkdtempSync(path.join(os.tmpdir(), 'multi-account-lid-'));
   t.after(() => fs.rmSync(authDir, { recursive: true, force: true }));
   fs.writeFileSync(path.join(authDir, 'lid-mapping-987654321_reverse.json'), JSON.stringify('15551234567'));
@@ -225,7 +288,14 @@ test('los workers aceptan solo el dueño por privado, resuelven LID aislados y n
     key: { remoteJid: '120363000000000000@g.us', participant: '15551234567@s.whatsapp.net' },
     senderId: '15551234567@s.whatsapp.net',
     authDir,
-  }), false);
+  }), true);
+  assert.equal(canProcessManagedMessage({
+    isManagedAccount: true,
+    isGroup: true,
+    key: { remoteJid: '120363000000000000@g.us', participant: '15559999999@s.whatsapp.net' },
+    senderId: '15559999999@s.whatsapp.net',
+    authDir,
+  }), true, 'la autorización del grupo se aplica después en el flujo de comandos');
   assert.equal(canProcessManagedMessage({
     isManagedAccount: true,
     isGroup: false,

@@ -32,11 +32,12 @@ const { normalizeTagallCommand } = require('./utils/tagallCommand');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 const engagementPlugin = require('./plugins/engagement');
 const { multiAccountManager } = require('./utils/multiAccountManager');
+const { actionHistory } = require('./utils/actionHistory');
 installFluentFfmpegQueue();
 
 const commands = new Map();
 const commandSources = new Map();
-for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount']) {
+for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount', 'channels']) {
   const plugin = require(`./plugins/${name}`);
   for (const c of [plugin.command, ...(plugin.aliases || [])]) {
     if (!/^[#!][^\s]+$/.test(c)) throw new Error(`Comando inválido en ${name}: ${c}`);
@@ -155,6 +156,8 @@ let reconnectTimer = null;
 let reconnectAttempts = 0;
 let pairingRequested = false;
 let managedLogoutRequested = false;
+let managedPurgeRequested = false;
+let botDataPurgeExitScheduled = false;
 
 function sendManagedEvent(event) {
   if (!IS_MANAGED_ACCOUNT || typeof process.send !== 'function') return;
@@ -190,8 +193,13 @@ async function logoutManagedAccount() {
 
 if (IS_MANAGED_ACCOUNT && typeof process.send === 'function') {
   process.on('message', (message) => {
+    if (message?.type === 'run-command') {
+      void handleManagedCommand(message).catch((error) => logger.warn(`No se pudo ejecutar el comando remoto: ${error?.message || error}`));
+      return;
+    }
     if (message?.type === 'logout' && message.accountId === MANAGED_ACCOUNT_ID) {
       managedLogoutRequested = true;
+      managedPurgeRequested = message.purge === true;
       void logoutManagedAccount();
     }
   });
@@ -259,8 +267,9 @@ function isSessionIdentity(message) {
   return candidates.some((candidate) => own.includes(candidate));
 }
 
-async function handleMessage(message) {
+async function handleMessage(message, options = {}) {
   if (!message?.message) return;
+  if (sessionExpired || (IS_MANAGED_ACCOUNT && (managedLogoutRequested || managedPurgeRequested))) return;
   const fromMe = !!message.key.fromMe;
   if (fromMe && sentIds.has(message.key.id)) return;
   const chatId = message.key.remoteJid;
@@ -282,7 +291,8 @@ async function handleMessage(message) {
   const commandBody = tagallBody || body;
   const cmd = tagallBody ? '!tagall' : body.split(/\s+/, 1)[0].toLowerCase();
   const senderId = incomingSenderId;
-  const owner = isSessionIdentity(message) || isOwnerMessage(message.key, senderId, AUTH_DIR);
+  const owner = options.trustedOwner === true || (!IS_MANAGED_ACCOUNT
+    && (isSessionIdentity(message) || isOwnerMessage(message.key, senderId, AUTH_DIR)));
   const plugin = commands.get(cmd);
   const isCommand = /^[!#][^\s]+/.test(body.trim());
   const botActive = isChatAllowed(autoIsGroup, chatId);
@@ -331,8 +341,16 @@ async function handleMessage(message) {
     if (!reactionOnly && cmd !== '!bh') loading = createLoadingController(message, sock);
     try {
       await (owner ? runWithPriority(run) : run());
+      if (cmd !== '!bh') {
+        try { actionHistory.record({ command: cmd, sender: senderId, chat: chatId, account: MANAGED_ACCOUNT_ID || 'principal', status: 'completed' }); }
+        catch (error) { logger.warn(`No se pudo guardar el historial del comando ${cmd}: ${error?.message || error}`); }
+      }
       if (loading) await loading.finish(true);
     } catch (e) {
+      if (cmd !== '!bh') {
+        try { actionHistory.record({ command: cmd, sender: senderId, chat: chatId, account: MANAGED_ACCOUNT_ID || 'principal', status: 'failed' }); }
+        catch (error) { logger.warn(`No se pudo guardar el historial del comando ${cmd}: ${error?.message || error}`); }
+      }
       if (loading) await loading.finish(false);
       throw e;
     }
@@ -351,6 +369,40 @@ async function handleMessagesUpsert({ messages, type }) {
       logger.error(`Error procesando mensaje: ${e.message}`);
     }
   }
+}
+
+const REMOTE_BLOCKED_COMMANDS = new Set([
+  '!cuentas', '!cuenta', '!bh', '!cn', '!cns', '!registrarcanal', '!activarcanal',
+  '!desactivarcanal', '!menu', '!menú', '!ayuda', '!help', '!options',
+  '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
+]);
+const REMOTE_READ_ONLY_OWNER_COMMANDS = new Set(['!grupos', '!listagrupos', '!privado', '!limite', '!stickers', '!descargas']);
+
+async function handleManagedCommand(message) {
+  if (!IS_MANAGED_ACCOUNT || message?.accountId !== MANAGED_ACCOUNT_ID) return;
+  const requesterJid = String(message.requesterJid || '');
+  const privateJid = /^(?:\d{8,15}@s\.whatsapp\.net|[\w.-]{6,80}@lid)$/.test(requesterJid);
+  if (!privateJid || !isOwnerMessage({ remoteJid: requesterJid }, requesterJid, AUTH_DIR)) return;
+  const commandBody = String(message.command || '').trim();
+  if (commandBody.length > 1000 || !/^![^\s]+(?:\s+[^\r\n]+)?$/.test(commandBody)) return;
+  const command = commandBody.split(/\s+/, 1)[0].toLowerCase();
+  const plugin = commands.get(command);
+  const sendError = async (text) => {
+    if (sock?.sendMessage) await sock.sendMessage(requesterJid, { text: `*[bot]* ${text}` });
+  };
+  if (!plugin) return sendError(`No reconozco el comando ${command}.`);
+  if (REMOTE_BLOCKED_COMMANDS.has(command)) {
+    return sendError('Este comando se debe usar directamente en la cuenta principal y no se puede ejecutar en una secundaria.');
+  }
+  if (plugin.ownerOnly === true
+    && (!REMOTE_READ_ONLY_OWNER_COMMANDS.has(command) || commandBody !== command)) {
+    return sendError('Desde el control remoto solo se permiten consultas del dueño sin argumentos: !grupos, !listagrupos, !privado, !limite, !stickers o !descargas.');
+  }
+  const synthetic = {
+    key: { remoteJid: requesterJid, id: `remote-${String(message.requestId || '').slice(0, 20)}`, fromMe: false },
+    message: { conversation: commandBody },
+  };
+  await handleMessage(synthetic, { trustedOwner: true });
 }
 
 function scheduleSessionExpiry(currentSock) {
@@ -538,15 +590,40 @@ async function connectToWhatsApp() {
     installGroupCache(currentSock);
     sock = currentSock;
 
-    currentSock.ev.on('creds.update', saveCreds);
+    let credentialWritesEnabled = true;
+    let credentialSaveQueue = Promise.resolve();
+    currentSock.prepareForDataPurge = async () => {
+      sessionExpired = true;
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (sessionExpiryTimer) { clearTimeout(sessionExpiryTimer); sessionExpiryTimer = null; }
+      if (!IS_MANAGED_ACCOUNT) {
+        extraPlugin.stopDailyGreeting?.();
+        scheduledOwnerVideoService.stop();
+        engagementPlugin.setSocket(null);
+      }
+      credentialWritesEnabled = false;
+      await credentialSaveQueue;
+    };
+    currentSock.finishDataPurge = () => {
+      if (IS_MANAGED_ACCOUNT || botDataPurgeExitScheduled) return;
+      botDataPurgeExitScheduled = true;
+      setTimeout(() => process.exit(process.platform === 'win32' ? 0 : 44), 1500);
+    };
+    currentSock.ev.on('creds.update', () => {
+      if (!credentialWritesEnabled) return;
+      credentialSaveQueue = credentialSaveQueue.then(() => saveCreds()).catch((error) => {
+        logger.error(`No se pudieron guardar las credenciales de WhatsApp: ${error?.message || error}`);
+      });
+    });
 
+    let latestPairingQr = '';
     const requestPairingCode = async () => {
       if (isLinked(state.creds) || !pairingNumber || pairingRequested) return;
       pairingRequested = true;
       try {
         const rawCode = await currentSock.requestPairingCode(pairingNumber);
         const code = normalizePairingCode(rawCode);
-        if (IS_MANAGED_ACCOUNT) sendManagedEvent({ type: 'pairing-code', code });
+        if (IS_MANAGED_ACCOUNT) sendManagedEvent({ type: 'pairing-code', code, qr: latestPairingQr });
         else {
           console.log(`\nCódigo de vinculación (escríbelo sin guion): ${code}`);
           console.log('En el teléfono del bot: WhatsApp > Ajustes > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono.');
@@ -561,6 +638,7 @@ async function connectToWhatsApp() {
     };
 
     currentSock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+      if (qr) latestPairingQr = qr;
       if (!IS_MANAGED_ACCOUNT && (connection === 'connecting' || qr)) setPanelConnectionState('connecting');
       if (qr && !pairingNumber) {
         qrcode.generate(qr, { small: true });
@@ -588,8 +666,8 @@ async function connectToWhatsApp() {
         if (IS_MANAGED_ACCOUNT) sendManagedEvent({ type: 'offline' });
         else {
           scheduledOwnerVideoService.setSocket(null);
-          engagementPlugin.setSocket(null);
         }
+        engagementPlugin.setSocket(null);
         if (sessionExpired || sessionExpiryInProgress) return;
         const error = lastDisconnect?.error;
         const rawCode = error?.output?.statusCode ?? error?.data?.reason ?? error?.statusCode;
@@ -675,10 +753,11 @@ async function connectToWhatsApp() {
           multiAccountManager.setControlSocket(currentSock);
           multiAccountManager.start();
           scheduledOwnerVideoService.setSocket(currentSock);
-          engagementPlugin.setSocket(currentSock);
         }
+        engagementPlugin.setSocket(currentSock);
+        // El directorio temp es compartido; solo la cuenta principal lo limpia.
         if (!IS_MANAGED_ACCOUNT) startTempCleaner();
-        if (!IS_MANAGED_ACCOUNT) extraPlugin.startDailyGreeting?.(currentSock);
+        extraPlugin.startDailyGreeting?.(currentSock);
       }
     });
 
@@ -686,12 +765,10 @@ async function connectToWhatsApp() {
     currentSock.ev.on('message-receipt.update', (updates) => {
       extraPlugin.onMessageReceiptUpdate?.(updates);
     });
-    if (!IS_MANAGED_ACCOUNT) {
-      currentSock.ev.on('group-participants.update', (update) => {
-        Promise.resolve(extraPlugin.onGroupParticipantsUpdate?.(update, currentSock))
-          .catch((e) => logger.warn(`Automatización de grupo: ${e.message}`));
-      });
-    }
+    currentSock.ev.on('group-participants.update', (update) => {
+      Promise.resolve(extraPlugin.onGroupParticipantsUpdate?.(update, currentSock))
+        .catch((e) => logger.warn(`Automatización de grupo: ${e.message}`));
+    });
   } catch (error) {
     logger.error(`No se pudo iniciar la conexión: ${error?.stack || error}`);
     if (String(error?.code || '').startsWith('SESSION_LICENSE_')) {

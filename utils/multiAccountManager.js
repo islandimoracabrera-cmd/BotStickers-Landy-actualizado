@@ -4,10 +4,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { fork } = require('node:child_process');
 const { randomBytes } = require('node:crypto');
+const QRCode = require('qrcode');
 const { OWNERS } = require('../config/owner');
 const logger = require('./logger');
 
-const MAX_SECONDARY_ACCOUNTS = 3;
+const MAX_SECONDARY_ACCOUNTS = 10;
 const ACCOUNT_ID_PATTERN = /^[a-f0-9]{8}$/;
 const PHONE_PATTERN = /^\d{8,15}$/;
 const PAIRING_CODE_PATTERN = /^[A-Z0-9]{8}$/;
@@ -65,9 +66,12 @@ function createMultiAccountManager(options = {}) {
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
   }));
   const now = options.now || (() => new Date().toISOString());
-  const deliver = options.deliver || (async (jid, text) => {
+  const deliver = options.deliver || (async (jid, text, qrImage) => {
     if (!controlSocket || typeof controlSocket.sendMessage !== 'function') throw new Error('La cuenta principal no está conectada.');
-    await controlSocket.sendMessage(jid, { text: `*[bot]* ${text}` });
+    const content = Buffer.isBuffer(qrImage)
+      ? { image: qrImage, mimetype: 'image/png', caption: `*[bot]* ${text}` }
+      : { text: `*[bot]* ${text}` };
+    await controlSocket.sendMessage(jid, content);
   });
   const log = options.logger || logger;
   const records = [];
@@ -129,11 +133,11 @@ function createMultiAccountManager(options = {}) {
     return OWNERS[0] ? `${OWNERS[0]}@s.whatsapp.net` : null;
   }
 
-  async function notify(id, text) {
+  async function notify(id, text, qrImage = null) {
     const jid = requesterFor(id);
     if (!jid) return false;
     try {
-      await deliver(jid, text);
+      await deliver(jid, text, qrImage);
       return true;
     } catch (error) {
       log.warn(`No se pudo enviar una notificación privada de la cuenta ${id}: ${error?.message || error}`);
@@ -194,13 +198,19 @@ function createMultiAccountManager(options = {}) {
       const code = String(message.code || '').replace(/[^a-z0-9]/gi, '').toUpperCase();
       if (!PAIRING_CODE_PATTERN.test(code)) return;
       setStatus(id, 'pairing');
-      await notify(id, `Código para vincular la cuenta ${id} (${maskNumber(record.phone)}): *${code}*\nEn ese teléfono abre WhatsApp > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono. El código es temporal; no lo compartas.`);
+      let qrImage = null;
+      const qr = typeof message.qr === 'string' && message.qr.length <= 8192 ? message.qr : '';
+      if (qr) {
+        try { qrImage = await QRCode.toBuffer(qr, { type: 'png', errorCorrectionLevel: 'M', margin: 2, scale: 8 }); }
+        catch (error) { log.warn(`No se pudo adjuntar el QR temporal de la cuenta ${id}: ${error?.message || error}`); }
+      }
+      await notify(id, `Código para vincular la cuenta ${id} (${maskNumber(record.phone)}): *${code}*\nEn ese teléfono abre WhatsApp > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono. El código y el QR son temporales; no los compartas.`, qrImage);
       return;
     }
     if (message.type === 'online') {
       restartAttempts.set(id, 0);
       setStatus(id, 'online');
-      await notify(id, `La cuenta secundaria ${id} (${maskNumber(record.phone)}) ya está conectada. Por seguridad, esta cuenta responde a comandos del dueño en chats privados; la cuenta principal conserva las acciones de grupo.`);
+      await notify(id, `La cuenta secundaria ${id} (${maskNumber(record.phone)}) ya está conectada. Puede ejecutar comandos públicos en grupos autorizados; la administración de cuentas y el menú completo siguen reservados al dueño desde la cuenta principal.`);
       return;
     }
     if (message.type === 'offline') {
@@ -327,6 +337,36 @@ function createMultiAccountManager(options = {}) {
     return { ok: true, message: `Inicié la reconexión de la cuenta ${record.id}.` };
   }
 
+  function runCommand(id, command, requesterJid) {
+    if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
+    const record = find(id);
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese ID.' };
+    const child = children.get(record.id);
+    if (!child || record.status !== 'online' || typeof child.send !== 'function') {
+      return { ok: false, message: 'La cuenta no está conectada. Revisa su estado con !cuenta estado <ID>.' };
+    }
+    const jid = String(requesterJid || '');
+    if (!/^(?:\d{8,15}@s\.whatsapp\.net|[\w.-]{6,80}@lid)$/.test(jid)) {
+      return { ok: false, message: 'El control remoto solo se permite desde el chat privado del dueño.' };
+    }
+    const text = String(command || '').trim();
+    if (text.length > 1000 || !/^![^\s]+(?:\s+[^\r\n]+)?$/.test(text)) {
+      return { ok: false, message: 'Escribe un solo comando de WhatsApp en una línea; máximo 1000 caracteres.' };
+    }
+    try {
+      child.send({
+        type: 'run-command',
+        accountId: record.id,
+        requesterJid: jid,
+        command: text,
+        requestId: randomBytes(8).toString('hex'),
+      });
+      return { ok: true, message: `Envié ${text.split(/\s+/, 1)[0]} a la cuenta ${record.id}; la respuesta llegará a este chat privado.` };
+    } catch (error) {
+      return { ok: false, message: `No pude enviar el comando a la cuenta ${record.id}: ${error?.message || error}` };
+    }
+  }
+
   function stopAll() {
     stopping = true;
     for (const timer of restartTimers.values()) clearTimeout(timer);
@@ -334,6 +374,55 @@ function createMultiAccountManager(options = {}) {
     for (const child of children.values()) {
       try { child.kill('SIGTERM'); } catch {}
     }
+  }
+
+  async function clearAllAccounts() {
+    if (!load()) return { ok: false, message: 'El registro multi-cuenta está dañado; no borré las sesiones secundarias.' };
+    stopping = true;
+    for (const timer of restartTimers.values()) clearTimeout(timer);
+    restartTimers.clear();
+    const activeChildren = [...children.entries()];
+    const logoutTimeoutMs = Number.isFinite(options.logoutTimeoutMs) ? Math.max(100, options.logoutTimeoutMs) : 8000;
+    await Promise.all(activeChildren.map(([id, child]) => new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        child.off?.('exit', onExit);
+        child.off?.('message', onMessage);
+        resolve();
+      };
+      const onExit = () => finish();
+      const onMessage = (message) => {
+        if (message?.accountId === id && ['unlinked', 'logout-failed'].includes(message.type)) finish();
+      };
+      const timer = setTimeout(finish, logoutTimeoutMs);
+      timer.unref?.();
+      child.once?.('exit', onExit);
+      child.on?.('message', onMessage);
+      try { child.send({ type: 'logout', accountId: id, purge: true }); }
+      catch { finish(); }
+    })));
+    for (const child of children.values()) {
+      try { child.kill('SIGTERM'); } catch {}
+    }
+    children.clear();
+    requesters.clear();
+    restartAttempts.clear();
+    records.splice(0, records.length);
+    try {
+      fs.rmSync(accountsDir, { recursive: true, force: true });
+      fs.rmSync(registryFile, { force: true });
+    } catch (error) {
+      log.error(`No se pudieron borrar todos los archivos multi-cuenta: ${error.message}`);
+      controlSocket = null;
+      stopping = false;
+      return { ok: false, accounts: activeChildren.length, message: error.message };
+    }
+    controlSocket = null;
+    stopping = false;
+    return { ok: true, accounts: activeChildren.length };
   }
 
   if (options.installExitHandler !== false && !process.env.BOT_MANAGED_ACCOUNT_ID) {
@@ -349,6 +438,8 @@ function createMultiAccountManager(options = {}) {
     status,
     disconnect,
     reconnect,
+    runCommand,
+    clearAllAccounts,
     get isController() { return !process.env.BOT_MANAGED_ACCOUNT_ID; },
     get maxAccounts() { return MAX_SECONDARY_ACCOUNTS; },
   };

@@ -49,4 +49,13 @@ for (const level of ['error', 'warn', 'info', 'debug']) {
   };
 }
 
+logger.disableFileLogging = () => {
+  for (const transport of [...logger.transports]) {
+    const fileName = typeof transport.filename === 'string' ? path.resolve(transport.filename) : '';
+    if (!fileName || path.dirname(fileName) !== logsDir) continue;
+    logger.remove(transport);
+    transport.close?.();
+  }
+};
+
 module.exports = logger;

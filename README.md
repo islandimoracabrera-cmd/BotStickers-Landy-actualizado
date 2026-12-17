@@ -21,11 +21,16 @@ así que puedes abrirlos y leer lo que hacen.
   !stickers, !descargas, !saludo, !listagrupos, !permitir, !quitar, !sacar,
   !dinamica y !paquete) solo funcionan con tu número personal. Si otra persona los
   manda, el bot no le contesta.
-- Desde el chat privado, el dueño puede gestionar hasta tres cuentas secundarias
-  propias con !cuentas y !cuenta. Las secundarias solo aceptan los comandos del
-  dueño en privado; la cuenta principal conserva las acciones de grupo.
-- Convierte en stickers las fotos y videos que le mandan, y borra solo
-  los archivos temporales.
+- Desde el chat privado, el dueño puede gestionar hasta diez cuentas secundarias
+  propias con !cuentas y !cuenta. Las secundarias ejecutan comandos públicos y
+  automatizaciones en los grupos autorizados; el menú completo y la administración
+  de cuentas quedan reservados al dueño desde la cuenta principal.
+- El dueño puede registrar canales de WhatsApp que administra y permitir que
+  integrantes de grupos publiquen en el canal activo con !cn, con un límite
+  persistente de una publicación por remitente cada 24 horas.
+- Convierte en stickers las fotos y videos que le mandan, y limpia los archivos
+  temporales de trabajo; los adjuntos publicados con !cn se conservan en el
+  archivo local hasta que el dueño use !bh.
 
 #### Qué no hace
 
@@ -77,7 +82,8 @@ Las sesiones secundarias se guardan por separado en
 los números y el estado de conexión. `data/` está excluida del repositorio. No
 compartas ni publiques esa carpeta: las credenciales permiten acceder a las
 cuentas vinculadas. El código temporal de vinculación se entrega solo al chat
-privado del dueño y no se guarda en el registro ni en los logs.
+privado del dueño como un solo mensaje con el código y el QR de emparejamiento
+temporal. No se guarda el código ni el QR en el registro o en los logs.
 
 Para gestionar cuentas, usa los comandos en el chat privado del dueño:
 
@@ -88,11 +94,56 @@ Para gestionar cuentas, usa los comandos en el chat privado del dueño:
 !cuenta reconectar <ID>
 !cuenta desconectar <ID>
 !cuenta desconectar <ID> confirmar
+!cuenta <ID> <comando>
 ```
 
+El control remoto acepta un comando en una sola línea, solo desde el privado del
+dueño y hacia una cuenta conectada. Ejemplo: `!cuenta a1b2c3d4 !listagrupos`.
+La respuesta llega al chat privado del dueño. No puede gestionar cuentas, usar
+`!bh` ni administrar canales. En el control remoto, los comandos de dueño se
+limitan a consultas sin argumentos; los comandos públicos se ejecutan en el
+privado de esa cuenta.
+
+El dueño puede registrar canales de WhatsApp con un enlace de invitación o un
+JID. La biblioteca no ofrece una enumeración fiable de todos los canales, por
+lo que `!cns` muestra los canales registrados y vuelve a verificar el permiso
+ADMIN/OWNER antes de activarlos o publicar.
+
+```text
+!registrarcanal <enlace o JID>
+!cns
+!activarcanal <número>
+!desactivarcanal
+!cn <texto>
+```
+
+`!cn` funciona en grupos y en el chat privado del dueño, no en privados de
+otras personas. Acepta texto/enlaces, imagen, video, audio, documento, sticker
+o contenido citado compatible con WhatsApp. No requiere aprobación del dueño
+por cada envío; el canal activo es global. El contenido de cada publicación y
+sus adjuntos quedan archivados localmente en `data/whatsapp-channels/`, y el
+registro de comandos se guarda en `data/command-history.ndjson` sin argumentos
+ni códigos de vinculación. Ambos persisten entre reinicios y no se suben al
+repositorio. El archivo de publicaciones puede crecer con el tiempo y ocupar
+espacio; el límite por archivo es 100 MiB y solo `!bh si` borra el archivo.
+
+`!bh` prepara una eliminación y `!bh si` la confirma en un plazo de dos
+minutos. Intenta vaciar localmente los historiales de los grupos enumerados y
+abandona esos grupos; cierra las cuentas secundarias y borra credenciales,
+registro y archivos de las cuentas, datos de juegos y recordatorios, canales,
+historial, temporales, logs, número del dueño, ajustes y licencia local. Si
+WhatsApp no confirma el cierre de una sesión, borra igualmente la copia local y
+puede ser necesario quitar manualmente el dispositivo desde WhatsApp. La
+biblioteca no ofrece un listado completo de chats privados para vaciarlos uno a
+uno, y no puede borrar mensajes de los teléfonos de otros participantes. Tras
+`!bh`, el supervisor se detiene sin reinicio automático; inicia `npm start`,
+vuelve a configurar el dueño y la vigencia, y vincula la cuenta principal otra
+vez.
+
 La desconexión exige confirmación en un plazo de dos minutos. Los procesos
-secundarios usan carpetas de sesión aisladas, no ejecutan comandos de grupo y
-no se inician si la licencia compartida del bot principal no está activa.
+secundarios aíslan credenciales, datos de juegos y recordatorios por cuenta, y
+no se inician si la licencia compartida del bot principal no está activa. La
+lista de grupos autorizados y los ajustes generales se comparten entre cuentas.
 
 Tu número de dueño se guarda en `config/owners.json`, y lo que eliges con
 !grupos, !privado, !limite, !permitir y !paquete se guarda en `config/settings.json`. Los
@@ -161,9 +212,9 @@ reacciona con `❌`.
 | `!menu` / `!menú` / `!options` | Muestra el catálogo completo y los permisos de los comandos |
 
 Todos los integrantes pueden usar los comandos públicos que aparecen en
-`!comandos`, además de `!menu`, `!menú`, `!ayuda`, `!help` y `!options`.
-Estos últimos muestran el catálogo completo, incluidos los comandos restringidos
-y sus permisos. Los menús especiales como `!menuowner` siguen reservados al dueño.
+`!comandos`. El menú completo y sus aliases `!menu`, `!menú`, `!ayuda`, `!help`
+y `!options` están reservados al dueño en la cuenta principal. Los menús
+especiales como `!menuowner` también quedan reservados.
 
 ### Administración de grupos
 
@@ -228,9 +279,15 @@ chats privados.
 | `!permitir <número>` | Hace que el bot solo funcione en los grupos que permitas |
 | `!quitar <número>` | Quita un grupo de los permitidos |
 | `!cuentas` | Lista las cuentas secundarias y su estado |
-| `!cuenta conectar <número>` | Inicia la vinculación de una cuenta propia (máximo tres secundarias) |
+| `!cuenta conectar <número>` | Inicia la vinculación de una cuenta propia (máximo diez secundarias) |
 | `!cuenta estado <ID>` / `!cuenta reconectar <ID>` | Consulta o reinicia una sesión secundaria |
 | `!cuenta desconectar <ID>` | Solicita confirmación privada antes de cerrar y borrar sus credenciales |
+| `!cuenta <ID> <comando>` | Ejecuta un comando en una secundaria conectada y envía la respuesta al privado del dueño; por ejemplo `!cuenta a1b2c3d4 !listagrupos` |
+| `!registrarcanal <enlace o JID>` | Registra un canal en que la cuenta principal puede publicar |
+| `!cns` | Enumera los canales registrados y verifica el permiso de publicación |
+| `!activarcanal <número>` / `!desactivarcanal` | Selecciona o desactiva el destino global de `!cn` |
+| `!cn <texto>` | Publica texto o contenido adjunto/citado en el canal activo; máximo una vez por persona cada 24 h |
+| `!bh` / `!bh si` | Prepara y confirma el reinicio total: abandona los grupos enumerados, cierra cuentas y borra datos, dueño, ajustes y licencia locales |
 | `!paquete "nombre" "autor"` | Cambia el paquete y el autor de los stickers que hace el bot |
 | `!paquete "nombre" +n` | Cambia el paquete y deja como autor el nombre de quien hace el sticker |
 | `!paquete "nombre"` | Cambia el paquete y deja los stickers sin autor |
