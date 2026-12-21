@@ -1,6 +1,6 @@
 'use strict';
 
-const MAX_VIDEO_DOWNLOAD_BYTES = 80 * 1024 * 1024;
+const MAX_VIDEO_DOWNLOAD_BYTES = 1024 * 1024 * 1024;
 const MAX_VIDEO_DOWNLOAD_SECONDS = 10 * 60;
 
 function shouldNormalizeVideo(bytes, durationSeconds) {

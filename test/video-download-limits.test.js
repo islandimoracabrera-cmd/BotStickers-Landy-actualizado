@@ -8,8 +8,8 @@ const {
   shouldNormalizeVideo,
 } = require('../utils/videoDownloadLimits');
 
-test('la política de descargas establece 80 MiB y 10 minutos', () => {
-  assert.equal(MAX_VIDEO_DOWNLOAD_BYTES, 80 * 1024 * 1024);
+test('la política de descargas permite hasta 1024 MiB (1 GiB) y conserva el límite de 10 minutos', () => {
+  assert.equal(MAX_VIDEO_DOWNLOAD_BYTES, 1024 * 1024 * 1024);
   assert.equal(MAX_VIDEO_DOWNLOAD_SECONDS, 600);
 });
 

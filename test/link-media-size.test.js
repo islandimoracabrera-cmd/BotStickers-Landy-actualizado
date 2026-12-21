@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { runWithDirectorySizeLimit, stickerDownloadArgs, MAX_YTDLP_SOURCE_BYTES } = require('../utils/linkMedia');
+const { runWithDirectorySizeLimit, stickerDownloadArgs, originalVideoArgs, MAX_YTDLP_SOURCE_BYTES } = require('../utils/linkMedia');
 
 test('yt-dlp usa un límite temporal mayor que el máximo de salida para permitir normalización', () => {
   assert.equal(MAX_YTDLP_SOURCE_BYTES, 512 * 1024 * 1024);
@@ -65,4 +65,10 @@ test('el límite por prefijo suma las partes de una descarga sin contar archivos
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test('yt-dlp rechaza en origen !dcg por encima de 1024 MiB (1 GiB)', () => {
+  const args = originalVideoArgs();
+  assert.equal(args[args.indexOf('--max-filesize') + 1], '1024M');
 });

@@ -34,6 +34,7 @@ test('!dcg conserva la mejor pista disponible con un máximo de 720p', () => {
   assert.ok(args.some((arg) => /height<=720/.test(arg)));
   assert.deepEqual(originalVideoArgs(null), [
     '--js-runtimes', 'node', '--remote-components', 'ejs:github',
+    '--max-filesize', '1024M',
     '-f', 'bv*[height<=720]+ba/b[height<=720]', '--merge-output-format', 'mp4', '--break-match-filters', '!is_live',
   ]);
 });

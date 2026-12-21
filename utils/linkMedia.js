@@ -237,6 +237,7 @@ function originalVideoArgs(durationSeconds = null) {
   }
   return [
     '--js-runtimes', 'node', '--remote-components', 'ejs:github',
+    '--max-filesize', `${Math.floor(MAX_VIDEO_DOWNLOAD_BYTES / (1024 * 1024))}M`,
     '-f', 'bv*[height<=720]+ba/b[height<=720]', '--merge-output-format', 'mp4',
     ...(durationSeconds === null ? [] : ['--download-sections', `*0-${durationSeconds}`]),
     '--break-match-filters', '!is_live',
@@ -416,7 +417,17 @@ async function downloadLink(url, { withSound = false, forDownload = false, origi
     }
     const ext = path.extname(file).slice(1).toLowerCase();
     result = { file, isVideo: !IMAGE_EXTS.has(ext) };
-    if (original && result.isVideo) result = await ensureDcgCompatibleVideo(file, base);
+    if (original && result.isVideo) {
+      result = await ensureDcgCompatibleVideo(file, base);
+      const finalSize = (await fsp.stat(result.file)).size;
+      if (finalSize > MAX_VIDEO_DOWNLOAD_BYTES) {
+        await fsp.unlink(result.file).catch(() => {});
+        result = null;
+        throw Object.assign(new Error('El video supera el máximo de 1024 MiB (1 GiB).'), {
+          userMsg: 'El video supera el máximo de descarga de 1024 MiB (1 GiB). Prueba con un video más corto o ligero.',
+        });
+      }
+    }
     return result;
   } finally {
     await removeLeftovers(base, result?.file);

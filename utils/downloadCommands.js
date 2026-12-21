@@ -9,6 +9,7 @@ const os = require('os');
 const { filepathTemp } = require('./common');
 const { downloadLink, runWithDirectorySizeLimit, MAX_AUDIO_TEMP_BYTES, isAllowedLink, validatePublicDownloadUrl } = require('./linkMedia');
 const { startSafeEgressProxy, safeDownloaderArgs, proxyRunner } = require('./safeEgressProxy');
+const { MAX_VIDEO_DOWNLOAD_BYTES } = require('./videoDownloadLimits');
 
 const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 const TIMEOUT = 120 * 1000;
@@ -88,7 +89,7 @@ async function downloadForCommand(url, command) {
   return downloadYoutubeAudio(url);
 }
 
-async function downloadDcg(url, durationSeconds, maxBytes = null) {
+async function downloadDcg(url, durationSeconds, maxBytes = MAX_VIDEO_DOWNLOAD_BYTES) {
   if (!/^https?:\/\//i.test(url)) throw new Error('Uso: !dcg <link> [duración]. Sin duración se descarga el video completo.');
   let result;
   try {
@@ -96,7 +97,6 @@ async function downloadDcg(url, durationSeconds, maxBytes = null) {
       forDownload: true,
       original: true,
       durationSeconds: durationSeconds ?? null,
-      maxTempBytes: Number.isSafeInteger(maxBytes) && maxBytes > 0 ? maxBytes : null,
     });
     if (!result.isVideo || IMAGE_EXTS.has(path.extname(result.file).slice(1).toLowerCase())) {
       throw new Error('Ese enlace no contiene un video descargable.');

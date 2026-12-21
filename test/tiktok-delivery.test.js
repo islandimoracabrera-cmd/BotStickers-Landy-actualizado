@@ -63,7 +63,7 @@ test('el plugin es owner-only y agenda video adjunto o respondido sin publicar e
   assert.match(replies[0], /no se publicará en TikTok/i);
 });
 
-test('un link descargable se limita a 80 MiB y se limpia tras guardar la programación', async () => {
+test('un link descargable se limita a 1 GiB y se limpia tras guardar la programación', async () => {
   const calls = [];
   const service = {
     setSocket() {},
@@ -81,7 +81,7 @@ test('un link descargable se limita a 80 MiB y se limpia tras guardar la program
     '!subir tiktok https://example.com/v.mp4 #free fire 17:45');
   assert.equal(calls[0][0], 'download');
   assert.equal(calls[0][1][0], 'https://example.com/v.mp4');
-  assert.equal(calls[0][1][2], 80 * 1024 * 1024);
+  assert.equal(calls[0][1][2], 1024 * 1024 * 1024);
   assert.equal(calls[1][0], 'schedule');
   assert.equal(calls[2][0], 'remove');
   assert.match(replies[0], /hora local de Termux/i);

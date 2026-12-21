@@ -226,7 +226,8 @@ resolución máxima es 720p; si el origen ofrece menos, se descarga la mejor
 resolución inferior disponible y no se amplía. Si el archivo no usa MP4/H.264/AAC
 compatible, solo `!dcg` lo convierte a H.264/AAC conservando su resolución; esto
 puede tardar y la recodificación no es idéntica bit a bit al original. La descarga y conversión temporal tienen
-un límite de almacenamiento de 2 GiB. El envío usa un stream para evitar cargar
+un máximo de 1024 MiB (1 GiB) por video descargado, además de un límite de
+almacenamiento temporal de 2 GiB para descarga y normalización. El envío usa un stream para evitar cargar
 todo el archivo en memoria, pero WhatsApp puede rechazar archivos que excedan
 sus límites aplicables; deja espacio libre en Termux y usa una conexión estable.
 Sin Internet no se puede descargar ni enviar hasta que vuelva la conexión.

@@ -135,8 +135,9 @@ Con esas herramientas, `!dcg <link> [duración]` descarga videos de YouTube,
 TikTok, Pinterest y otros enlaces públicos que yt-dlp pueda procesar; la compatibilidad
 varía por sitio y puede cambiar. Si omites la duración, intenta bajar el video completo.
 `!dcg` usa un máximo de 720p y baja a una resolución menor cuando el origen no
-ofrece esa calidad; `!ytmp3` descarga audio. Las descargas completas están limitadas a 2 GiB de temporales y
-el envío depende de la conexión y de los límites de WhatsApp. En Instagram se
+ofrece esa calidad; cada video descargado tiene un máximo de 1024 MiB (1 GiB).
+La descarga y normalización usan hasta 2 GiB de espacio temporal; `!ytmp3`
+descarga audio. El envío depende de la conexión y de los límites de WhatsApp. En Instagram se
 aceptan publicaciones y reels públicos; no se incluyen historias ni cuentas privadas.
 
 Los convertidores disponibles son:

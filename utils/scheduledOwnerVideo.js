@@ -7,9 +7,10 @@ const path = require('path');
 const crypto = require('crypto');
 const { createStore } = require('./jsonStore');
 const { downloadContentFromMessage } = require('./baileys');
+const { MAX_VIDEO_DOWNLOAD_BYTES } = require('./videoDownloadLimits');
 const loggerDefault = require('./logger');
 
-const MAX_VIDEO_BYTES = 80 * 1024 * 1024;
+const MAX_VIDEO_BYTES = MAX_VIDEO_DOWNLOAD_BYTES;
 const MAX_CAPTION_LENGTH = 1024;
 const MAX_PENDING_JOBS = 20;
 const RETRY_DELAY_MS = 5 * 60 * 1000;
