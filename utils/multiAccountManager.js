@@ -27,18 +27,23 @@ function validateRegistry(value) {
   if (value.length > MAX_SECONDARY_ACCOUNTS) throw new RangeError(`El registro supera el máximo de ${MAX_SECONDARY_ACCOUNTS} cuentas secundarias.`);
   const ids = new Set();
   const phones = new Set();
+  const slots = new Set();
   return value.map((entry) => {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new TypeError('El registro contiene una cuenta inválida.');
     const id = String(entry.id || '');
     const phone = cleanNumber(entry.phone);
+    const requestedSlot = Number.isInteger(entry.slot) && entry.slot >= 1 && entry.slot <= MAX_SECONDARY_ACCOUNTS ? entry.slot : null;
+    const slot = requestedSlot || Array.from({ length: MAX_SECONDARY_ACCOUNTS }, (_, index) => index + 1).find((number) => !slots.has(number));
     if (!ACCOUNT_ID_PATTERN.test(id)) throw new TypeError('El registro contiene un identificador inválido.');
     if (!PHONE_PATTERN.test(phone)) throw new TypeError('El registro contiene un número inválido.');
-    if (ids.has(id) || phones.has(phone)) throw new TypeError('El registro contiene identificadores o números repetidos.');
+    if (ids.has(id) || phones.has(phone) || slots.has(slot)) throw new TypeError('El registro contiene identificadores, números o posiciones repetidos.');
     ids.add(id);
     phones.add(phone);
+    slots.add(slot);
     const status = ['pending', 'pairing', 'online', 'offline', 'disconnecting'].includes(entry.status) ? entry.status : 'offline';
     return {
       id,
+      slot,
       phone,
       status,
       createdAt: typeof entry.createdAt === 'string' ? entry.createdAt : new Date(0).toISOString(),
@@ -79,6 +84,8 @@ function createMultiAccountManager(options = {}) {
   const requesters = new Map();
   const restartTimers = new Map();
   const restartAttempts = new Map();
+  const pendingPairingCodes = new Map();
+  const pairingDeliveriesInFlight = new Set();
   let controlSocket = null;
   let primaryNumber = '';
   let loaded = false;
@@ -124,7 +131,8 @@ function createMultiAccountManager(options = {}) {
 
   function find(id) {
     if (!load()) return null;
-    return records.find((record) => record.id === String(id || '').toLowerCase()) || null;
+    const selector = String(id || '').toLowerCase();
+    return records.find((record) => record.id === selector || String(record.slot) === selector) || null;
   }
 
   function requesterFor(id) {
@@ -166,6 +174,7 @@ function createMultiAccountManager(options = {}) {
       return false;
     }
     requesters.delete(id);
+    pendingPairingCodes.delete(id);
     restartAttempts.delete(id);
     const timer = restartTimers.get(id);
     if (timer) clearTimeout(timer), restartTimers.delete(id);
@@ -179,15 +188,26 @@ function createMultiAccountManager(options = {}) {
     try { child = spawnWorker({ ...record, authDir: path.join(accountsDir, record.id, 'auth') }); }
     catch (error) {
       setStatus(record.id, 'offline');
-      log.warn(`No se pudo iniciar la cuenta secundaria ${record.id}: ${error?.message || error}`);
+      log.warn(`No se pudo iniciar la cuenta secundaria ${record.slot}: ${error?.message || error}`);
       return false;
     }
     children.set(record.id, child);
     setStatus(record.id, 'pending');
     child.on?.('message', (message) => { void onWorkerMessage(record.id, message); });
-    child.on?.('error', (error) => log.warn(`Error del proceso de la cuenta ${record.id}: ${error?.message || error}`));
+    child.on?.('error', (error) => log.warn(`Error del proceso de la cuenta ${record.slot}: ${error?.message || error}`));
     child.on?.('exit', (code, signal) => onWorkerExit(record.id, child, code, signal));
     return true;
+  }
+
+  async function deliverPendingPairingCode(id) {
+    const pairing = pendingPairingCodes.get(id);
+    if (!pairing || pairingDeliveriesInFlight.has(id)) return false;
+    pairingDeliveriesInFlight.add(id);
+    try {
+      const sent = await notify(id, pairing.text, pairing.qrImage);
+      if (sent) pendingPairingCodes.delete(id);
+      return sent;
+    } finally { pairingDeliveriesInFlight.delete(id); }
   }
 
   async function onWorkerMessage(id, message) {
@@ -204,13 +224,15 @@ function createMultiAccountManager(options = {}) {
         try { qrImage = await QRCode.toBuffer(qr, { type: 'png', errorCorrectionLevel: 'M', margin: 2, scale: 8 }); }
         catch (error) { log.warn(`No se pudo adjuntar el QR temporal de la cuenta ${id}: ${error?.message || error}`); }
       }
-      await notify(id, `Código para vincular la cuenta ${id} (${maskNumber(record.phone)}): *${code}*\nEn ese teléfono abre WhatsApp > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono. El código y el QR son temporales; no los compartas.`, qrImage);
+      const text = `Código para vincular la cuenta ${record.slot} (${maskNumber(record.phone)}): *${code}*\nEn ese teléfono abre WhatsApp > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono. El código y el QR son temporales; no los compartas.`;
+      pendingPairingCodes.set(id, { text, qrImage });
+      await deliverPendingPairingCode(id);
       return;
     }
     if (message.type === 'online') {
       restartAttempts.set(id, 0);
       setStatus(id, 'online');
-      await notify(id, `La cuenta secundaria ${id} (${maskNumber(record.phone)}) ya está conectada. Puede ejecutar comandos públicos en grupos autorizados; la administración de cuentas y el menú completo siguen reservados al dueño desde la cuenta principal.`);
+      await notify(id, `La cuenta secundaria ${record.slot} (${maskNumber(record.phone)}) ya está conectada. Puede ejecutar comandos públicos en grupos autorizados; la administración de cuentas y el menú completo siguen reservados al dueño desde la cuenta principal.`);
       return;
     }
     if (message.type === 'offline') {
@@ -224,8 +246,8 @@ function createMultiAccountManager(options = {}) {
     }
     if (message.type === 'unlinked') {
       const removed = removeRecord(id);
-      if (removed) await notify(id, `La cuenta secundaria ${id} se desconectó y se borraron sus credenciales locales.`);
-      else await notify(id, `WhatsApp cerró la sesión de ${id}, pero no pude guardar el cambio del registro. Revisa data/multi-accounts.json antes de volver a iniciar el bot.`);
+      if (removed) await notify(id, `La cuenta secundaria ${record.slot} se desconectó y se borraron sus credenciales locales.`);
+      else await notify(id, `WhatsApp cerró la sesión de la cuenta ${record.slot}, pero no pude guardar el cambio del registro. Revisa data/multi-accounts.json antes de volver a iniciar el bot.`);
     }
   }
 
@@ -240,7 +262,7 @@ function createMultiAccountManager(options = {}) {
     const attempt = (restartAttempts.get(id) || 0) + 1;
     restartAttempts.set(id, attempt);
     const delay = Math.min(restartBaseDelay * (2 ** Math.min(attempt - 1, 6)), maxRestartDelay);
-    log.warn(`La cuenta secundaria ${id} se cerró (${signal || code}); se intentará reconectar en ${Math.round(delay / 1000)} segundos.`);
+    log.warn(`La cuenta secundaria ${record.slot} se cerró (${signal || code}); se intentará reconectar en ${Math.round(delay / 1000)} segundos.`);
     const timer = setTimeout(() => {
       restartTimers.delete(id);
       const current = find(id);
@@ -254,6 +276,9 @@ function createMultiAccountManager(options = {}) {
     controlSocket = sock || null;
     const ownId = sock?.user?.id || sock?.user?.jid || '';
     primaryNumber = cleanNumber(ownId.split('@')[0].split(':')[0]);
+    if (controlSocket) {
+      for (const id of pendingPairingCodes.keys()) void deliverPendingPairingCode(id);
+    }
   }
 
   function start() {
@@ -273,8 +298,10 @@ function createMultiAccountManager(options = {}) {
     if (records.length >= MAX_SECONDARY_ACCOUNTS) return { ok: false, message: `El máximo es ${MAX_SECONDARY_ACCOUNTS} cuentas secundarias además de la principal.` };
     let id;
     do { id = randomBytes(4).toString('hex'); } while (records.some((record) => record.id === id));
+    const usedSlots = new Set(records.map((record) => record.slot));
+    const slot = Array.from({ length: MAX_SECONDARY_ACCOUNTS }, (_, index) => index + 1).find((number) => !usedSlots.has(number));
     const timestamp = now();
-    const record = { id, phone, status: 'pending', createdAt: timestamp, updatedAt: timestamp };
+    const record = { id, slot, phone, status: 'pending', createdAt: timestamp, updatedAt: timestamp };
     records.push(record);
     try { save(); }
     catch (error) {
@@ -287,25 +314,25 @@ function createMultiAccountManager(options = {}) {
         ? 'No pude iniciar el proceso de vinculación; se retiró el registro de la cuenta.'
         : 'No pude iniciar el proceso ni guardar el rollback; la cuenta queda registrada sin proceso. Revisa el registro y reinicia el bot.' };
     }
-    return { ok: true, id, number: maskNumber(phone), message: `Inicié la vinculación de ${maskNumber(phone)} con el ID ${id}. Te enviaré el código temporal solo a este chat privado.` };
+    return { ok: true, id, number: maskNumber(phone), message: `Inicié la vinculación de la cuenta ${slot} (${maskNumber(phone)}). Te enviaré el código temporal solo a este chat privado.` };
   }
 
   function listAccounts() {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta. Revisa data/multi-accounts.json; el bot no inició cuentas secundarias.' };
-    return { ok: true, accounts: records.map(({ id, phone, status, createdAt }) => ({ id, number: maskNumber(phone), status, createdAt })) };
+    return { ok: true, accounts: records.map(({ id, slot, phone, status, createdAt }) => ({ id, slot, number: maskNumber(phone), status, createdAt })) };
   }
 
   function status(id) {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
     const record = find(id);
-    if (!record) return { ok: false, message: 'No existe una cuenta con ese ID.' };
-    return { ok: true, account: { id: record.id, number: maskNumber(record.phone), status: record.status } };
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas 1–10.' };
+    return { ok: true, account: { id: record.id, slot: record.slot, number: maskNumber(record.phone), status: record.status } };
   }
 
   function disconnect(id, requesterJid) {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
     const record = find(id);
-    if (!record) return { ok: false, message: 'No existe una cuenta con ese ID.' };
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas 1–10.' };
     const child = children.get(record.id);
     if (!child || typeof child.send !== 'function') {
       return { ok: false, message: 'La cuenta no tiene un proceso activo. Reinicia el bot y vuelve a intentarlo cuando aparezca conectada.' };
@@ -322,28 +349,28 @@ function createMultiAccountManager(options = {}) {
       try { save(); } catch {}
       return { ok: false, message: `No pude solicitar la desconexión: ${error.message}` };
     }
-    return { ok: true, message: `Solicité a WhatsApp cerrar y desvincular la cuenta ${record.id}.` };
+    return { ok: true, message: `Solicité a WhatsApp cerrar y desvincular la cuenta ${record.slot}.` };
   }
 
   function reconnect(id, requesterJid) {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
     const record = find(id);
-    if (!record) return { ok: false, message: 'No existe una cuenta con ese ID.' };
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas 1–10.' };
     if (children.has(record.id)) return { ok: false, message: 'El proceso de esa cuenta ya está activo.' };
     const timer = restartTimers.get(record.id);
     if (timer) clearTimeout(timer), restartTimers.delete(record.id);
     restartAttempts.set(record.id, 0);
     if (!launch(record, requesterJid)) return { ok: false, message: 'No pude iniciar la reconexión.' };
-    return { ok: true, message: `Inicié la reconexión de la cuenta ${record.id}.` };
+    return { ok: true, message: `Inicié la reconexión de la cuenta ${record.slot}.` };
   }
 
   function runCommand(id, command, requesterJid) {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
     const record = find(id);
-    if (!record) return { ok: false, message: 'No existe una cuenta con ese ID.' };
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas 1–10.' };
     const child = children.get(record.id);
     if (!child || record.status !== 'online' || typeof child.send !== 'function') {
-      return { ok: false, message: 'La cuenta no está conectada. Revisa su estado con !cuenta estado <ID>.' };
+      return { ok: false, message: 'La cuenta no está conectada. Revisa su estado con !cuenta estado <número>.' };
     }
     const jid = String(requesterJid || '');
     if (!/^(?:\d{8,15}@s\.whatsapp\.net|[\w.-]{6,80}@lid)$/.test(jid)) {
@@ -361,9 +388,9 @@ function createMultiAccountManager(options = {}) {
         command: text,
         requestId: randomBytes(8).toString('hex'),
       });
-      return { ok: true, message: `Envié ${text.split(/\s+/, 1)[0]} a la cuenta ${record.id}; la respuesta llegará a este chat privado.` };
+      return { ok: true, message: `Envié ${text.split(/\s+/, 1)[0]} a la cuenta ${record.slot}; la respuesta llegará a este chat privado.` };
     } catch (error) {
-      return { ok: false, message: `No pude enviar el comando a la cuenta ${record.id}: ${error?.message || error}` };
+      return { ok: false, message: `No pude enviar el comando a la cuenta ${record.slot}: ${error?.message || error}` };
     }
   }
 
@@ -408,6 +435,7 @@ function createMultiAccountManager(options = {}) {
       try { child.kill('SIGTERM'); } catch {}
     }
     children.clear();
+    pendingPairingCodes.clear();
     requesters.clear();
     restartAttempts.clear();
     records.splice(0, records.length);

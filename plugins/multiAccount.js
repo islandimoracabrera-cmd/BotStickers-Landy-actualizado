@@ -27,7 +27,7 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
   function formatAccounts(result) {
     if (!result.ok) return result.message;
     if (!result.accounts.length) return 'No hay cuentas secundarias registradas. Usa !cuenta conectar <número con código de país> desde este chat privado.';
-    const lines = result.accounts.map((account) => `• ${account.id} — ${account.number} — ${statusLabel(account.status)}`);
+    const lines = result.accounts.map((account) => `• ${account.slot} — ${account.number} — ${statusLabel(account.status)}`);
     return `Cuentas secundarias (máximo ${manager.maxAccounts}):\n${lines.join('\n')}\n\nLas secundarias ejecutan comandos públicos y automatizaciones en grupos permitidos. El menú completo y la administración de cuentas solo están disponibles para el dueño desde la cuenta principal.`;
   }
 
@@ -40,7 +40,7 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     const senderJid = message?.key?.participant || chatJid;
     if (!isOwnerMessage(message?.key, senderJid)) return reply('Solo el dueño configurado puede administrar cuentas secundarias.');
 
-    const remoteMatch = String(body || '').trim().match(/^!cuenta\s+([a-f0-9]{8})\s+(![^\s]+(?:\s+[^\r\n]+)?)$/i);
+    const remoteMatch = String(body || '').trim().match(/^!cuenta\s+([1-9]|10|[a-f0-9]{8})\s+(![^\s]+(?:\s+[^\r\n]+)?)$/i);
     if (remoteMatch) {
       if (typeof manager.runCommand !== 'function') return reply('El control remoto no está disponible en esta instalación del gestor.');
       const result = manager.runCommand(remoteMatch[1].toLowerCase(), remoteMatch[2].trim(), chatJid);
@@ -71,22 +71,22 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     }
 
     if (action === 'estado' || action === 'status') {
-      if (!id || parts.length !== 3) return reply('Uso: !cuenta estado <ID>. Usa !cuentas para ver los IDs.');
+      if (!id || parts.length !== 3) return reply('Uso: !cuenta estado <número>. Usa !cuentas para ver las cuentas 1–10.');
       const result = manager.status(id);
       return reply(result.ok
-        ? `Cuenta ${result.account.id} (${result.account.number}): ${statusLabel(result.account.status)}.`
+        ? `Cuenta ${result.account.slot} (${result.account.number}): ${statusLabel(result.account.status)}.`
         : result.message);
     }
 
     if (action === 'reconectar') {
-      if (!id || parts.length !== 3) return reply('Uso: !cuenta reconectar <ID>. Usa !cuentas para ver los IDs.');
+      if (!id || parts.length !== 3) return reply('Uso: !cuenta reconectar <número>. Usa !cuentas para ver las cuentas 1–10.');
       const result = manager.reconnect(id, chatJid);
       return reply(result.message);
     }
 
     if (action === 'desconectar' || action === 'quitar') {
       if (!id || (parts.length !== 3 && !(parts.length === 4 && extra === 'confirmar'))) {
-        return reply('Uso: !cuenta desconectar <ID>, y luego confirma con !cuenta desconectar <ID> confirmar.');
+        return reply('Uso: !cuenta desconectar <número>, y luego confirma con !cuenta desconectar <número> confirmar.');
       }
       const key = `${chatJid}:${id}`;
       if (extra !== 'confirmar') {
@@ -96,7 +96,9 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
         pending.timer = setTimeout(() => pendingDisconnects.delete(key), DISCONNECT_TTL_MS);
         pending.timer.unref?.();
         pendingDisconnects.set(key, pending);
-        return reply(`Vas a cerrar la sesión de WhatsApp ${id} y borrar sus credenciales locales. Para seguir, responde exactamente: !cuenta desconectar ${id} confirmar. Tienes 2 minutos; puedes cancelar con !cuenta cancelar.`);
+        const account = manager.status(id);
+        const slot = account.ok ? account.account.slot : id;
+        return reply(`Vas a cerrar la sesión de WhatsApp de la cuenta ${slot} y borrar sus credenciales locales. Para seguir, responde exactamente: !cuenta desconectar ${slot} confirmar. Tienes 2 minutos; puedes cancelar con !cuenta cancelar.`);
       }
       const pending = pendingDisconnects.get(key);
       pendingDisconnects.delete(key);
@@ -120,7 +122,7 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     }
 
     logger.info('Se solicitó ayuda del gestor multi-cuenta.');
-    return reply('Gestor multi-cuenta (solo dueño, chat privado):\n!cuentas — ver cuentas secundarias y estado.\n!cuenta conectar <número> — vincular otra cuenta propia.\n!cuenta estado <ID> — consultar conexión.\n!cuenta reconectar <ID> — reiniciar esa sesión.\n!cuenta desconectar <ID> — solicitar confirmación antes de cerrar sesión.\n!cuenta <ID> <comando> — pedir a esa secundaria que ejecute un comando; la respuesta llega a este chat privado. Ejemplo: !cuenta a1b2c3d4 !listagrupos.\n\nEl control remoto no puede gestionar cuentas, usar !bh ni acceder a los canales. Los comandos de dueño remotos son consultas sin argumentos; los comandos públicos se ejecutan en privado.');
+    return reply('Gestor multi-cuenta (solo dueño, chat privado):\n!cuentas — ver cuentas secundarias numeradas del 1 al 10.\n!cuenta conectar <número> — vincular otra cuenta propia.\n!cuenta estado <número> — consultar conexión.\n!cuenta reconectar <número> — reiniciar esa sesión.\n!cuenta desconectar <número> — solicitar confirmación antes de cerrar sesión.\n!cuenta <número> <comando> — pedir a esa secundaria que ejecute un comando; la respuesta llega a este chat privado. Ejemplo: !cuenta 1 !listagrupos.\n\nEl control remoto no puede gestionar cuentas, usar !bh ni acceder a los canales. Los comandos de dueño remotos son consultas sin argumentos; los comandos públicos se ejecutan en privado.');
   }
 
   return { command: '!cuentas', aliases: ['!cuenta'], ownerOnly: true, handler };

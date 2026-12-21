@@ -238,10 +238,12 @@ const menu = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━
 │ ✦ !linkgrupo
 │ ✦ !confirmar <código> / !cancelarconfirmacion — confirmar o cancelar acciones de grupo
 │ ✦ !subir tiktok <video/link> <descripción> <hora>
-│ ✦ !bh — prepara el borrado de historiales; confirma con !bh si o cancela con !bh no
-│ ✦ !cuentas — lista las cuentas secundarias y su estado
-│ ✦ !cuenta conectar <número> / estado <ID> / reconectar <ID>
-│ ✦ !cuenta desconectar <ID> — requiere confirmación en privado
+│ ✦ !bh — pregunta si salir de grupos y qué cuentas secundarias cerrar; el bot principal no se cierra
+│   Responde !bh grupos si/no y !bh cuentas no/todas/1,3; termina con !bh ejecutar o !bh no
+│ ✦ !cuentas — lista las cuentas secundarias numeradas del 1 al 10
+│ ✦ !cuenta conectar <número> / estado <número> / reconectar <número>
+│   Si se genera un código nuevo, se envía al privado del dueño
+│ ✦ !cuenta desconectar <número> — requiere confirmación en privado
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
@@ -354,8 +356,9 @@ const menuEnglish = (ownerName) => spaceOutMenuCommands(`╭━━━━━━�
 │ ✦ !linkgrupo — get group link
 │ ✦ !confirmar <code> / !cancelarconfirmacion — confirm or cancel group actions
 │ ✦ !cuentas — list secondary accounts and their status
-│ ✦ !cuenta conectar <number> / estado <ID> / reconectar <ID>
-│ ✦ !cuenta desconectar <ID> — requires private confirmation
+│ ✦ !cuenta conectar <number> / estado <number> / reconectar <number>
+│ ✦ !cuenta desconectar <number> — requires private confirmation
+│ ✦ !bh — choose groups and secondary accounts; the main bot stays connected
 ╰──────────────❦
 
 ╭━━━━━━━━━━━━━━━━━━━━╮
@@ -368,7 +371,7 @@ const menus = {
   '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !ajustesgrupo\n│ !eliminar — responder al mensaje\n│ !fotogp — adjuntar/responder a imagen\n│ !agregar +códigoPaísNúmero\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n│ !confirmar <código> / !cancelarconfirmacion\n╰───────────',
   '!menuaudio': '╭─❦ MENÚ AUDIO ❦\n│ !tomp3 — extrae el audio de un medio respondido\n╰───────────',
   '!menurpg': '╭─❦ MENÚ RPG ❦\n│ !perfil\n│ !aventura\n│ !trabajar\n│ !inventario\n╰───────────',
-  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ stickers y descargas: siempre activos\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !subir tiktok <video/link> <descripción> <hora> — entrega privada programada, publicación manual\n│ !cuentas — listar cuentas secundarias\n│ !cuenta conectar <número> / estado <ID> / reconectar <ID> / desconectar <ID>\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
+  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ stickers y descargas: siempre activos\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !subir tiktok <video/link> <descripción> <hora> — entrega privada programada, publicación manual\n│ !cuentas — listar cuentas secundarias\n│ !cuenta conectar <número> / estado <número> / reconectar <número> / desconectar <número>\n│ !bh grupos si/no; !bh cuentas no/todas/1,3; !bh ejecutar o !bh no\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
   '!menufree': '╭─❦ MENÚ FREE ❦\n│ !ping — comprueba que el bot está activo\n│ !info — muestra información técnica\n│ !s — crea stickers desde imágenes/videos\n│ !toimg — convierte sticker a imagen\n│ !mp4 — convierte sticker animado a video\n│ !verdad / !reto — juegos de grupo\n╰───────────',
 };
 function publicCommandsMenu() {

@@ -84,6 +84,8 @@ test('registra hasta diez sesiones aisladas y rechaza duplicados y el número pr
   assert.equal(first.ok, true);
   assert.equal(ctx.children.length, 1);
   assert.equal(ctx.children[0].account.phone, '15550000001');
+  assert.equal(ctx.children[0].account.slot, 1);
+  assert.equal(ctx.manager.status('1').account.slot, 1);
   assert.equal(ctx.manager.addAccount('15550000001', '15551234567@s.whatsapp.net').ok, false);
   assert.equal(ctx.manager.addAccount('15550000000', '15551234567@s.whatsapp.net').ok, false);
   for (let index = 2; index < 11; index++) {
@@ -111,6 +113,8 @@ test('entrega el código y un QR PNG real en un solo aviso privado, sin persisti
   assert.equal(registry.includes('ABCD1234'), false);
   assert.equal(ctx.logs.some((line) => line.includes('ABCD1234')), false);
   assert.equal(ctx.manager.status(result.id).account.status, 'pairing');
+  assert.equal(ctx.manager.status('1').account.id, result.id);
+  assert.match(ctx.delivered[0].text, /cuenta 1/);
 });
 
 test('el RPC solo se envía a una cuenta conectada y valida comando y chat privado', (t) => {
@@ -246,6 +250,8 @@ test('gestor: solo el dueño en privado puede ejecutar comandos con argumentos e
 
   await run(owner, '!cuenta abcdef12 !grupos');
   assert.deepEqual(calls.remote, { id: 'abcdef12', command: '!grupos', jid: owner.key.remoteJid });
+  await run(owner, '!cuenta 1 !grupos');
+  assert.deepEqual(calls.remote, { id: '1', command: '!grupos', jid: owner.key.remoteJid });
   assert.equal(replies.at(-1), 'Comando enviado.');
 
   await run(owner, '!cuenta desconectar abcdef12');
@@ -317,4 +323,26 @@ test('los workers aceptan comandos públicos en grupos y al dueño por privado c
     senderId: 'stranger@s.whatsapp.net',
     authDir,
   }), true);
+});
+
+test('reintenta enviar un código de vinculación nuevo al privado cuando falla su primera entrega', async (t) => {
+  let allowDelivery = false;
+  const deliveries = [];
+  const ctx = setupManager({
+    deliver: async (jid, text, qrImage) => {
+      if (!allowDelivery) throw new Error('socket principal reconectando');
+      deliveries.push({ jid, text, qrImage });
+    },
+  });
+  t.after(() => fs.rmSync(ctx.rootDir, { recursive: true, force: true }));
+  const result = ctx.manager.addAccount('15550000001', '15551234567@s.whatsapp.net');
+  ctx.children[0].emit('message', { type: 'pairing-code', accountId: result.id, code: 'WXYZ9876', qr: 'new-pairing-payload' });
+  await delay(20);
+  assert.equal(deliveries.length, 0);
+  allowDelivery = true;
+  ctx.manager.setControlSocket({ user: { id: '15550000000@s.whatsapp.net' } });
+  await waitFor(() => deliveries.length === 1);
+  assert.equal(deliveries[0].jid, '15551234567@s.whatsapp.net');
+  assert.match(deliveries[0].text, /WXYZ9876/);
+  assert.match(deliveries[0].text, /cuenta 1/);
 });

@@ -179,7 +179,9 @@ test('!menú incluye el catálogo completo con permisos y contexto para comandos
   assert.match(catalog, /│ ✦ !eliminar\n│   < · · · · · · · · >\n│ ✦ !fotogp/);
   assert.match(menu, /│ ✦ !grupo — datos del grupo\n│   < · · · · · · · · >\n│ ✦ !admins/);
   assert.match(menu, /!ytmp3 <link>/);
-  assert.match(menu, /!bh si.*!bh no/);
+  assert.match(menu, /!bh grupos si\/no/);
+  assert.match(menu, /!bh cuentas no\/todas\/1,3/);
+  assert.match(menu, /!bh ejecutar/);
   assert.doesNotMatch(menu, /!bh confirmar/);
   assert.match(menu, /720p/);
 });

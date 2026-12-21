@@ -157,7 +157,6 @@ let reconnectAttempts = 0;
 let pairingRequested = false;
 let managedLogoutRequested = false;
 let managedPurgeRequested = false;
-let botDataPurgeExitScheduled = false;
 
 function sendManagedEvent(event) {
   if (!IS_MANAGED_ACCOUNT || typeof process.send !== 'function') return;
@@ -592,23 +591,6 @@ async function connectToWhatsApp() {
 
     let credentialWritesEnabled = true;
     let credentialSaveQueue = Promise.resolve();
-    currentSock.prepareForDataPurge = async () => {
-      sessionExpired = true;
-      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
-      if (sessionExpiryTimer) { clearTimeout(sessionExpiryTimer); sessionExpiryTimer = null; }
-      if (!IS_MANAGED_ACCOUNT) {
-        extraPlugin.stopDailyGreeting?.();
-        scheduledOwnerVideoService.stop();
-        engagementPlugin.setSocket(null);
-      }
-      credentialWritesEnabled = false;
-      await credentialSaveQueue;
-    };
-    currentSock.finishDataPurge = () => {
-      if (IS_MANAGED_ACCOUNT || botDataPurgeExitScheduled) return;
-      botDataPurgeExitScheduled = true;
-      setTimeout(() => process.exit(process.platform === 'win32' ? 0 : 44), 1500);
-    };
     currentSock.ev.on('creds.update', () => {
       if (!credentialWritesEnabled) return;
       credentialSaveQueue = credentialSaveQueue.then(() => saveCreds()).catch((error) => {

@@ -85,24 +85,19 @@ cuentas vinculadas. El código temporal de vinculación se entrega solo al chat
 privado del dueño como un solo mensaje con el código y el QR de emparejamiento
 temporal. No se guarda el código ni el QR en el registro o en los logs.
 
-Para gestionar cuentas, usa los comandos en el chat privado del dueño:
+Para gestionar cuentas, usa los comandos en el chat privado del dueño. Cada cuenta muestra un número estable del 1 al 10; no hace falta copiar el ID interno. Al desconectar una cuenta, el número queda disponible para la siguiente cuenta agregada. Si se solicita una reconexión y WhatsApp genera un código nuevo, este se envía al chat privado del dueño.
 
 ```text
 !cuentas
 !cuenta conectar +<código de país y número>
-!cuenta estado <ID>
-!cuenta reconectar <ID>
-!cuenta desconectar <ID>
-!cuenta desconectar <ID> confirmar
-!cuenta <ID> <comando>
+!cuenta estado <número>
+!cuenta reconectar <número>
+!cuenta desconectar <número>
+!cuenta desconectar <número> confirmar
+!cuenta <número> <comando>
 ```
 
-El control remoto acepta un comando en una sola línea, solo desde el privado del
-dueño y hacia una cuenta conectada. Ejemplo: `!cuenta a1b2c3d4 !listagrupos`.
-La respuesta llega al chat privado del dueño. No puede gestionar cuentas, usar
-`!bh` ni administrar canales. En el control remoto, los comandos de dueño se
-limitan a consultas sin argumentos; los comandos públicos se ejecutan en el
-privado de esa cuenta.
+El control remoto acepta un comando en una sola línea, solo desde el privado del dueño y hacia una cuenta conectada. Ejemplo: `!cuenta 1 !listagrupos`. La respuesta llega al chat privado del dueño. No puede gestionar cuentas, usar `!bh` ni administrar canales. En el control remoto, los comandos de dueño se limitan a consultas sin argumentos; los comandos públicos se ejecutan en el privado de esa cuenta.
 
 El dueño puede registrar canales de WhatsApp con un enlace de invitación o un
 JID. La biblioteca no ofrece una enumeración fiable de todos los canales, por
@@ -125,20 +120,9 @@ sus adjuntos quedan archivados localmente en `data/whatsapp-channels/`, y el
 registro de comandos se guarda en `data/command-history.ndjson` sin argumentos
 ni códigos de vinculación. Ambos persisten entre reinicios y no se suben al
 repositorio. El archivo de publicaciones puede crecer con el tiempo y ocupar
-espacio; el límite por archivo es 100 MiB y solo `!bh si` borra el archivo.
+espacio; el límite por archivo es 100 MiB. Para liberar espacio, elimina manualmente archivos de la carpeta local `data/whatsapp-channels/` cuando el bot esté detenido.
 
-`!bh` prepara una eliminación y `!bh si` la confirma en un plazo de dos
-minutos. Intenta vaciar localmente los historiales de los grupos enumerados y
-abandona esos grupos; cierra las cuentas secundarias y borra credenciales,
-registro y archivos de las cuentas, datos de juegos y recordatorios, canales,
-historial, temporales, logs, número del dueño, ajustes y licencia local. Si
-WhatsApp no confirma el cierre de una sesión, borra igualmente la copia local y
-puede ser necesario quitar manualmente el dispositivo desde WhatsApp. La
-biblioteca no ofrece un listado completo de chats privados para vaciarlos uno a
-uno, y no puede borrar mensajes de los teléfonos de otros participantes. Tras
-`!bh`, el supervisor se detiene sin reinicio automático; inicia `npm start`,
-vuelve a configurar el dueño y la vigencia, y vincula la cuenta principal otra
-vez.
+`!bh` es un asistente opcional para elegir si se vacía el historial local y se sale de los grupos, y si se desconectan todas las cuentas secundarias, ninguna o solo las seleccionadas por número. Usa `!bh grupos si/no`, `!bh cuentas no/todas/1,3` y finalmente `!bh ejecutar`; `!bh no` cancela. Las selecciones vencen a los dos minutos. `!bh` no desconecta la cuenta principal, no borra su configuración ni cierra el proceso del bot. No puede borrar mensajes de los teléfonos de otros participantes ni enumerar chats privados completos. Cada cierre secundario depende de la confirmación de WhatsApp; si falla, la sesión se conserva y el bot avisa en el chat del dueño.
 
 La desconexión exige confirmación en un plazo de dos minutos. Los procesos
 secundarios aíslan credenciales, datos de juegos y recordatorios por cuenta, y
@@ -280,14 +264,14 @@ chats privados.
 | `!quitar <número>` | Quita un grupo de los permitidos |
 | `!cuentas` | Lista las cuentas secundarias y su estado |
 | `!cuenta conectar <número>` | Inicia la vinculación de una cuenta propia (máximo diez secundarias) |
-| `!cuenta estado <ID>` / `!cuenta reconectar <ID>` | Consulta o reinicia una sesión secundaria |
-| `!cuenta desconectar <ID>` | Solicita confirmación privada antes de cerrar y borrar sus credenciales |
-| `!cuenta <ID> <comando>` | Ejecuta un comando en una secundaria conectada y envía la respuesta al privado del dueño; por ejemplo `!cuenta a1b2c3d4 !listagrupos` |
+| `!cuenta estado <número>` / `!cuenta reconectar <número>` | Consulta o reinicia una sesión secundaria numerada del 1 al 10 |
+| `!cuenta desconectar <número>` | Solicita confirmación privada antes de cerrar y borrar sus credenciales |
+| `!cuenta <número> <comando>` | Ejecuta un comando en una secundaria conectada y envía la respuesta al privado del dueño; por ejemplo `!cuenta 1 !listagrupos` |
 | `!registrarcanal <enlace o JID>` | Registra un canal en que la cuenta principal puede publicar |
 | `!cns` | Enumera los canales registrados y verifica el permiso de publicación |
 | `!activarcanal <número>` / `!desactivarcanal` | Selecciona o desactiva el destino global de `!cn` |
 | `!cn <texto>` | Publica texto o contenido adjunto/citado en el canal activo; máximo una vez por persona cada 24 h |
-| `!bh` / `!bh si` | Prepara y confirma el reinicio total: abandona los grupos enumerados, cierra cuentas y borra datos, dueño, ajustes y licencia locales |
+| `!bh` | Asistente: elige salir o no de grupos y qué cuentas secundarias desconectar; `!bh ejecutar` confirma y `!bh no` cancela. El proceso y la cuenta principal permanecen activos |
 | `!paquete "nombre" "autor"` | Cambia el paquete y el autor de los stickers que hace el bot |
 | `!paquete "nombre" +n` | Cambia el paquete y deja como autor el nombre de quien hace el sticker |
 | `!paquete "nombre"` | Cambia el paquete y deja los stickers sin autor |

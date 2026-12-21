@@ -74,25 +74,17 @@ You can also log out the session from WhatsApp, in Linked devices.
 Secondary sessions and per-account game/reminder data are kept separately under
 `data/multi-accounts/<id>/`. Their pairing code and temporary QR are delivered
 to the owner's private chat together in one message and are not written to logs.
-From the primary private chat, the owner can request `!cuenta <ID> <command>`;
-for example, `!cuenta a1b2c3d4 !listagrupos`. The result is sent back privately.
+From the primary private chat, the owner can request `!cuenta <number> <command>`;
+for example, `!cuenta 1 !listagrupos`. Accounts are numbered 1–10; their internal IDs are not needed. If a new pairing code is generated, it is sent to the owner’s private chat. Use `!cuenta reconectar <number>` to generate a new code when needed.
 
 The owner can register a WhatsApp Channel where the primary account has an
 ADMIN/OWNER role, then use `!cns` and `!activarcanal <number>` to choose the
 global destination. Group members can publish text or compatible attached/
 quoted content with `!cn`; it is limited to one post per sender every 24 hours.
-The post and attachment are archived locally under `data/whatsapp-channels/`
-until `!bh` removes them. The library cannot reliably enumerate every channel,
+The post and attachment are archived locally under `data/whatsapp-channels/`. To reclaim space, stop the bot and remove files from that folder manually. The library cannot reliably enumerate every channel,
 so `!cns` lists only registered channels.
 
-`!bh` prepares a complete reset; reply `!bh si` within two minutes to confirm.
-It attempts to clear the primary account's local group histories and leave those
-groups, closes linked secondary sessions, and deletes local account data,
-credentials, channels, logs, owner/settings/license files. WhatsApp/Baileys does
-not provide a complete list of private chats here, and this cannot erase messages
-from other participants' phones. The supervisor stops without restarting
-automatically; run `npm start`, configure the owner/license again, and relink the
-primary account.
+`!bh` asks whether to clear local group history and leave groups, and whether to disconnect all, none, or selected secondary accounts. Choose with `!bh grupos si/no` and `!bh cuentas no/todas/1,3`, then confirm with `!bh ejecutar` or cancel with `!bh no`. It does not disconnect the primary account, delete its settings, or stop the bot process. WhatsApp/Baileys cannot enumerate all private chats or erase messages from other participants’ phones. Secondary logout depends on WhatsApp confirmation; on failure the session is retained and the owner is notified.
 
 Your owner number is saved in `config/owners.json`, and what you choose
 with !grupos, !privado, !limite, !permitir and !paquete is saved in
