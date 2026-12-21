@@ -60,6 +60,7 @@ test('!bh está registrado dentro del plugin exclusivo del dueño', () => {
 test('solo los comandos públicos reciben acceso; los demás y los owner-only requieren reacción de error', () => {
   for (const command of ['!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3', '!grupo', '!admins', '!tagall', '!reglas', '!confirmar', '!cancelarconfirmacion',
     '!videoinfo', '!vídeoinfo', '!video', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta',
+    '!bienvenida', '!despedida', '!antilink',
     '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car', '!quiz', '!perfil',
     '!aventura', '!trabajar', '!inventario', '!toimg', '!mp4', '!recortar', '!tomp3']) {
     assert.ok(PUBLIC_COMMANDS.has(command), `${command} debe estar permitido`);

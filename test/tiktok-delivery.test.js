@@ -6,7 +6,7 @@ const fs = require('fs/promises');
 const os = require('os');
 const path = require('path');
 const plugin = require('../plugins/tiktokDelivery');
-const { createScheduledOwnerVideoService, MAX_CAPTION_LENGTH, captionLength } = require('../utils/scheduledOwnerVideo');
+const { createScheduledOwnerVideoService, MAX_CAPTION_LENGTH, MAX_DELIVERY_ATTEMPTS, captionLength } = require('../utils/scheduledOwnerVideo');
 
 test('!subir tiktok interpreta enlace, descripción y hora final', () => {
   assert.deepEqual(plugin.parseRequest('!subir TikTok https://example.com/v.mp4 #free fire 17:45'), {
@@ -164,6 +164,51 @@ test('las programaciones concurrentes reservan espacio antes de escribir el vide
     assert.equal(results.filter((result) => result.status === 'fulfilled').length, 1);
     assert.equal(results.filter((result) => result.status === 'rejected').length, 1);
     assert.equal(service.list().length, 20);
+  } finally {
+    service.stop();
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test('las entregas fallidas se retiran tras el máximo de intentos, liberan el archivo y avisan al dueño', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'scheduled-owner-video-retry-cap-'));
+  const sourceFile = path.join(directory, 'source.mp4');
+  await fs.writeFile(sourceFile, Buffer.from('video-test-data'));
+  let now = Date.now();
+  const notices = [];
+  const service = createScheduledOwnerVideoService({
+    directory,
+    now: () => now,
+    logger: { info() {}, warn() {}, error() {} },
+  });
+  try {
+    const job = await service.scheduleLocalFile({
+      sourceFile,
+      ownerJid: '15551234567@s.whatsapp.net',
+      caption: 'caption',
+      scheduledAt: new Date(now + 1000).toISOString(),
+    });
+    const scheduledFile = path.join(directory, 'scheduled-owner-videos', job.fileName);
+    await fs.stat(scheduledFile);
+    service.setSocket({
+      async sendMessage(_jid, content) {
+        if (content.video) {
+          for await (const _chunk of content.video.stream) { /* el transporte leyó el archivo antes del fallo */ }
+          throw new Error('WhatsApp no acepta el envío');
+        }
+        notices.push(content.text);
+      },
+    });
+    now = Date.parse(job.scheduledAt) + 1;
+    for (let attempt = 0; attempt < MAX_DELIVERY_ATTEMPTS; attempt++) {
+      await service.processDue();
+      if (service.list().length) now = Date.parse(service.list()[0].nextAttemptAt) + 1;
+    }
+    assert.equal(service.list().length, 0);
+    assert.equal(notices.length, 1);
+    assert.match(notices[0], /después de 5 intentos/);
+    await assert.rejects(fs.stat(scheduledFile), { code: 'ENOENT' });
   } finally {
     service.stop();
     await fs.rm(directory, { recursive: true, force: true });

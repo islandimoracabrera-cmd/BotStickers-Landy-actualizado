@@ -12,20 +12,61 @@ const STATIC_STEP = 100;
 const STATIC_MS = 1000;
 const DEFAULT_AUDIO_MS = 10000;
 const MAX_MS = 30000;
+const MAX_AUDIO_BYTES = 16 * 1024 * 1024;
+const AUDIO_DOWNLOAD_TIMEOUT_MS = 30000;
 
 function stickerAudioMessage(target) {
   const audioMsg = target.message.stickerMessage.audioMessage || findSoundStickerAudio(target.key.id);
   return audioMsg?.mediaKey ? audioMsg : null;
 }
 
+async function collectAudioLimited(stream, maxBytes = MAX_AUDIO_BYTES, timeoutMs = AUDIO_DOWNLOAD_TIMEOUT_MS) {
+  const read = async () => {
+    const chunks = [];
+    let size = 0;
+    try {
+      for await (const raw of stream) {
+        const chunk = Buffer.from(raw);
+        size += chunk.length;
+        if (size > maxBytes) {
+          const error = new Error(`El audio del sticker supera el límite de ${Math.floor(maxBytes / (1024 * 1024))} MB.`);
+          error.code = 'EMEDIA_TOO_LARGE';
+          stream?.destroy?.(error);
+          throw error;
+        }
+        chunks.push(chunk);
+      }
+      return Buffer.concat(chunks, size);
+    } catch (error) {
+      if (error?.code === 'EMEDIA_TOO_LARGE') throw error;
+      throw error;
+    }
+  };
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error('La descarga del audio del sticker tardó demasiado y se canceló.');
+      error.code = 'EMEDIA_TIMEOUT';
+      stream?.destroy?.(error);
+      reject(error);
+    }, timeoutMs);
+  });
+  try { return await Promise.race([read(), timeout]); }
+  finally { clearTimeout(timer); }
+}
+
 async function downloadAudio(audioMsg) {
   try {
+    if (Number(audioMsg?.fileLength) > MAX_AUDIO_BYTES) {
+      const error = new Error('El audio del sticker supera el límite de 16 MB.');
+      error.code = 'EMEDIA_TOO_LARGE';
+      throw error;
+    }
     const stream = await downloadContentFromMessage(audioMsg, 'audio');
-    const chunks = [];
-    for await (const chunk of stream) chunks.push(chunk);
-    const buf = Buffer.concat(chunks);
+    const buf = await collectAudioLimited(stream);
     return buf.length ? buf : null;
   } catch (err) {
+    if (['EMEDIA_TOO_LARGE', 'EMEDIA_TIMEOUT'].includes(err?.code)) throw err;
     logger.warn('[!mp4] No se pudo bajar el audio del sticker: ' + err.message);
     return null;
   }
@@ -187,6 +228,9 @@ function convertToMp4(img, outputPath, audioPath, minMs) {
 
 module.exports = {
   command: '!mp4',
+  collectAudioLimited,
+  MAX_AUDIO_BYTES,
+  AUDIO_DOWNLOAD_TIMEOUT_MS,
   handler: async (message, sock, reply) => {
     const chat = message.key.remoteJid;
 
@@ -223,7 +267,9 @@ module.exports = {
       if (err instanceof FfmpegBusyError) return sendReaction(sock, message, '❌');
       logger.error('Error en !mp4: ' + err.message);
       await sendReaction(sock, message, '❌');
-      reply('No se pudo convertir el sticker. Asegúrate de que sea un sticker animado.');
+      reply(err?.code === 'EMEDIA_TOO_LARGE' || err?.code === 'EMEDIA_TIMEOUT'
+        ? err.message
+        : 'No se pudo convertir el sticker. Asegúrate de que sea un sticker animado.');
     } finally {
       for (const p of [outputPath, audioPath]) {
         try { fs.unlinkSync(p); } catch {}

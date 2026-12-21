@@ -451,10 +451,12 @@ Open `iniciar.bat` again. You don't need to link it again.
 ### Update the bot
 
 Stop the bot, download the ZIP again and unzip it. Copy the
-`baileys_auth_info` folder and the `config/owners.json` and
-`config/settings.json` files from the old folder into the new one, and
-open `iniciar.bat`. If `config/settings.json` doesn't exist, it's because
-you never used the owner commands.
+`baileys_auth_info` folder and `config/owners.json`, `config/settings.json`,
+and `config/session-license.json` if present from the old folder into the
+new one. Copy `data/` too if you want to preserve secondary accounts and
+their data. Keep these folders and files private. Then open `iniciar.bat`.
+If `config/session-license.json` is missing, the local usage period may be
+configured again when the bot starts.
 
 ### Connection problems or linking again
 

@@ -625,9 +625,11 @@ Abre `iniciar.bat` otra vez. No hace falta vincularlo de nuevo.
 
 Detén el bot, descarga otra vez el ZIP y descomprímelo. Copia a la
 carpeta nueva la carpeta `baileys_auth_info` y los archivos
-`config/owners.json` y `config/settings.json` de la vieja, y abre
-`iniciar.bat`. Si `config/settings.json` no existe, es porque nunca usaste
-los comandos del dueño.
+`config/owners.json`, `config/settings.json` y `config/session-license.json`
+de la vieja si existen. Copia también `data/` si quieres conservar las cuentas
+secundarias y sus datos. Mantén privadas esas carpetas y archivos. Luego abre
+`iniciar.bat`. Si falta `config/session-license.json`, la vigencia local puede
+configurarse otra vez al iniciar el bot.
 
 ### Problemas de conexión o volver a vincular
 

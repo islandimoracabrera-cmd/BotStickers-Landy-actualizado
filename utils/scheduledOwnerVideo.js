@@ -13,6 +13,7 @@ const MAX_VIDEO_BYTES = 80 * 1024 * 1024;
 const MAX_CAPTION_LENGTH = 1024;
 const MAX_PENDING_JOBS = 20;
 const RETRY_DELAY_MS = 5 * 60 * 1000;
+const MAX_DELIVERY_ATTEMPTS = 5;
 const captionLength = (caption) => Array.from(caption).length;
 const ALLOWED_EXTENSIONS = new Set(['mp4', 'm4v', 'mov', 'webm']);
 const MIME_BY_EXTENSION = {
@@ -57,6 +58,7 @@ function createScheduledOwnerVideoService(options = {}) {
   const now = options.now || Date.now;
   const logger = options.logger || loggerDefault;
   const maxBytes = options.maxBytes || MAX_VIDEO_BYTES;
+  const maxDeliveryAttempts = Number.isInteger(options.maxDeliveryAttempts) ? Math.max(1, options.maxDeliveryAttempts) : MAX_DELIVERY_ATTEMPTS;
   const downloadIncoming = options.downloadIncoming || downloadContentFromMessage;
   let sock = null;
   let timer = null;
@@ -121,11 +123,29 @@ function createScheduledOwnerVideoService(options = {}) {
           const current = store.data.jobs.find((item) => item.id === job.id);
           if (current) {
             current.attempts = (Number(current.attempts) || 0) + 1;
-            current.nextAttemptAt = new Date(now() + RETRY_DELAY_MS).toISOString();
-            try { store.save(); }
-            catch (saveError) { logger.error(`No se pudo guardar el reintento ${job.id}: ${saveError.message}`); }
+            if (current.attempts >= maxDeliveryAttempts) {
+              try {
+                removeJob(job.id);
+                await fsp.unlink(mediaPath(job.fileName)).catch(() => {});
+                logger.error(`Se retiró el video programado ${job.id} tras ${current.attempts} intentos fallidos; se liberó su plaza.`);
+                try {
+                  await currentSock.sendMessage(job.ownerJid, { text: `No pude entregar tu video programado (ID ${job.id.slice(0, 8)}) después de ${current.attempts} intentos. La programación fue retirada y se liberó su espacio. Comprueba la conexión y vuelve a programarlo con !subir tiktok.` });
+                } catch (notifyError) {
+                  logger.warn(`No se pudo avisar al dueño sobre la programación retirada ${job.id}: ${notifyError?.message || notifyError}`);
+                }
+              } catch (removeError) {
+                current.nextAttemptAt = new Date(now() + RETRY_DELAY_MS).toISOString();
+                try { store.save(); }
+                catch (saveError) { logger.error(`No se pudo actualizar el estado final ${job.id}: ${saveError.message}`); }
+                logger.error(`No se pudo retirar el video programado ${job.id}: ${removeError.message}`);
+              }
+            } else {
+              current.nextAttemptAt = new Date(now() + RETRY_DELAY_MS).toISOString();
+              try { store.save(); }
+              catch (saveError) { logger.error(`No se pudo guardar el reintento ${job.id}: ${saveError.message}`); }
+            }
           }
-          logger.warn(`No se pudo entregar el video programado ${job.id}; se reintentará: ${error?.message || error}`);
+          if (current && current.attempts < maxDeliveryAttempts) logger.warn(`No se pudo entregar el video programado ${job.id}; se reintentará: ${error?.message || error}`);
         }
       }
     } finally {
@@ -245,6 +265,7 @@ module.exports = {
   MAX_CAPTION_LENGTH,
   captionLength,
   MAX_PENDING_JOBS,
+  MAX_DELIVERY_ATTEMPTS,
   extensionFrom,
   createScheduledOwnerVideoService,
   scheduledOwnerVideoService,
