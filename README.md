@@ -85,13 +85,14 @@ cuentas vinculadas. El código temporal de vinculación se entrega solo al chat
 privado del dueño como un solo mensaje con el código y el QR de emparejamiento
 temporal. No se guarda el código ni el QR en el registro o en los logs.
 
-Para gestionar cuentas, usa los comandos en el chat privado del dueño. Cada cuenta muestra un número estable del 1 al 10; no hace falta copiar el ID interno. Al desconectar una cuenta, el número queda disponible para la siguiente cuenta agregada. Si se solicita una reconexión y WhatsApp genera un código nuevo, este se envía al chat privado del dueño.
+Para gestionar cuentas, usa los comandos en el chat privado del dueño. Cada cuenta muestra un número estable del 1 al 10; no hace falta copiar el ID interno. Al desconectar una cuenta, el número queda disponible para la siguiente cuenta agregada. Si una cuenta sigue esperando vinculación, `!cuenta codigo <número>` solicita un código nuevo; el código y el QR original se envían juntos al privado del dueño. Hay un límite de 30 segundos entre solicitudes. `!cuenta reconectar <número>` reinicia una sesión que no tiene un proceso activo.
 
 ```text
 !cuentas
 !cuenta conectar +<código de país y número>
 !cuenta estado <número>
 !cuenta reconectar <número>
+!cuenta codigo <número>
 !cuenta desconectar <número>
 !cuenta desconectar <número> confirmar
 !cuenta <número> <comando>
@@ -123,6 +124,10 @@ repositorio. El archivo de publicaciones puede crecer con el tiempo y ocupar
 espacio; el límite por archivo es 100 MiB. Para liberar espacio, elimina manualmente archivos de la carpeta local `data/whatsapp-channels/` cuando el bot esté detenido.
 
 `!bh` es un asistente opcional para elegir si se vacía el historial local y se sale de los grupos, y si se desconectan todas las cuentas secundarias, ninguna o solo las seleccionadas por número. Usa `!bh grupos si/no`, `!bh cuentas no/todas/1,3` y finalmente `!bh ejecutar`; `!bh no` cancela. Las selecciones vencen a los dos minutos. `!bh` no desconecta la cuenta principal, no borra su configuración ni cierra el proceso del bot. No puede borrar mensajes de los teléfonos de otros participantes ni enumerar chats privados completos. Cada cierre secundario depende de la confirmación de WhatsApp; si falla, la sesión se conserva y el bot avisa en el chat del dueño.
+
+El teléfono principal de WhatsApp puede estar desconectado temporalmente: los dispositivos vinculados se conectan de forma independiente. Aun así, WhatsApp indica que se debe volver a abrir la cuenta principal al menos cada 14 días para conservar los dispositivos vinculados; también puede desconectar un dispositivo tras 30 días de inactividad. WhatsApp documenta un máximo de cuatro dispositivos vinculados por cuenta, por lo que el límite de diez cuentas secundarias de este bot no está garantizado por WhatsApp. El servidor/PC o Android con Termux que ejecuta el bot debe permanecer encendido, con internet y con el proceso activo; si se detiene, el bot deja de responder. Si la sesión vinculada se cierra o se desvincula, hay que vincularla de nuevo. Baileys es una biblioteca de terceros no aprobada por WhatsApp, que advierte que el uso de aplicaciones no oficiales puede causar la suspensión temporal o permanente de la cuenta.
+
+Fuentes oficiales: [Dispositivos vinculados](https://faq.whatsapp.com/378279804439436) y [vincular con número de teléfono](https://faq.whatsapp.com/1324084875126592).
 
 La desconexión exige confirmación en un plazo de dos minutos. Los procesos
 secundarios aíslan credenciales, datos de juegos y recordatorios por cuenta, y

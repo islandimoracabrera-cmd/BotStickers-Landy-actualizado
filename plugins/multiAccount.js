@@ -84,6 +84,17 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
       return reply(result.message);
     }
 
+    if (action === 'codigo' || action === 'código' || action === 'vincular') {
+      if (!id || parts.length !== 3 || !/^(?:[1-9]|10)$/.test(id)) {
+        return reply('Uso: !cuenta codigo <número del 1 al 10>. El código nuevo y el QR original se enviarán juntos al privado del dueño.');
+      }
+      if (typeof manager.requestFreshPairingCode !== 'function') {
+        return reply('La renovación del código no está disponible en esta instalación del gestor.');
+      }
+      const result = manager.requestFreshPairingCode(id, chatJid);
+      return reply(result.message);
+    }
+
     if (action === 'desconectar' || action === 'quitar') {
       if (!id || (parts.length !== 3 && !(parts.length === 4 && extra === 'confirmar'))) {
         return reply('Uso: !cuenta desconectar <número>, y luego confirma con !cuenta desconectar <número> confirmar.');
@@ -122,7 +133,7 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     }
 
     logger.info('Se solicitó ayuda del gestor multi-cuenta.');
-    return reply('Gestor multi-cuenta (solo dueño, chat privado):\n!cuentas — ver cuentas secundarias numeradas del 1 al 10.\n!cuenta conectar <número> — vincular otra cuenta propia.\n!cuenta estado <número> — consultar conexión.\n!cuenta reconectar <número> — reiniciar esa sesión.\n!cuenta desconectar <número> — solicitar confirmación antes de cerrar sesión.\n!cuenta <número> <comando> — pedir a esa secundaria que ejecute un comando; la respuesta llega a este chat privado. Ejemplo: !cuenta 1 !listagrupos.\n\nEl control remoto no puede gestionar cuentas, usar !bh ni acceder a los canales. Los comandos de dueño remotos son consultas sin argumentos; los comandos públicos se ejecutan en privado.');
+    return reply('Gestor multi-cuenta (solo dueño, chat privado):\n!cuentas — ver cuentas secundarias numeradas del 1 al 10.\n!cuenta conectar <número> — vincular otra cuenta propia.\n!cuenta codigo <número> — solicitar un código de vinculación nuevo; el código y el QR original se entregan juntos por privado. Solo para cuentas esperando código.\n!cuenta estado <número> — consultar conexión.\n!cuenta reconectar <número> — reiniciar esa sesión.\n!cuenta desconectar <número> — solicitar confirmación antes de cerrar sesión.\n!cuenta <número> <comando> — pedir a esa secundaria que ejecute un comando; la respuesta llega a este chat privado. Ejemplo: !cuenta 1 !listagrupos.\n\nEl control remoto no puede gestionar cuentas, usar !bh ni acceder a los canales. Los comandos de dueño remotos son consultas sin argumentos; los comandos públicos se ejecutan en privado.');
   }
 
   return { command: '!cuentas', aliases: ['!cuenta'], ownerOnly: true, handler };

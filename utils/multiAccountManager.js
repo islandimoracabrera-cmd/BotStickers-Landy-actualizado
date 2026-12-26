@@ -12,6 +12,7 @@ const MAX_SECONDARY_ACCOUNTS = 10;
 const ACCOUNT_ID_PATTERN = /^[a-f0-9]{8}$/;
 const PHONE_PATTERN = /^\d{8,15}$/;
 const PAIRING_CODE_PATTERN = /^[A-Z0-9]{8}$/;
+const PAIRING_REFRESH_COOLDOWN_MS = 30 * 1000;
 
 function cleanNumber(value) {
   return String(value || '').replace(/\D/g, '');
@@ -86,6 +87,7 @@ function createMultiAccountManager(options = {}) {
   const restartAttempts = new Map();
   const pendingPairingCodes = new Map();
   const pairingDeliveriesInFlight = new Set();
+  const pairingRefreshAt = new Map();
   let controlSocket = null;
   let primaryNumber = '';
   let loaded = false;
@@ -175,6 +177,7 @@ function createMultiAccountManager(options = {}) {
     }
     requesters.delete(id);
     pendingPairingCodes.delete(id);
+    pairingRefreshAt.delete(id);
     restartAttempts.delete(id);
     const timer = restartTimers.get(id);
     if (timer) clearTimeout(timer), restartTimers.delete(id);
@@ -237,6 +240,12 @@ function createMultiAccountManager(options = {}) {
     }
     if (message.type === 'offline') {
       setStatus(id, 'offline');
+      return;
+    }
+    if (message.type === 'pairing-refresh-result') {
+      if (message.ok !== true) {
+        await notify(id, `No pude generar un código nuevo para la cuenta ${record.slot}. Comprueba que todavía esté esperando vinculación; si ya está conectada, no necesita código.`);
+      }
       return;
     }
     if (message.type === 'logout-failed') {
@@ -364,6 +373,37 @@ function createMultiAccountManager(options = {}) {
     return { ok: true, message: `Inicié la reconexión de la cuenta ${record.slot}.` };
   }
 
+  function requestFreshPairingCode(id, requesterJid) {
+    if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
+    const record = find(id);
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas 1–10.' };
+    if (record.status !== 'pairing') {
+      return { ok: false, message: record.status === 'online'
+        ? `La cuenta ${record.slot} ya está conectada; no necesita un código de vinculación.`
+        : `La cuenta ${record.slot} no está esperando un código (estado: ${record.status}). Espera a que aparezca “esperando código” en !cuentas.` };
+    }
+    const child = children.get(record.id);
+    if (!child || typeof child.send !== 'function') {
+      return { ok: false, message: `La cuenta ${record.slot} no tiene un proceso de vinculación activo. Usa !cuenta reconectar ${record.slot} y espera el nuevo código.` };
+    }
+    const lastRequest = pairingRefreshAt.get(record.id) || 0;
+    const remaining = PAIRING_REFRESH_COOLDOWN_MS - (Date.now() - lastRequest);
+    if (remaining > 0) return { ok: false, message: `Espera ${Math.ceil(remaining / 1000)} segundos antes de pedir otro código para la cuenta ${record.slot}.` };
+    const jid = String(requesterJid || '');
+    if (!/^(?:\d{8,15}@s\.whatsapp\.net|[\w.-]{6,80}@lid)$/.test(jid)) {
+      return { ok: false, message: 'El código solo se puede solicitar desde el chat privado del dueño.' };
+    }
+    requesters.set(record.id, jid);
+    const requestId = randomBytes(8).toString('hex');
+    try {
+      child.send({ type: 'refresh-pairing-code', accountId: record.id, requestId });
+      pairingRefreshAt.set(record.id, Date.now());
+      return { ok: true, message: `Solicité un código nuevo para la cuenta ${record.slot}. Cuando Baileys lo genere, enviaré el código y el QR original juntos al privado del dueño.` };
+    } catch (error) {
+      return { ok: false, message: `No pude solicitar un código nuevo para la cuenta ${record.slot}: ${error?.message || error}` };
+    }
+  }
+
   function runCommand(id, command, requesterJid) {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
     const record = find(id);
@@ -436,6 +476,7 @@ function createMultiAccountManager(options = {}) {
     }
     children.clear();
     pendingPairingCodes.clear();
+    pairingRefreshAt.clear();
     requesters.clear();
     restartAttempts.clear();
     records.splice(0, records.length);
@@ -466,6 +507,7 @@ function createMultiAccountManager(options = {}) {
     status,
     disconnect,
     reconnect,
+    requestFreshPairingCode,
     runCommand,
     clearAllAccounts,
     get isController() { return !process.env.BOT_MANAGED_ACCOUNT_ID; },

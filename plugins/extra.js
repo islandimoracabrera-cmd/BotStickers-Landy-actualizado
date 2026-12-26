@@ -45,6 +45,8 @@ const store = createStore('bot-data.json', {
 }, { validate: validateBotData });
 const data = store.data;
 const lastLinkWarning = new Map();
+const COMMAND_MENU_COOLDOWN_MS = 60 * 60 * 1000;
+const LINK_WARNING_COOLDOWN_MS = 60 * 1000;
 let greetingTimer = null;
 const videoDownloadSemaphore = createSemaphore(10);
 let activeAudioDownload = false;
@@ -53,6 +55,19 @@ const groupReceiptTracker = createGroupReceiptTracker();
 const reportGameFinishError = (name) => (error, groupJid) => {
   logger.error(`[${name}] No se pudo anunciar el resultado final en ${groupJid}: ${error?.message || error}`);
 };
+
+function pruneExpiredTimestampMap(map, now, ttl) {
+  for (const [key, timestamp] of map.entries()) {
+    if (!Number.isFinite(timestamp) || timestamp > now || now - timestamp >= ttl) map.delete(key);
+  }
+}
+
+function pruneExpiredTimestampRecord(record, now, ttl) {
+  for (const [key, value] of Object.entries(record)) {
+    const timestamp = Number(value);
+    if (!Number.isFinite(timestamp) || timestamp > now || now - timestamp >= ttl) delete record[key];
+  }
+}
 const groupQuiz = createGroupQuizService({
   onFinishError: reportGameFinishError('!quiz'),
   onFinish: async (groupJid, result, sock) => {
@@ -242,7 +257,7 @@ const menu = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━
 │   Responde !bh grupos si/no y !bh cuentas no/todas/1,3; termina con !bh ejecutar o !bh no
 │ ✦ !cuentas — lista las cuentas secundarias numeradas del 1 al 10
 │ ✦ !cuenta conectar <número> / estado <número> / reconectar <número>
-│   Si se genera un código nuevo, se envía al privado del dueño
+│ ✦ !cuenta codigo <número> — genera y envía el código y QR nuevos al privado del dueño
 │ ✦ !cuenta desconectar <número> — requiere confirmación en privado
 ╰──────────────❦
 
@@ -357,6 +372,7 @@ const menuEnglish = (ownerName) => spaceOutMenuCommands(`╭━━━━━━�
 │ ✦ !confirmar <code> / !cancelarconfirmacion — confirm or cancel group actions
 │ ✦ !cuentas — list secondary accounts and their status
 │ ✦ !cuenta conectar <number> / estado <number> / reconectar <number>
+│ ✦ !cuenta codigo <number> — request a new pairing code and QR by private message
 │ ✦ !cuenta desconectar <number> — requires private confirmation
 │ ✦ !bh — choose groups and secondary accounts; the main bot stays connected
 ╰──────────────❦
@@ -1121,13 +1137,15 @@ async function handler(message, sock, reply, isGroup, body) {
     const user = message.key.participant || jid;
     const state = chatState(jid);
     if (!state.commandsMenuUses || typeof state.commandsMenuUses !== 'object') state.commandsMenuUses = {};
+    const now = Date.now();
+    pruneExpiredTimestampRecord(state.commandsMenuUses, now, COMMAND_MENU_COOLDOWN_MS);
     const last = Number(state.commandsMenuUses[user]) || 0;
-    const remaining = 60 * 60 * 1000 - (Date.now() - last);
+    const remaining = COMMAND_MENU_COOLDOWN_MS - (now - last);
     if (remaining > 0) {
       const minutes = Math.ceil(remaining / 60000);
       return reply(`Ya usaste ${cmd}. Podrás volver a usarlo en aproximadamente ${minutes} minuto${minutes === 1 ? '' : 's'}.`);
     }
-    state.commandsMenuUses[user] = Date.now();
+    state.commandsMenuUses[user] = now;
     save();
     return reply(publicCommandsMenu());
   }
@@ -1258,7 +1276,8 @@ async function onMessage(message, sock) {
   if (!state?.antilink || !message.message) return;
   if (!/https?:\/\//i.test(body)) return;
   const now = Date.now();
-  if (now - (lastLinkWarning.get(jid) || 0) < 60 * 1000) return;
+  pruneExpiredTimestampMap(lastLinkWarning, now, LINK_WARNING_COOLDOWN_MS);
+  if (now - (lastLinkWarning.get(jid) || 0) < LINK_WARNING_COOLDOWN_MS) return;
   lastLinkWarning.set(jid, now);
   const metadata = await groupMetadata(sock, jid);
   if (shouldDeleteLinkedMessage(metadata, message, sock)) {
@@ -1332,4 +1351,6 @@ module.exports = {
   validateBotData,
   shouldDeleteLinkedMessage,
   groupSettingsSummary,
+  pruneExpiredTimestampMap,
+  pruneExpiredTimestampRecord,
 };

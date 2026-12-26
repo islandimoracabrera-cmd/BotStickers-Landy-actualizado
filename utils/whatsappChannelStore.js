@@ -57,8 +57,11 @@ function createWhatsAppChannelStore(options = {}) {
       };
     });
     const lastSentBy = {};
+    const currentTime = now();
     for (const [sender, timestamp] of Object.entries(state.lastSentBy)) {
-      if (typeof sender === 'string' && Number.isFinite(timestamp) && timestamp >= 0) lastSentBy[sender] = timestamp;
+      if (typeof sender === 'string' && Number.isFinite(timestamp) && timestamp >= 0 && currentTime - timestamp < COOLDOWN_MS) {
+        lastSentBy[sender] = timestamp;
+      }
     }
     return {
       version: 1,

@@ -9,9 +9,23 @@ const PUBLIC_COMMANDS = new Set([
   '!toimg', '!mp4', '!recortar', '!tomp3', '!cn',
 ]);
 
+const REMOTE_READ_ONLY_OWNER_COMMANDS = new Set([
+  '!grupos', '!listagrupos', '!privado', '!limite', '!stickers', '!descargas',
+]);
+
+function isManagedRemoteCommandAllowed(commandBody, plugin) {
+  const body = String(commandBody || '').trim();
+  const command = body.split(/\s+/, 1)[0].toLowerCase();
+  if (!plugin) return false;
+  if (plugin.ownerOnly === true) {
+    return REMOTE_READ_ONLY_OWNER_COMMANDS.has(command) && body === command;
+  }
+  return PUBLIC_COMMANDS.has(command);
+}
+
 function shouldReactWithCommandError(command, plugin, owner, { isCommand = true, botActive = true } = {}) {
   if (!isCommand || !botActive) return false;
   return !owner && (!plugin || plugin.ownerOnly === true || !PUBLIC_COMMANDS.has(command));
 }
 
-module.exports = { PUBLIC_COMMANDS, shouldReactWithCommandError };
+module.exports = { PUBLIC_COMMANDS, REMOTE_READ_ONLY_OWNER_COMMANDS, isManagedRemoteCommandAllowed, shouldReactWithCommandError };

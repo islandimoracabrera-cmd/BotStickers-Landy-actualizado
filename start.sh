@@ -3,14 +3,24 @@ cd "$(dirname "$0")" || exit 1
 
 LOCK_DIR="$(pwd -P)/.landy-bot.lock"
 acquire_bot_lock() {
-  local attempt pid
-  for attempt in 1 2; do
+  local attempt pid stale_dir moved_pid temp_pid
+  for attempt in 1 2 3; do
     if mkdir "$LOCK_DIR" 2>/dev/null; then
-      printf '%s\n' "$$" > "$LOCK_DIR/pid"
+      temp_pid="$LOCK_DIR/pid.tmp.$$"
+      if ! printf '%s\n' "$$" > "$temp_pid" || ! mv "$temp_pid" "$LOCK_DIR/pid"; then
+        rm -f "$temp_pid"
+        rmdir "$LOCK_DIR" 2>/dev/null || true
+        echo "No se pudo registrar el PID de esta instancia."
+        return 1
+      fi
       return 0
     fi
+    [ -d "$LOCK_DIR" ] || continue
     pid=$(cat "$LOCK_DIR/pid" 2>/dev/null)
-    case "$pid" in ''|*[!0-9]*) pid=0;; esac
+    case "$pid" in ''|*[!0-9]*)
+      echo "El lock existente no tiene un PID válido; no lo borraré para evitar detener otra instancia."
+      return 1 ;;
+    esac
     if [ "$pid" = "$$" ]; then
       return 0
     fi
@@ -18,7 +28,16 @@ acquire_bot_lock() {
       echo "Ya hay un bot en ejecución en esta carpeta (PID $pid)."
       return 1
     fi
-    rm -rf -- "$LOCK_DIR" 2>/dev/null || return 1
+    stale_dir="${LOCK_DIR}.stale.$$.$attempt"
+    mv "$LOCK_DIR" "$stale_dir" 2>/dev/null || continue
+    moved_pid=$(cat "$stale_dir/pid" 2>/dev/null)
+    if [ "$moved_pid" = "$pid" ] && ! kill -0 "$moved_pid" 2>/dev/null; then
+      rm -rf "$stale_dir" 2>/dev/null || return 1
+      continue
+    fi
+    if [ ! -e "$LOCK_DIR" ]; then mv "$stale_dir" "$LOCK_DIR" 2>/dev/null || true; fi
+    echo "El lock cambió mientras se comprobaba; no lo borraré."
+    return 1
   done
   echo "No se pudo adquirir el lock de esta instancia."
   return 1

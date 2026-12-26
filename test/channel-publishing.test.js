@@ -129,6 +129,33 @@ test('preserva la reserva diaria tras reiniciar antes de confirmar la publicaci�
   assert.equal(restarted.reserveSender(sender, clock).ok, false);
 });
 
+test('descarta del store los cooldowns vencidos de canales y mantiene los vigentes', (t) => {
+  const rootDir = root();
+  t.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
+  const clock = 100_000_000;
+  const dataDir = path.join(rootDir, 'data', 'whatsapp-channels');
+  fs.mkdirSync(dataDir, { recursive: true });
+  const staleSender = '15550000007@s.whatsapp.net';
+  const activeSender = '15550000008@s.whatsapp.net';
+  fs.writeFileSync(path.join(dataDir, 'state.json'), JSON.stringify({
+    version: 1,
+    channels: [],
+    activeJid: null,
+    lastSentBy: {
+      [staleSender]: clock - COOLDOWN_MS - 1,
+      [activeSender]: clock - 1000,
+    },
+  }));
+
+  const store = createWhatsAppChannelStore({ rootDir, now: () => clock });
+  assert.equal(store.remainingMs(staleSender), 0);
+  assert.equal(store.remainingMs(activeSender), COOLDOWN_MS - 1000);
+  store.deactivate();
+  const saved = JSON.parse(fs.readFileSync(path.join(dataDir, 'state.json'), 'utf8'));
+  assert.equal(Object.hasOwn(saved.lastSentBy, staleSender), false);
+  assert.equal(saved.lastSentBy[activeSender], clock - 1000);
+});
+
 test('!cn publica desde un grupo, archiva medios y aplica una sola publicación por persona cada 24 horas', async (t) => {
   const rootDir = root();
   t.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
@@ -240,6 +267,38 @@ test('!cns numera solo canales con permisos vigentes y !activarcanal sigue esa n
   assert.equal(values.at(-1).includes('Sin permiso'), false);
   await plugin.handler(ownerMessage(), sock, reply, false, '!activarcanal 2');
   assert.equal(store.active().jid, '333333333333333@newsletter');
+});
+
+test('!activarcanal conserva el JID del último !cns y rechaza cambios temporales de metadata', async (t) => {
+  const rootDir = root();
+  t.after(() => fs.rmSync(rootDir, { recursive: true, force: true }));
+  const store = createWhatsAppChannelStore({ rootDir });
+  const firstJid = '444444444444444@newsletter';
+  const secondJid = '555555555555555@newsletter';
+  store.register({ jid: firstJid, name: 'Primero', role: 'ADMIN' });
+  store.register({ jid: secondJid, name: 'Segundo', role: 'ADMIN' });
+  let failFirst = false;
+  const plugin = createChannelsPlugin({
+    store,
+    lookupMetadata: async (_sock, _type, jid) => {
+      if (failFirst && jid === firstJid) throw new Error('fallo temporal de metadata');
+      return { id: jid, name: jid === firstJid ? 'Primero' : 'Segundo', viewer_metadata: { role: 'ADMIN' } };
+    },
+  });
+  const { values, reply } = repliesRecorder();
+  const sock = newsletterSock();
+  await plugin.handler(ownerMessage(), sock, reply, false, '!cns');
+  assert.match(values.at(-1), /1\. Primero/);
+  assert.match(values.at(-1), /2\. Segundo/);
+
+  failFirst = true;
+  await plugin.handler(ownerMessage(), sock, reply, false, '!activarcanal 1');
+  assert.match(values.at(-1), /no cambié el destino activo/);
+  assert.equal(store.active(), null, 'no debe activar silenciosamente el canal que cambió a la posición 1');
+
+  failFirst = false;
+  await plugin.handler(ownerMessage(), sock, reply, false, '!activarcanal 2');
+  assert.equal(store.active().jid, secondJid);
 });
 
 test('auditoría excluye argumentos y !bh borra historial, archivos, sesiones y configuración local', (t) => {

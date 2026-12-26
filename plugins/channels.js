@@ -182,7 +182,7 @@ function ownerCommandsHelp() {
     '!activarcanal <número> — seleccionar el destino global de !cn.',
     '!desactivarcanal — quitar el destino activo.',
     '!cn <texto> — publicar texto; también acepta responder o adjuntar texto, imagen, video, audio, documento o sticker.',
-    'Cada remitente puede publicar como máximo una vez cada 24 horas. La publicación se archiva localmente hasta !bh.',
+    'Cada remitente puede publicar como máximo una vez cada 24 horas. La publicación se archiva localmente; detén el bot y elimina manualmente los archivos de data/whatsapp-channels/ para borrarla.',
   ].join('\n');
 }
 
@@ -191,6 +191,7 @@ function createChannelsPlugin(options = {}) {
   const mediaDownloader = options.downloadMedia || downloadMedia;
   const now = options.now || (() => Date.now());
   const metadataLookup = options.lookupMetadata || lookupMetadata;
+  let lastListedChannelJids = [];
 
   async function requireMain(reply) {
     if (isMainAccount()) return true;
@@ -213,6 +214,7 @@ function createChannelsPlugin(options = {}) {
 
   async function listChannels(sock, reply) {
     const verified = await verifiedChannels(sock);
+    lastListedChannelJids = verified.map(({ channel }) => channel.jid);
     if (!verified.length) return reply('No hay canales registrados con permiso ADMIN/OWNER vigente. El bot no puede enumerar todos los canales; registra uno con !registrarcanal <enlace o JID> desde el privado del dueño.');
     const active = channelStore.active()?.jid;
     const rows = verified.map(({ channel, metadata }, index) => {
@@ -249,10 +251,15 @@ function createChannelsPlugin(options = {}) {
     const match = String(body || '').trim().match(/^!activarcanal\s+(\d+)\s*$/i);
     if (!match) return reply('Uso: !activarcanal <número>. Revisa el listado con !cns.');
     const index = Number(match[1]);
-    const verified = await verifiedChannels(sock);
-    const registered = verified[index - 1];
-    if (!registered) return reply('No hay un canal verificado con ese número. Usa !cns para ver la lista actual.');
-    const { channel, metadata } = registered;
+    if (!Number.isSafeInteger(index) || index < 1) return reply('Escribe un número de canal válido. Usa !cns para ver la lista.');
+    const jid = lastListedChannelJids[index - 1];
+    if (!jid) return reply('No hay un canal con ese número en el último listado. Usa !cns y vuelve a intentarlo.');
+    let metadata;
+    try { metadata = await metadataLookup(sock, 'jid', jid); }
+    catch (error) { return reply(`No pude volver a verificar ese canal; no cambié el destino activo. ${String(error?.message || error).slice(0, 180)}`); }
+    if (!canPublish(metadata)) return reply('No activé ese canal: el permiso ADMIN/OWNER no se pudo verificar ahora. Ejecuta !cns y vuelve a intentarlo.');
+    const channel = channelStore.list().find((entry) => entry.jid === jid);
+    if (!channel) return reply('Ese canal ya no está registrado. Usa !cns para ver la lista actual.');
     const result = channelStore.activateJid(channel.jid);
     if (!result.ok) return reply(result.message);
     return reply(`Canal activo para !cn: ${metadata?.name || metadata?.thread_metadata?.name || result.channel.name || result.channel.jid}.`);

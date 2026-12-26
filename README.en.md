@@ -75,7 +75,11 @@ Secondary sessions and per-account game/reminder data are kept separately under
 `data/multi-accounts/<id>/`. Their pairing code and temporary QR are delivered
 to the owner's private chat together in one message and are not written to logs.
 From the primary private chat, the owner can request `!cuenta <number> <command>`;
-for example, `!cuenta 1 !listagrupos`. Accounts are numbered 1–10; their internal IDs are not needed. If a new pairing code is generated, it is sent to the owner’s private chat. Use `!cuenta reconectar <number>` to generate a new code when needed.
+for example, `!cuenta 1 !listagrupos`. Accounts are numbered 1–10; their internal IDs are not needed. While an account is waiting to be linked, `!cuenta codigo <number>` requests a fresh code; the new code and original QR are sent together to the owner's private chat. Requests have a 30-second cooldown. Use `!cuenta reconectar <number>` to restart a session whose worker is no longer active.
+
+```text
+!cuenta codigo <number>
+```
 
 The owner can register a WhatsApp Channel where the primary account has an
 ADMIN/OWNER role, then use `!cns` and `!activarcanal <number>` to choose the
@@ -85,6 +89,10 @@ The post and attachment are archived locally under `data/whatsapp-channels/`. To
 so `!cns` lists only registered channels.
 
 `!bh` asks whether to clear local group history and leave groups, and whether to disconnect all, none, or selected secondary accounts. Choose with `!bh grupos si/no` and `!bh cuentas no/todas/1,3`, then confirm with `!bh ejecutar` or cancel with `!bh no`. It does not disconnect the primary account, delete its settings, or stop the bot process. WhatsApp/Baileys cannot enumerate all private chats or erase messages from other participants’ phones. Secondary logout depends on WhatsApp confirmation; on failure the session is retained and the owner is notified.
+
+The primary WhatsApp phone can be temporarily offline because linked devices connect independently. However, WhatsApp says you need to open the primary account at least once every 14 days to keep linked devices connected; it may also disconnect a linked device after 30 days of inactivity. WhatsApp documents a limit of four linked devices per account, so this bot's limit of ten secondary accounts is not guaranteed by WhatsApp. The server/PC or Android device running Termux must stay on, online, and keep the bot process running. If it stops, the bot cannot respond. If a linked session is logged out or unlinked, it must be linked again. Baileys is a third-party library not approved by WhatsApp; WhatsApp warns unofficial apps can lead to temporary or permanent account bans.
+
+Official sources: [About linked devices](https://faq.whatsapp.com/378279804439436) and [Link a device with phone number](https://faq.whatsapp.com/1324084875126592).
 
 Your owner number is saved in `config/owners.json`, and what you choose
 with !grupos, !privado, !limite, !permitir and !paquete is saved in

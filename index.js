@@ -9,7 +9,7 @@ const { setPanelConnectionState } = require('./utils/panelStatus');
 require('./utils/quietSignal').installQuietSignal();
 const { getMessageContent, sendReaction } = require('./utils/common');
 const { isReactionOnlyCommand, acknowledgeReactionOnlyCommand } = require('./utils/reactionOnlyCommands');
-const { shouldReactWithCommandError } = require('./utils/commandPolicy');
+const { shouldReactWithCommandError, isManagedRemoteCommandAllowed } = require('./utils/commandPolicy');
 const { createLoadingController } = require('./utils/loadingAnimation');
 const { shouldRequestPairingCode, normalizePairingCode } = require('./utils/pairing');
 const { checkRateLimit, rateLimitMessage, HEAVY_COMMANDS, STICKER_COMMANDS } = require('./utils/rateLimit');
@@ -157,6 +157,7 @@ let reconnectAttempts = 0;
 let pairingRequested = false;
 let managedLogoutRequested = false;
 let managedPurgeRequested = false;
+let refreshManagedPairingCode = null;
 
 function sendManagedEvent(event) {
   if (!IS_MANAGED_ACCOUNT || typeof process.send !== 'function') return;
@@ -192,6 +193,20 @@ async function logoutManagedAccount() {
 
 if (IS_MANAGED_ACCOUNT && typeof process.send === 'function') {
   process.on('message', (message) => {
+    if (message?.type === 'refresh-pairing-code' && message.accountId === MANAGED_ACCOUNT_ID) {
+      const requestId = String(message.requestId || '');
+      if (!refreshManagedPairingCode) {
+        sendManagedEvent({ type: 'pairing-refresh-result', requestId, ok: false });
+        return;
+      }
+      void refreshManagedPairingCode().then((ok) => {
+        sendManagedEvent({ type: 'pairing-refresh-result', requestId, ok: ok === true });
+      }).catch((error) => {
+        logger.warn(`No se pudo renovar el código de vinculación: ${error?.message || error}`);
+        sendManagedEvent({ type: 'pairing-refresh-result', requestId, ok: false });
+      });
+      return;
+    }
     if (message?.type === 'run-command') {
       void handleManagedCommand(message).catch((error) => logger.warn(`No se pudo ejecutar el comando remoto: ${error?.message || error}`));
       return;
@@ -375,7 +390,6 @@ const REMOTE_BLOCKED_COMMANDS = new Set([
   '!desactivarcanal', '!menu', '!menú', '!ayuda', '!help', '!options',
   '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
 ]);
-const REMOTE_READ_ONLY_OWNER_COMMANDS = new Set(['!grupos', '!listagrupos', '!privado', '!limite', '!stickers', '!descargas']);
 
 async function handleManagedCommand(message) {
   if (!IS_MANAGED_ACCOUNT || message?.accountId !== MANAGED_ACCOUNT_ID) return;
@@ -393,9 +407,11 @@ async function handleManagedCommand(message) {
   if (REMOTE_BLOCKED_COMMANDS.has(command)) {
     return sendError('Este comando se debe usar directamente en la cuenta principal y no se puede ejecutar en una secundaria.');
   }
-  if (plugin.ownerOnly === true
-    && (!REMOTE_READ_ONLY_OWNER_COMMANDS.has(command) || commandBody !== command)) {
-    return sendError('Desde el control remoto solo se permiten consultas del dueño sin argumentos: !grupos, !listagrupos, !privado, !limite, !stickers o !descargas.');
+  if (!isManagedRemoteCommandAllowed(commandBody, plugin)) {
+    if (plugin.ownerOnly === true) {
+      return sendError('Desde el control remoto solo se permiten consultas del dueño sin argumentos: !grupos, !listagrupos, !privado, !limite, !stickers o !descargas.');
+    }
+    return sendError('Desde el control remoto solo se permiten comandos públicos y consultas autorizadas del dueño.');
   }
   const synthetic = {
     key: { remoteJid: requesterJid, id: `remote-${String(message.requestId || '').slice(0, 20)}`, fromMe: false },
@@ -599,9 +615,11 @@ async function connectToWhatsApp() {
     });
 
     let latestPairingQr = '';
-    const requestPairingCode = async () => {
-      if (isLinked(state.creds) || !pairingNumber || pairingRequested) return;
+    let pairingRequestInFlight = false;
+    const requestPairingCode = async (force = false) => {
+      if (isLinked(state.creds) || !pairingNumber || (pairingRequested && !force) || pairingRequestInFlight) return false;
       pairingRequested = true;
+      pairingRequestInFlight = true;
       try {
         const rawCode = await currentSock.requestPairingCode(pairingNumber);
         const code = normalizePairingCode(rawCode);
@@ -613,11 +631,16 @@ async function connectToWhatsApp() {
           console.log('El código es temporal: introdúcelo inmediatamente y no lo compartas con nadie.');
         }
         logger.info('Código de vinculación generado; no se guarda el código en los logs.');
+        return true;
       } catch (e) {
         pairingRequested = false;
         logger.error(`No se pudo pedir el código de vinculación: ${e?.message || e}`);
+        return false;
+      } finally {
+        pairingRequestInFlight = false;
       }
     };
+    if (IS_MANAGED_ACCOUNT) refreshManagedPairingCode = () => requestPairingCode(true);
 
     currentSock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
       if (qr) latestPairingQr = qr;
@@ -645,7 +668,10 @@ async function connectToWhatsApp() {
 
       if (connection === 'close') {
         if (currentSock !== sock) return;
-        if (IS_MANAGED_ACCOUNT) sendManagedEvent({ type: 'offline' });
+        if (IS_MANAGED_ACCOUNT) {
+          sendManagedEvent({ type: 'offline' });
+          refreshManagedPairingCode = null;
+        }
         else {
           scheduledOwnerVideoService.setSocket(null);
         }

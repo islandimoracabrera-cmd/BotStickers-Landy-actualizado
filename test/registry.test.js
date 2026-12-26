@@ -8,7 +8,7 @@ const { getLaunchCommand } = require('../start');
 const extraPlugin = require('../plugins/extra');
 const { getSetting, setSetting } = require('../config/settings');
 const { suppressGroupAction } = require('../utils/groupActionSuppression');
-const { PUBLIC_COMMANDS, shouldReactWithCommandError } = require('../utils/commandPolicy');
+const { PUBLIC_COMMANDS, isManagedRemoteCommandAllowed, shouldReactWithCommandError } = require('../utils/commandPolicy');
 
 const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount', 'channels'];
 
@@ -81,6 +81,29 @@ test('solo los comandos públicos reciben acceso; los demás y los owner-only re
   assert.equal(shouldReactWithCommandError('!menufree', {}, false, { botActive: false }), false);
 });
 
+test('el RPC secundario solo permite comandos públicos y consultas del dueño sin argumentos', () => {
+  const publicPlugin = { ownerOnly: false };
+  const ownerPlugin = { ownerOnly: true };
+  assert.equal(isManagedRemoteCommandAllowed('!grupo', publicPlugin), true);
+  assert.equal(isManagedRemoteCommandAllowed('!speedtest', publicPlugin), false);
+  assert.equal(isManagedRemoteCommandAllowed('!menuowner', publicPlugin), false);
+  assert.equal(isManagedRemoteCommandAllowed('!grupos', ownerPlugin), true);
+  assert.equal(isManagedRemoteCommandAllowed('!grupos off', ownerPlugin), false);
+  assert.equal(isManagedRemoteCommandAllowed('!activar', ownerPlugin), false);
+  assert.equal(isManagedRemoteCommandAllowed('!grupo', null), false);
+});
+
+test('poda marcas vencidas de mapas y estado de cooldown sin cambiar las vigentes', () => {
+  const now = 100000;
+  const map = new Map([['vigente', now - 1000], ['vencido', now - 60000], ['reloj-inválido', now + 1]]);
+  extraPlugin.pruneExpiredTimestampMap(map, now, 60000);
+  assert.deepEqual([...map], [['vigente', now - 1000]]);
+
+  const record = { vigente: now - 1000, vencido: now - 3600000, inválido: 'not-a-time' };
+  extraPlugin.pruneExpiredTimestampRecord(record, now, 3600000);
+  assert.deepEqual(record, { vigente: now - 1000 });
+});
+
 test('!subir tiktok y !tiktoksubir están registrados como un solo plugin privado del dueño', () => {
   const plugin = require('../plugins/tiktokDelivery');
   assert.equal(plugin.command, '!subir');
@@ -104,6 +127,7 @@ test('!menu y !menú responden en español; !options responde en inglés', async
   const spanish = await render('!menú');
   assert.ok(spanish.includes('*MENÚ COMPLETO*'));
   assert.ok(spanish.includes('!grupo — datos del grupo'));
+  assert.ok(spanish.includes('!cuenta codigo <número>'));
   assert.equal(spanish.includes('*FULL MENU*'), false);
   assert.equal(spanish.includes('group data'), false);
   assert.equal(await render('!menu'), spanish);
@@ -111,6 +135,7 @@ test('!menu y !menú responden en español; !options responde en inglés', async
   const english = await render('!options');
   assert.ok(english.includes('*FULL MENU*'));
   assert.ok(english.includes('!grupo — group data'));
+  assert.ok(english.includes('!cuenta codigo <number>'));
   assert.equal(english.includes('*MENÚ COMPLETO*'), false);
   assert.equal(english.includes('datos del grupo'), false);
 });
@@ -167,7 +192,7 @@ test('!menú incluye el catálogo completo con permisos y contexto para comandos
   const menu = reply[0];
   for (const entry of [
     '!ajustesgrupo', '!acertijo', '!bingo', '!confirmar', '!cancelarconfirmacion', '!sacar',
-    '!cuentas', '!cuenta',
+    '!cuentas', '!cuenta', '!cuenta codigo <número>',
     'Públicos', 'Admin del grupo', 'Solo dueño', 'En el grupo; solo quien inició la acción', 'Dueño + admin del grupo + bot admin; confirmar',
   ]) assert.ok(menu.includes(entry), `el menú completo debe indicar ${entry}`);
   const catalog = menu.slice(menu.indexOf('TODOS LOS COMANDOS REGISTRADOS'));

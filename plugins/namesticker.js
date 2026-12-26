@@ -6,6 +6,7 @@ const { sendSoundSticker, findSoundStickerAudio } = require('../utils/soundStick
 const zlib = require('zlib');
 const MAX_STICKER_INPUT_BYTES = 16 * 1024 * 1024;
 const MAX_SOUND_INPUT_BYTES = 16 * 1024 * 1024;
+const MAX_WAS_METADATA_BYTES = 1024 * 1024;
 
 async function collectLimited(stream, maxBytes) {
   const chunks = [];
@@ -82,10 +83,18 @@ function modifyWasMetadata(originalBuf, newName, newPublisher) {
   const lhExtraLen = buf.readUInt16LE(lhOffset + 28);
   const dataStart  = lhOffset + 30 + lhFnLen + lhExtraLen;
 
+  if (target.uncompSize > MAX_WAS_METADATA_BYTES) {
+    throw new Error(`La metadata del sticker supera el límite de ${MAX_WAS_METADATA_BYTES} bytes.`);
+  }
   const origCompData = buf.slice(dataStart, dataStart + target.compSize);
-  const origRaw      = target.compMethod === 0
-    ? origCompData
-    : zlib.inflateRawSync(origCompData);
+  let origRaw;
+  if (target.compMethod === 0) origRaw = origCompData;
+  else if (target.compMethod === 8) {
+    origRaw = zlib.inflateRawSync(origCompData, { maxOutputLength: MAX_WAS_METADATA_BYTES });
+  } else throw new Error('Método de compresión ZIP no admitido en la metadata.');
+  if (origRaw.length > MAX_WAS_METADATA_BYTES || origRaw.length !== target.uncompSize) {
+    throw new Error('El tamaño de la metadata ZIP no coincide con su descriptor.');
+  }
   const origMeta     = JSON.parse(origRaw.toString());
 
   const newMeta    = { ...origMeta, 'sticker-pack-name': newName, 'sticker-pack-publisher': newPublisher };
@@ -292,6 +301,7 @@ module.exports = {
   command: '!s-name',
   handler,
   modifyWasMetadata,
+  MAX_WAS_METADATA_BYTES,
   collectLimited,
   quotedContext,
   resolveQuotedSticker,

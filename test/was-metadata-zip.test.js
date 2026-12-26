@@ -2,7 +2,8 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { modifyWasMetadata } = require('../plugins/namesticker');
+const zlib = require('node:zlib');
+const { MAX_WAS_METADATA_BYTES, modifyWasMetadata } = require('../plugins/namesticker');
 
 const SIG = { local: 0x04034b50, central: 0x02014b50, descriptor: 0x08074b50, end: 0x06054b50 };
 function crc32(buf) {
@@ -52,6 +53,39 @@ function makeZip(withSignature) {
   return Buffer.concat([localBlock, cd, eocd]);
 }
 
+function makeDeflatedZip(raw, declaredUncompressedSize = raw.length) {
+  const filename = Buffer.from('sticker/overridden_metadata.json');
+  const compressed = zlib.deflateRawSync(raw);
+  const crc = crc32(raw);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(SIG.local, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(crc, 14);
+  local.writeUInt32LE(compressed.length, 18);
+  local.writeUInt32LE(declaredUncompressedSize, 22);
+  local.writeUInt16LE(filename.length, 26);
+  const localBlock = Buffer.concat([local, filename, compressed]);
+
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(SIG.central, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(crc, 16);
+  central.writeUInt32LE(compressed.length, 20);
+  central.writeUInt32LE(declaredUncompressedSize, 24);
+  central.writeUInt16LE(filename.length, 28);
+  const cd = Buffer.concat([central, filename]);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(SIG.end, 0);
+  eocd.writeUInt16LE(1, 8);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(cd.length, 12);
+  eocd.writeUInt32LE(localBlock.length, 16);
+  return Buffer.concat([localBlock, cd, eocd]);
+}
+
 for (const withSignature of [true, false]) {
   test(`renombra metadata application/was y conserva descriptor ZIP ${withSignature ? 'con' : 'sin'} firma`, () => {
     const result = modifyWasMetadata(makeZip(withSignature), 'nuevo', 'publicador');
@@ -77,3 +111,15 @@ for (const withSignature of [true, false]) {
     assert.equal(crc32(Buffer.from(JSON.stringify(meta))), expectedCrc);
   });
 }
+
+test('rechaza metadata ZIP declarada o inflada por encima del límite de 1 MiB', () => {
+  const oversizedRaw = Buffer.alloc(MAX_WAS_METADATA_BYTES + 1, 0x41);
+  assert.throws(
+    () => modifyWasMetadata(makeDeflatedZip(oversizedRaw), 'nuevo', 'autor'),
+    /metadata del sticker supera el límite/,
+  );
+  assert.throws(
+    () => modifyWasMetadata(makeDeflatedZip(oversizedRaw, 32), 'nuevo', 'autor'),
+    (error) => error.code === 'ERR_BUFFER_TOO_LARGE',
+  );
+});

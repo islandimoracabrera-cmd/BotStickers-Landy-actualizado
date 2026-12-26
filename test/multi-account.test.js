@@ -210,7 +210,7 @@ test('restaura en memoria una cuenta si falla el guardado de su eliminación', a
 });
 
 test('gestor: solo el dueño en privado puede ejecutar comandos con argumentos exactos', async () => {
-  const calls = { list: 0, add: [], disconnect: [], status: [], reconnect: [] };
+  const calls = { list: 0, add: [], disconnect: [], status: [], reconnect: [], refresh: [] };
   const manager = {
     isController: true,
     maxAccounts: 10,
@@ -218,6 +218,7 @@ test('gestor: solo el dueño en privado puede ejecutar comandos con argumentos e
     addAccount(number, jid) { calls.add.push({ number, jid }); return { ok: true, message: 'Vinculación iniciada.' }; },
     status(id) { calls.status.push(id); return { ok: true, account: { id, number: '+***1234', status: 'online' } }; },
     reconnect(id, jid) { calls.reconnect.push({ id, jid }); return { ok: true, message: 'Reconexión iniciada.' }; },
+    requestFreshPairingCode(id, jid) { calls.refresh.push({ id, jid }); return { ok: true, message: 'Código nuevo solicitado.' }; },
     runCommand(id, command, jid) { calls.remote = { id, command, jid }; return { ok: true, message: 'Comando enviado.' }; },
     disconnect(id, jid) { calls.disconnect.push({ id, jid }); return { ok: true, message: 'Desconexión solicitada.' }; },
   };
@@ -247,6 +248,20 @@ test('gestor: solo el dueño en privado puede ejecutar comandos con argumentos e
   assert.match(replies.at(-1), /Uso: !cuenta estado/);
   await run(owner, '!cuenta estado abcdef12');
   assert.equal(calls.status.at(-1), 'abcdef12');
+
+  await run(owner, '!cuenta codigo 1');
+  assert.deepEqual(calls.refresh.at(-1), { id: '1', jid: owner.key.remoteJid });
+  assert.equal(replies.at(-1), 'Código nuevo solicitado.');
+  await run(owner, '!cuenta código 10');
+  assert.deepEqual(calls.refresh.at(-1), { id: '10', jid: owner.key.remoteJid });
+  const refreshCalls = calls.refresh.length;
+  await run(owner, '!cuenta codigo 11');
+  assert.match(replies.at(-1), /número del 1 al 10/);
+  await run(owner, '!cuenta codigo 0');
+  assert.match(replies.at(-1), /número del 1 al 10/);
+  await run(owner, '!cuenta codigo 1 extra');
+  assert.match(replies.at(-1), /número del 1 al 10/);
+  assert.equal(calls.refresh.length, refreshCalls, 'no debe solicitar códigos para argumentos fuera del formato/rango');
 
   await run(owner, '!cuenta abcdef12 !grupos');
   assert.deepEqual(calls.remote, { id: 'abcdef12', command: '!grupos', jid: owner.key.remoteJid });
@@ -345,4 +360,39 @@ test('reintenta enviar un código de vinculación nuevo al privado cuando falla 
   assert.equal(deliveries[0].jid, '15551234567@s.whatsapp.net');
   assert.match(deliveries[0].text, /WXYZ9876/);
   assert.match(deliveries[0].text, /cuenta 1/);
+});
+
+test('renueva el código solo durante pairing, aplica cooldown y entrega código+QR nuevos al privado', async (t) => {
+  const ctx = setupManager();
+  t.after(() => fs.rmSync(ctx.rootDir, { recursive: true, force: true }));
+  const result = ctx.manager.addAccount('15550000001', '15551234567@s.whatsapp.net');
+  const child = ctx.children[0];
+  child.emit('message', { type: 'pairing-code', accountId: result.id, code: 'ABCD1234', qr: 'original-baileys-qr' });
+  await waitFor(() => ctx.delivered.length === 1);
+
+  const requested = ctx.manager.requestFreshPairingCode('1', '15551234567@s.whatsapp.net');
+  assert.equal(requested.ok, true);
+  const ipc = child.sent.at(-1);
+  assert.deepEqual({ type: ipc.type, accountId: ipc.accountId }, { type: 'refresh-pairing-code', accountId: result.id });
+  assert.match(ipc.requestId, /^[a-f0-9]{16}$/);
+
+  const cooldown = ctx.manager.requestFreshPairingCode('1', '15551234567@s.whatsapp.net');
+  assert.equal(cooldown.ok, false);
+  assert.match(cooldown.message, /Espera/);
+  assert.equal(child.sent.length, 1, 'el cooldown debe bloquear el segundo IPC');
+
+  child.emit('message', { type: 'pairing-code', accountId: result.id, code: 'WXYZ9876', qr: 'new-original-baileys-qr' });
+  await waitFor(() => ctx.delivered.length === 2);
+  assert.equal(ctx.delivered[1].jid, '15551234567@s.whatsapp.net');
+  assert.match(ctx.delivered[1].text, /WXYZ9876/);
+  assert.ok(Buffer.isBuffer(ctx.delivered[1].qrImage), 'se adjunta el QR convertido desde el payload original de Baileys');
+  assert.notDeepEqual(ctx.delivered[1].qrImage, ctx.delivered[0].qrImage);
+  assert.equal(ctx.logs.some((line) => line.includes('WXYZ9876')), false, 'el código renovado no se escribe en logs');
+
+  child.emit('message', { type: 'online', accountId: result.id });
+  const sentBeforeConnectedRequest = child.sent.length;
+  const connected = ctx.manager.requestFreshPairingCode('1', '15551234567@s.whatsapp.net');
+  assert.equal(connected.ok, false);
+  assert.match(connected.message, /ya está conectada/);
+  assert.equal(child.sent.length, sentBeforeConnectedRequest, 'no se pide código a una cuenta conectada');
 });
