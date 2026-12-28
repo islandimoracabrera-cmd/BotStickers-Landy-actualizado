@@ -498,6 +498,15 @@ iniciar para evitar dos conexiones con la misma sesión.
 
 ### Actualizar el bot
 
+Con un solo comando (queda disponible tras iniciar el bot una vez):
+
+```bash
+actualizar-bot
+```
+
+Si hay una versión nueva, guarda aparte tus cambios locales, la instala,
+muestra las novedades e inicia el bot.
+
 El bot se actualiza solo al iniciarlo con `bash start.sh` o `npm start`. En
 Termux, al pulsar Ctrl+C también detiene el proceso, busca cambios en GitHub y
 los instala (solo avance rápido, sin sobrescribir tus cambios). La terminal
