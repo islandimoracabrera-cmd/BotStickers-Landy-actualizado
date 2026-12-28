@@ -47,6 +47,11 @@ const data = store.data;
 const lastLinkWarning = new Map();
 const COMMAND_MENU_COOLDOWN_MS = 60 * 60 * 1000;
 const LINK_WARNING_COOLDOWN_MS = 60 * 1000;
+const LINK_PATTERN = /https?:\/\/\S|(?:^|[^\p{L}\p{N}@.])(?:www\.[\p{L}\p{N}-]+\.\p{L}{2,}|(?:chat\.whatsapp\.com|whatsapp\.com\/channel|wa\.me|t\.me)\/\S)/iu;
+const GROUP_ONLY_COMMANDS = new Set([
+  '!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink',
+  '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!verdad', '!reto',
+]);
 let greetingTimer = null;
 const videoDownloadSemaphore = createSemaphore(10);
 let activeAudioDownload = false;
@@ -1066,6 +1071,12 @@ async function confirmGroupAction(message, sock, reply, isGroup, body, cancel = 
   return reply(result.message);
 }
 
+function isBotParticipant(participant, sock) {
+  const botIds = [sock?.user?.id, sock?.user?.lid, sock?.user?.jid].filter(Boolean).map(normalizeJid);
+  return [participant?.id, participant?.jid, participant?.lid, participant?.phoneNumber]
+    .filter(Boolean).map(normalizeJid).some((id) => botIds.includes(id));
+}
+
 async function game(message, sock, reply, body, cmd) {
   const jid = message.key.remoteJid;
   if ((cmd === '!verdad' || cmd === '!reto') && !jid?.endsWith('@g.us')) {
@@ -1077,9 +1088,10 @@ async function game(message, sock, reply, body, cmd) {
   if (cmd === '!reto') return reply(`*Reto:* ${pick(dares)}`);
   if (cmd === '!personalidad') return reply(`Tu personalidad es: *${pick(personalities)}*`);
   if (cmd === '!parejas' || cmd === '!ship') {
-    if (members.length < 2) return reply('Necesito al menos dos personas en el grupo.');
-    const a = pick(members);
-    const b = pick(members.filter((member) => member.id !== a.id));
+    const people = members.filter((member) => !isBotParticipant(member, sock));
+    if (people.length < 2) return reply('Necesito al menos dos personas en el grupo.');
+    const a = pick(people);
+    const b = pick(people.filter((member) => member.id !== a.id));
     const relation = pick(['amigos', 'novios']);
     return sock.sendMessage(jid, {
       text: `Pareja del día: ${mention(a.id)} + ${mention(b.id)}\nSon ${relation} con ${Math.floor(Math.random() * 101)}% de compatibilidad.`,
@@ -1088,7 +1100,7 @@ async function game(message, sock, reply, body, cmd) {
   }
   if (cmd === '!kiss' || cmd === '!slap') {
     const actor = message.key.participant || jid;
-    const choices = members.filter((member) => member.id !== actor);
+    const choices = members.filter((member) => member.id !== actor && !isBotParticipant(member, sock));
     const target = pick(choices.length ? choices : members);
     return sock.sendMessage(jid, {
       text: `${mention(actor)} ${cmd === '!kiss' ? 'le da un beso a' : 'le da una palmada amistosa a'} ${mention(target.id)}.`,
@@ -1191,8 +1203,8 @@ async function handler(message, sock, reply, isGroup, body) {
     return reply(groupBingo.join(groupJid, userJid, numbers).message);
   }
   if (cmd === '!car') return carGame(message, sock, reply, body, isGroup);
-  if (cmd === '!ajustesgrupo' && !isGroup) return reply('!ajustesgrupo solo funciona dentro de un grupo.');
-  if (isGroup && ['!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink'].includes(cmd)) return groupCommand(message, sock, reply, body, cmd);
+  if (!isGroup && GROUP_ONLY_COMMANDS.has(cmd)) return reply(`${cmd} solo funciona dentro de un grupo.`);
+  if (['!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink'].includes(cmd)) return groupCommand(message, sock, reply, body, cmd);
   if (cmd === '!perfil') return profileCommand(message, sock, reply, body, cmd);
   if (['!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!aventura', '!trabajar', '!inventario'].includes(cmd)) return game(message, sock, reply, body, cmd);
   if (cmd === '!dcg') {
@@ -1274,12 +1286,10 @@ async function onMessage(message, sock) {
   }
   const state = data.chat[jid];
   if (!state?.antilink || !message.message) return;
-  if (!/https?:\/\//i.test(body)) return;
-  const now = Date.now();
-  pruneExpiredTimestampMap(lastLinkWarning, now, LINK_WARNING_COOLDOWN_MS);
-  if (now - (lastLinkWarning.get(jid) || 0) < LINK_WARNING_COOLDOWN_MS) return;
-  lastLinkWarning.set(jid, now);
+  if (message.key.fromMe || !LINK_PATTERN.test(body)) return;
   const metadata = await groupMetadata(sock, jid);
+  if (isGroupAdmin(metadata, message)) return;
+  // Se borra cada enlace; el enfriamiento solo evita repetir el aviso.
   if (shouldDeleteLinkedMessage(metadata, message, sock)) {
     try {
       await sock.sendMessage(jid, { delete: message.key });
@@ -1288,6 +1298,10 @@ async function onMessage(message, sock) {
       logger.warn(`!antilink no pudo eliminar el mensaje en ${jid}: ${error?.message || error}`);
     }
   }
+  const now = Date.now();
+  pruneExpiredTimestampMap(lastLinkWarning, now, LINK_WARNING_COOLDOWN_MS);
+  if (now - (lastLinkWarning.get(jid) || 0) < LINK_WARNING_COOLDOWN_MS) return;
+  lastLinkWarning.set(jid, now);
   try { await sock.sendMessage(jid, { text: 'Aviso: los enlaces están restringidos en este grupo. Para eliminar mensajes, el bot debe ser administrador.' }, { quoted: message }); } catch {}
 }
 

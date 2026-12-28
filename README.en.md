@@ -345,7 +345,7 @@ again. Without an interactive terminal, it uses 365 days by default; set
 ### Stop the bot
 
 Press `CTRL` + `C` to update and reconnect the bot without closing Termux.
-At the validity prompt, enter 1–1000 to change the term, press Enter to keep
+At the validity prompt, enter 1–2000 to change the term, press Enter to keep
 the current expiration, or type `salir` to stop without reconnecting.
 
 If Android closed Termux and the bot keeps replying even though you can't

@@ -98,7 +98,7 @@ ask_restart_session_days() {
   [ "$IS_TERMUX" = 1 ] && [ -t 0 ] || { echo "No hay terminal interactiva; conservaré la vigencia actual."; return 0; }
   local answer
   while true; do
-    printf "\n¿Quieres cambiar la vigencia? Escribe 1–1000 días, Enter para mantener la fecha actual, o 'salir' para detener el bot: "
+    printf "\n¿Quieres cambiar la vigencia? Escribe 1–2000 días, Enter para mantener la fecha actual, o 'salir' para detener el bot: "
     if ! IFS= read -r answer; then answer=""; fi
     case "$answer" in
       ""|m|M|mantener|Mantener|MANTENER)
@@ -109,17 +109,17 @@ ask_restart_session_days() {
         echo "Se detendrá el bot sin volver a conectarlo."
         return 0 ;;
       *[!0-9]*)
-        echo "Escribe un número entero entre 1 y 1000, o presiona Enter para mantener." ;;
+        echo "Escribe un número entero entre 1 y 2000, o presiona Enter para mantener." ;;
       *)
         if BOT_SESSION_RESTART_DAYS="$answer" node -e '
           const days = Number(process.env.BOT_SESSION_RESTART_DAYS);
-          if (!Number.isSafeInteger(days) || days < 1 || days > 1000) process.exit(1);
+          if (!Number.isSafeInteger(days) || days < 1 || days > 2000) process.exit(1);
           require("./config/sessionLicense").setSessionDays(days);
         '; then
           echo "Nueva vigencia guardada: $answer días desde que WhatsApp vuelva a conectarse."
           return 0
         fi
-        echo "El plazo debe ser un número entero entre 1 y 1000. Inténtalo otra vez." ;;
+        echo "El plazo debe ser un número entero entre 1 y 2000. Inténtalo otra vez." ;;
     esac
   done
 }

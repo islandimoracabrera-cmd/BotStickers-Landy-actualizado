@@ -249,6 +249,13 @@ function askSessionDuration() {
 }
 
 const sentIds = new Set();
+// WhatsApp pide de nuevo un mensaje cuando no pudo descifrarlo ("Esperando mensaje").
+const sentMessages = new Map();
+function rememberContent(sent) {
+  if (!sent?.key?.id || !sent.message) return;
+  sentMessages.set(sent.key.id, sent.message);
+  if (sentMessages.size > 200) sentMessages.delete(sentMessages.keys().next().value);
+}
 function rememberSent(id) {
   if (!id) return;
   sentIds.add(id);
@@ -260,11 +267,13 @@ function trackSentMessages(s) {
   s.sendMessage = async (jid, content, options) => {
     const sent = await sendMessage(jid, content, options);
     rememberSent(sent?.key?.id);
+    rememberContent(sent);
     return sent;
   };
   const relayMessage = s.relayMessage.bind(s);
   s.relayMessage = async (jid, msg, options) => {
     rememberSent(options?.messageId);
+    rememberContent({ key: { id: options?.messageId }, message: msg });
     const id = await relayMessage(jid, msg, options);
     rememberSent(id);
     return id;
@@ -592,7 +601,7 @@ async function connectToWhatsApp() {
       keepAliveIntervalMs: 10000,
       markOnlineOnConnect: false,
       syncFullHistory: false,
-      getMessage: async () => undefined,
+      getMessage: async (key) => sentMessages.get(key?.id),
       cachedGroupMetadata,
     });
     installSendLimiter(currentSock, {

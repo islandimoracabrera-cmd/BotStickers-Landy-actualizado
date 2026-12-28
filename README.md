@@ -468,7 +468,7 @@ generar el código, es distinto del número de la cuenta del bot.
 ### Detener el bot
 
 Presiona `CTRL` + `C` para actualizar y volver a conectar el bot sin cerrar
-Termux. Cuando pregunte por la vigencia, escribe 1–1000 para cambiarla, presiona
+Termux. Cuando pregunte por la vigencia, escribe 1–2000 para cambiarla, presiona
 Enter para mantenerla o escribe `salir` para detener el bot sin reconectarlo.
 
 Para detener solo una instancia, vuelve a su sesión de Termux, presiona `Ctrl+C`
@@ -501,7 +501,7 @@ iniciar para evitar dos conexiones con la misma sesión.
 El bot se actualiza solo al iniciarlo con `bash start.sh` o `npm start`. En
 Termux, al pulsar Ctrl+C también detiene el proceso, busca cambios en GitHub y
 los instala (solo avance rápido, sin sobrescribir tus cambios). Después
-pregunta si quieres cambiar la vigencia: escribe un número entero de 1 a 1000
+pregunta si quieres cambiar la vigencia: escribe un número entero de 1 a 2000
 para contar ese plazo desde que WhatsApp vuelva a conectarse, presiona Enter
 para conservar la fecha actual, o escribe `salir` para detenerlo. Luego reinicia el bot dentro del
 mismo Termux y reconecta la sesión guardada; no hace falta volver a vincular la

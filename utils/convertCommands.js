@@ -92,12 +92,12 @@ async function convertReplyToMp3(message, sock, reply) {
   try {
     await downloadMedia(media.content, media.type, input);
     await runFfmpeg(['-hide_banner', '-loglevel', 'error', '-y', '-i', input, '-vn', '-map', '0:a:0', '-c:a', 'libmp3lame', '-b:a', '128k', '-id3v2_version', '3', output]);
-    await sock.sendMessage(message.key.remoteJid, { audio: await fs.readFile(output), mimetype: 'audio/mpeg', ptt: false }, { quoted: message });
+    await sock.sendMessage(message.key.remoteJid, { audio: await fsp.readFile(output), mimetype: 'audio/mpeg', ptt: false }, { quoted: message });
   } catch (err) {
     return reply(`No se pudo extraer el audio: ${err.message}`);
   } finally {
-    await fs.unlink(input).catch(() => {});
-    await fs.unlink(output).catch(() => {});
+    await fsp.unlink(input).catch(() => {});
+    await fsp.unlink(output).catch(() => {});
   }
 }
 
