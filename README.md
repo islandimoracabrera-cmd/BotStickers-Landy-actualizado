@@ -500,7 +500,8 @@ iniciar para evitar dos conexiones con la misma sesión.
 
 El bot se actualiza solo al iniciarlo con `bash start.sh` o `npm start`. En
 Termux, al pulsar Ctrl+C también detiene el proceso, busca cambios en GitHub y
-los instala (solo avance rápido, sin sobrescribir tus cambios). Después
+los instala (solo avance rápido, sin sobrescribir tus cambios). La terminal
+indica si hubo una actualización nueva y muestra la lista de cambios. Después
 pregunta si quieres cambiar la vigencia: escribe un número entero de 1 a 2000
 para contar ese plazo desde que WhatsApp vuelva a conectarse, presiona Enter
 para conservar la fecha actual, o escribe `salir` para detenerlo. Luego reinicia el bot dentro del

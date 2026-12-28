@@ -71,7 +71,7 @@ update_bot() {
   }
   old_head=$(git rev-parse HEAD 2>/dev/null) || return 1
   if [ "$(git rev-list --count 'HEAD..@{u}' 2>/dev/null)" = 0 ]; then
-    echo "El bot está actualizado."
+    echo "No hay actualizaciones nuevas: ya tienes la última versión."
     return 0
   fi
   # npm reescribe package-lock.json solo; eso no debe bloquear la actualización.
@@ -87,7 +87,17 @@ update_bot() {
     echo "Instalando dependencias nuevas..."
     npm install --omit=dev --no-audit --no-fund || echo "No se pudieron instalar las dependencias. Revisa tu internet."
   fi
-  echo "Bot actualizado."
+  local total news
+  total=$(git rev-list --count --no-merges "$old_head..$new_head")
+  news=$(git log --no-merges --format='  - %s' -n 15 "$old_head..$new_head")
+  [ "$total" -gt 15 ] && news="$news
+  ... y $((total - 15)) cambios más."
+  # Se guarda para volver a mostrarlo después de limpiar la pantalla.
+  export BOT_UPDATE_SUMMARY="✅ Se instaló una actualización nueva. Novedades:
+$news"
+  echo ""
+  echo "$BOT_UPDATE_SUMMARY"
+  echo ""
   return 0
 }
 update_after_interrupt() {
@@ -261,6 +271,11 @@ command -v termux-wake-lock >/dev/null && termux-wake-lock
 export FFMPEG_MAX_CONCURRENT="${FFMPEG_MAX_CONCURRENT:-3}"
 
 [ -t 1 ] && { clear 2>/dev/null || printf '\033c'; }
+if [ -n "$BOT_UPDATE_SUMMARY" ]; then
+  echo "$BOT_UPDATE_SUMMARY"
+  echo ""
+  unset BOT_UPDATE_SUMMARY
+fi
 
 while true; do
   if [ "$STOP_REQUESTED" -eq 1 ]; then
