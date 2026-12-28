@@ -1,6 +1,7 @@
 'use strict';
 
 const { notifyGroupFinish } = require('./groupFinish');
+const { hasPriority } = require('./ffmpegQueue');
 
 const QUESTIONS = [
   { question: '¿Cuál es el planeta más grande del sistema solar?', options: ['Marte', 'Júpiter', 'Venus', 'Mercurio'], answer: 1 },
@@ -71,7 +72,7 @@ function createGroupQuizService(options = {}) {
     }
     const nextAt = cooldowns.get(groupJid) || 0;
     const waitMs = nextAt - now();
-    if (waitMs > 0) {
+    if (waitMs > 0 && !hasPriority()) {
       const minutes = Math.ceil(waitMs / 60000);
       return { ok: false, message: `Este grupo podrá iniciar otra trivia en aproximadamente ${minutes} minuto${minutes === 1 ? '' : 's'}.` };
     }

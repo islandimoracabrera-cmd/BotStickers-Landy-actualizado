@@ -1,6 +1,6 @@
 const fs = require('fs');
 const { execFile } = require('child_process');
-const { execFfmpeg } = require('../utils/ffmpegQueue');
+const { execFfmpeg, hasPriority } = require('../utils/ffmpegQueue');
 const ffmpegPath = require('../utils/ffmpegBin').resolveFfmpegPath();
 const { downloadContentFromMessage } = require('../utils/baileys');
 const { sendReaction, filepathTemp, getMessageContent, unwrapMessage } = require('../utils/common');
@@ -211,7 +211,7 @@ module.exports = {
     const size = Number(source.media.fileLength) || 0;
     if (size > maxBytes) return reply(`El video es demasiado grande (máx. ${maxBytes / 1048576} MB).`);
 
-    if (queue.pending >= MAX_QUEUE) return reply('Hay muchos videos en proceso, intenta en un momento.');
+    if (queue.pending >= MAX_QUEUE && !hasPriority()) return reply('Hay muchos videos en proceso, intenta en un momento.');
 
 
     const inputPath  = filepathTemp('cuadrado_in', '.mp4');

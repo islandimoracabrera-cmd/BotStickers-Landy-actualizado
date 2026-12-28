@@ -1,6 +1,7 @@
 'use strict';
 
 const { notifyGroupFinish } = require('./groupFinish');
+const { hasPriority } = require('./ffmpegQueue');
 
 const RIDDLES = [
   { prompt: 'Tengo agujas y no sé coser. ¿Qué soy?', answers: ['reloj'], hints: ['Mido el paso del tiempo.', 'Puedo estar en la pared o en tu muñeca.'] },
@@ -87,7 +88,7 @@ function createGroupRiddleService(options = {}) {
       if (expiresAt <= now()) cooldowns.delete(jid);
     }
     const nextAt = cooldowns.get(groupJid) || 0;
-    if (nextAt > now()) {
+    if (nextAt > now() && !hasPriority()) {
       const minutes = Math.ceil((nextAt - now()) / 60000);
       return { ok: false, message: `Este grupo podrá jugar otro acertijo en aproximadamente ${minutes} minuto${minutes === 1 ? '' : 's'}.` };
     }

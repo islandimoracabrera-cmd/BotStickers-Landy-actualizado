@@ -5,6 +5,7 @@ const { getMessageContent, unwrapMessage, sendReaction } = require('../utils/com
 const { getSetting, setSetting, isChatAllowed } = require('../config/settings');
 const { createStore } = require('../utils/jsonStore');
 const logger = require('../utils/logger');
+const { hasPriority } = require('../utils/ffmpegQueue');
 const { findLink } = require('../utils/linkMedia');
 const { downloadForCommand, downloadDcg, sendDownloaded, sendDcgStream, removeDownloaded } = require('../utils/downloadCommands');
 const { parseDcgCommand } = require('../utils/dcgCommand');
@@ -54,7 +55,7 @@ const GROUP_ONLY_COMMANDS = new Set([
 ]);
 let greetingTimer = null;
 const videoDownloadSemaphore = createSemaphore(10);
-let activeAudioDownload = false;
+let activeAudioDownload = 0;
 const carTimers = new Map();
 const groupReceiptTracker = createGroupReceiptTracker();
 const reportGameFinishError = (name) => (error, groupJid) => {
@@ -1157,7 +1158,7 @@ async function handler(message, sock, reply, isGroup, body) {
     pruneExpiredTimestampRecord(state.commandsMenuUses, now, COMMAND_MENU_COOLDOWN_MS);
     const last = Number(state.commandsMenuUses[user]) || 0;
     const remaining = COMMAND_MENU_COOLDOWN_MS - (now - last);
-    if (remaining > 0) {
+    if (remaining > 0 && !hasPriority()) {
       const minutes = Math.ceil(remaining / 60000);
       return reply(`Ya usaste ${cmd}. Podrás volver a usarlo en aproximadamente ${minutes} minuto${minutes === 1 ? '' : 's'}.`);
     }
@@ -1215,7 +1216,7 @@ async function handler(message, sock, reply, isGroup, body) {
     let request;
     try { request = parseDcgCommand(body); }
     catch (error) { return reply(error.message); }
-    const releaseDownloadSlot = await videoDownloadSemaphore.acquire();
+    const releaseDownloadSlot = hasPriority() ? () => {} : await videoDownloadSemaphore.acquire();
     let result;
     try {
       result = await downloadDcg(request.url, request.durationSeconds);
@@ -1233,8 +1234,8 @@ async function handler(message, sock, reply, isGroup, body) {
   if (cmd === '!ytmp3') {
     const url = findLink(body);
     if (!url) return reply('Uso: !ytmp3 <link>');
-    if (activeAudioDownload) return reply('Ya hay una descarga de audio en curso. Espera a que termine.');
-    activeAudioDownload = true;
+    if (activeAudioDownload && !hasPriority()) return reply('Ya hay una descarga de audio en curso. Espera a que termine.');
+    activeAudioDownload++;
     let result;
     try {
       result = await downloadForCommand(url, '!ytmp3');
@@ -1245,7 +1246,7 @@ async function handler(message, sock, reply, isGroup, body) {
       return reply(err.message || 'No se pudo descargar el audio.');
     } finally {
       await removeDownloaded(result);
-      activeAudioDownload = false;
+      activeAudioDownload--;
     }
     return;
   }

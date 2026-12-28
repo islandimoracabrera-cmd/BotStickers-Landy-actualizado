@@ -329,7 +329,8 @@ async function handleMessage(message, options = {}) {
 
   const isGroup = chatId.endsWith('@g.us');
   const reactionOnly = isReactionOnlyCommand(cmd);
-  if (reactionOnly) await acknowledgeReactionOnlyCommand(sock, message, cmd);
+  const asOwner = (fn) => (owner ? runWithPriority(fn) : fn());
+  if (reactionOnly) await asOwner(() => acknowledgeReactionOnlyCommand(sock, message, cmd));
   let loading = null;
   const reply = async (txt) => {
     if (loading) return loading.reply(txt);
@@ -360,20 +361,20 @@ async function handleMessage(message, options = {}) {
 
   try {
     const run = () => plugin.handler(message, sock, reply, isGroup, commandBody);
-    if (!reactionOnly && cmd !== '!bh') loading = createLoadingController(message, sock);
+    if (!reactionOnly && cmd !== '!bh') loading = asOwner(() => createLoadingController(message, sock));
     try {
-      await (owner ? runWithPriority(run) : run());
+      await asOwner(run);
       if (cmd !== '!bh') {
         try { actionHistory.record({ command: cmd, sender: senderId, chat: chatId, account: MANAGED_ACCOUNT_ID || 'principal', status: 'completed' }); }
         catch (error) { logger.warn(`No se pudo guardar el historial del comando ${cmd}: ${error?.message || error}`); }
       }
-      if (loading) await loading.finish(true);
+      if (loading) await asOwner(() => loading.finish(true));
     } catch (e) {
       if (cmd !== '!bh') {
         try { actionHistory.record({ command: cmd, sender: senderId, chat: chatId, account: MANAGED_ACCOUNT_ID || 'principal', status: 'failed' }); }
         catch (error) { logger.warn(`No se pudo guardar el historial del comando ${cmd}: ${error?.message || error}`); }
       }
-      if (loading) await loading.finish(false);
+      if (loading) await asOwner(() => loading.finish(false));
       throw e;
     }
   } catch (e) {

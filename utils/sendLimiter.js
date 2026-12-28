@@ -122,11 +122,11 @@ function schedule(kind, fn) {
   if (kind === 'reaction' && !urgent && lanes.general.queue.length >= DROP_REACTIONS_AT) {
     return Promise.resolve(undefined);
   }
+  // El dueño no tiene pausas ni tope por minuto: su envío sale de inmediato.
+  if (urgent) return Promise.resolve().then(fn);
   const lane = kind === 'sticker' ? lanes.sticker : lanes.general;
   return new Promise((resolve, reject) => {
-    const job = { fn, resolve, reject, urgent };
-    const i = urgent ? lane.queue.findIndex((j) => !j.urgent) : -1;
-    lane.queue.splice(i < 0 ? lane.queue.length : i, 0, job);
+    lane.queue.push({ fn, resolve, reject });
     if (lane.queue.length % 10 === 0) {
       logger.info(`[sendLimiter] ${lane.queue.length} envíos en espera (${kind === 'sticker' ? 'stickers' : 'mensajes'}).`);
     }

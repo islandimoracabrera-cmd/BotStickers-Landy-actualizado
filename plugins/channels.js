@@ -4,6 +4,7 @@ const path = require('node:path');
 const { downloadContentFromMessage } = require('../utils/baileys');
 const { getMessageContent, unwrapMessage } = require('../utils/common');
 const { isOwnerMessage } = require('../config/owner');
+const { hasPriority } = require('../utils/ffmpegQueue');
 const { createWhatsAppChannelStore, COOLDOWN_MS } = require('../utils/whatsappChannelStore');
 
 const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
@@ -276,11 +277,11 @@ function createChannelsPlugin(options = {}) {
     if (!channel) return reply('No hay un canal activo. El dueño debe registrar uno con !registrarcanal y seleccionarlo con !activarcanal <número>.');
     const sender = String(message?.key?.participantPn || message?.key?.participantAlt || message?.key?.participant || chat).replace(/:\d+@/, '@');
     const remaining = channelStore.remainingMs(sender, now());
-    if (remaining > 0) {
+    if (remaining > 0 && !hasPriority()) {
       const hours = Math.ceil(remaining / (60 * 60 * 1000));
       return reply(`Ya publicaste durante las últimas 24 horas. Podrás volver a usar !cn en aproximadamente ${hours} hora(s).`);
     }
-    if (inFlightSenders.has(sender)) return reply('Ya hay una publicación tuya en curso. Espera a que termine.');
+    if (inFlightSenders.has(sender) && !hasPriority()) return reply('Ya hay una publicación tuya en curso. Espera a que termine.');
     inFlightSenders.add(sender);
     let archived;
     try {
@@ -316,7 +317,7 @@ function createChannelsPlugin(options = {}) {
         mediaBuffer,
         mediaExt,
       });
-      const reservation = channelStore.reserveSender(sender, now());
+      const reservation = hasPriority() ? { ok: true } : channelStore.reserveSender(sender, now());
       if (!reservation.ok) {
         channelStore.finishPublication(archived.id, { ok: false, error: 'El remitente ya alcanzó el límite de 24 horas.' });
         const hours = Math.ceil(reservation.remainingMs / (60 * 60 * 1000));

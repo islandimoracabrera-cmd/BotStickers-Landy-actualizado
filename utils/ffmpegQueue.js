@@ -64,7 +64,7 @@ function acquire(waitTimeoutMs = QUEUE_WAIT_TIMEOUT_MS) {
     };
     entry.grant = grant;
     if (state.active < MAX_CONCURRENT) return grant();
-    if (state.waiting.length >= MAX_WAITING) return reject(new FfmpegBusyError());
+    if (!entry.urgent && state.waiting.length >= MAX_WAITING) return reject(new FfmpegBusyError());
     if (entry.urgent) {
       const i = state.waiting.findIndex((w) => !w.urgent);
       state.waiting.splice(i < 0 ? state.waiting.length : i, 0, entry);
@@ -73,7 +73,7 @@ function acquire(waitTimeoutMs = QUEUE_WAIT_TIMEOUT_MS) {
     if (state.waiting.length % 5 === 0) {
       logger.info(`[ffmpegQueue] ${state.waiting.length} trabajos en espera (${state.active} activos).`);
     }
-    if (Number.isFinite(waitTimeoutMs) && waitTimeoutMs > 0) {
+    if (!entry.urgent && Number.isFinite(waitTimeoutMs) && waitTimeoutMs > 0) {
       entry.timer = setTimeout(() => {
         const index = state.waiting.indexOf(entry);
         if (index < 0 || entry.granted) return;
