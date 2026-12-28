@@ -38,6 +38,16 @@ function platformForUrl(value) {
   return 'Video';
 }
 
+// Canal de YouTube, con o sin pestaña (/videos, /shorts, etc.).
+const YOUTUBE_CHANNEL_PATH = /^(\/@[^/]+|\/(?:channel|c|user)\/[^/]+)(?:\/(?:featured|videos|shorts|streams|releases|playlists|community|posts|about))?$/i;
+
+function youTubeChannelRoot(value) {
+  if (!isYouTubeUrl(value)) return value;
+  const url = new URL(value);
+  const root = url.pathname.replace(/\/+$/, '').match(YOUTUBE_CHANNEL_PATH)?.[1];
+  return root ? `${url.origin}${root}` : value;
+}
+
 function isProfileUrl(value) {
   let url;
   try { url = new URL(value); } catch { return false; }
@@ -45,7 +55,7 @@ function isProfileUrl(value) {
   const segments = path.split('/').filter(Boolean);
   if (isTikTokUrl(value)) return /^\/@[\w.-]+$/i.test(path);
   if (isYouTubeUrl(value)) {
-    return /^\/@[\w.-]+$/i.test(path) || /^\/(?:channel|c|user)\/[^/]+$/i.test(path);
+    return YOUTUBE_CHANNEL_PATH.test(path);
   }
   if (isXUrl(value)) {
     if (/\/status\/\d+(?:\/|$)/i.test(path) || /^\/(?:i|intent|search|explore|home|notifications|messages|settings|hashtag|compose)(?:\/|$)/i.test(path)) return false;
@@ -139,6 +149,27 @@ function numberValue(value) {
   if (!Number.isFinite(base)) return null;
   const multiplier = { k: 1e3, m: 1e6, b: 1e9 }[String(compact[2] || '').toLowerCase()] || 1;
   return Math.round(base * multiplier);
+}
+
+// Cifras como "1.2K subscribers", "12 mil suscriptores" o "3,4 M de vistas".
+function countFromText(value) {
+  const match = textFromValue(value).match(/(\d(?:[\d.,]|\s(?=\d{3}\b))*)\s*(mil\s+millones|mil\s+M\b|millones|millón|mil\b|[KMB]\b)?/i);
+  if (!match) return null;
+  const unit = String(match[2] || '').toLowerCase().replace(/\s+/g, ' ');
+  const suffix = !unit ? '' : unit === 'mil' || unit === 'k' ? 'K'
+    : unit === 'mil m' || unit === 'mil millones' || unit === 'b' ? 'B' : 'M';
+  return numberValue(`${match[1].replace(/[.,]+$/, '')}${suffix}`);
+}
+
+// Cabecera nueva de YouTube: las cifras vienen como textos sueltos.
+function findHeaderText(value, pattern) {
+  if (!value || typeof value !== 'object') return null;
+  for (const [key, nested] of Object.entries(value)) {
+    if ((key === 'content' || key === 'simpleText') && typeof nested === 'string' && pattern.test(nested)) return nested;
+    const found = findHeaderText(nested, pattern);
+    if (found) return found;
+  }
+  return null;
 }
 
 function textFromValue(value) {
@@ -408,12 +439,20 @@ function parseYouTubePageMetadata(html, sourceUrl, profileLink = isProfileUrl(so
   const channelUrl = metadata.vanityChannelUrl || metadata.canonicalBaseUrl
     || (metadata.externalId ? `/channel/${metadata.externalId}` : null);
   const canonicalChannelUrl = channelUrl ? new URL(channelUrl, 'https://www.youtube.com').href : (profileLink ? sourceUrl : null);
-  const subscriberText = findFirstDeepValue(initialData, ['subscriberCountText']);
-  const subscribers = numberValue(textFromValue(subscriberText).match(/[\d.,]+\s*[KMB]?/i)?.[0]);
-  const videoCountText = findFirstDeepValue(initialData, ['videosCountText', 'videoCountText']);
-  const videoCount = numberValue(textFromValue(videoCountText).match(/[\d.,]+\s*[KMB]?/i)?.[0]);
-  const channelViewText = findFirstDeepValue(initialData, ['viewCountText']);
-  const channelViews = numberValue(textFromValue(channelViewText).match(/[\d.,]+\s*[KMB]?/i)?.[0]);
+  // Solo cabecera y "Acerca de": el resto de la página repite estas claves
+  // para videos, listas y canales recomendados.
+  const header = initialData?.header;
+  const about = findFirstDeepValue(initialData, ['aboutChannelViewModel', 'channelAboutFullMetadataRenderer']);
+  const subscriberText = findFirstDeepValue(header, ['subscriberCountText'])
+    || about?.subscriberCountText
+    || findHeaderText(header, /\d.*(?:subscribers?|suscriptor(?:es)?)$/i)
+    || (profileLink ? null : findFirstDeepValue(initialData, ['subscriberCountText']));
+  const subscribers = countFromText(subscriberText);
+  const videoCount = profileLink ? countFromText(about?.videoCountText
+    || findFirstDeepValue(header, ['videosCountText', 'videoCountText'])
+    || findHeaderText(header, /\d.*v[ií]deos?$/i)) : null;
+  const channelViews = profileLink ? countFromText(about?.viewCountText
+    || findFirstDeepValue(header, ['viewCountText'])) : null;
   const channelDescription = metadata.description || findFirstDeepValue(initialData, ['channelAboutFullMetadataRenderer'])?.description?.simpleText;
 
   if (profileLink || channelName || subscriberText) {
@@ -450,6 +489,7 @@ module.exports = {
   isPinterestUrl,
   platformForUrl,
   isProfileUrl,
+  youTubeChannelRoot,
   decodeHtmlEntities,
   parsePublicPageMetadata,
   parseYouTubePageMetadata,

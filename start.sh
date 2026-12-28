@@ -52,36 +52,47 @@ STOP_AFTER_INTERRUPT=0
 handle_stop_signal() {
   STOP_REQUESTED=1
 }
+# Descarga la última versión de GitHub. Nunca sobrescribe cambios propios:
+# si chocan con la actualización, git se niega y se conserva lo instalado.
+BOT_UPDATED=0
+update_bot() {
+  BOT_UPDATED=0
+  [ -d .git ] || { echo "No puedo actualizar: esta carpeta no se instaló con git clone."; return 1; }
+  command -v git >/dev/null || { echo "Falta Git. Instálalo con: pkg install git"; return 1; }
+  local old_head new_head
+  local git_net=(git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15)
+  local limit=()
+  command -v timeout >/dev/null && limit=(timeout 45s)
+
+  echo "Buscando actualizaciones en GitHub..."
+  GIT_TERMINAL_PROMPT=0 "${limit[@]}" "${git_net[@]}" fetch -q || {
+    echo "No se pudo conectar con GitHub. Sigo con la versión instalada."
+    return 1
+  }
+  old_head=$(git rev-parse HEAD 2>/dev/null) || return 1
+  if [ "$(git rev-list --count 'HEAD..@{u}' 2>/dev/null)" = 0 ]; then
+    echo "El bot está actualizado."
+    return 0
+  fi
+  # npm reescribe package-lock.json solo; eso no debe bloquear la actualización.
+  git checkout -q -- package-lock.json 2>/dev/null
+  if ! git merge --ff-only -q '@{u}'; then
+    echo "No se pudo actualizar porque hay cambios locales en los archivos de arriba."
+    echo "Para guardarlos aparte y actualizar: git stash -u && git pull --ff-only"
+    return 1
+  fi
+  new_head=$(git rev-parse HEAD)
+  BOT_UPDATED=1
+  if ! git diff --quiet "$old_head" "$new_head" -- package.json package-lock.json; then
+    echo "Instalando dependencias nuevas..."
+    npm install --omit=dev --no-audit --no-fund || echo "No se pudieron instalar las dependencias. Revisa tu internet."
+  fi
+  echo "Bot actualizado."
+  return 0
+}
 update_after_interrupt() {
   [ "$IS_TERMUX" = 1 ] || { echo "Bot detenido. La actualización automática al salir solo está habilitada en Termux."; return 1; }
-  [ -d .git ] || { echo "No encontré el repositorio Git; reiniciaré la versión instalada, sin actualizar."; return 1; }
-  command -v git >/dev/null || { echo "Falta Git; reiniciaré la versión instalada, sin actualizar. Instala con: pkg install git"; return 1; }
-  if ! git diff --quiet || ! git diff --cached --quiet; then
-    echo "Hay cambios locales sin guardar; no actualizaré para no sobrescribirlos. Reiniciaré la versión instalada."
-    return 1
-  fi
-
-  local old_head new_head pull_status
-  old_head=$(git rev-parse HEAD 2>/dev/null) || old_head=""
-  echo "Buscando y actualizando el bot desde GitHub antes de reiniciarlo..."
-  if command -v timeout >/dev/null; then
-    timeout 45s env GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 pull --ff-only -q
-  else
-    GIT_TERMINAL_PROMPT=0 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 pull --ff-only -q
-  fi
-  pull_status=$?
-  if [ "$pull_status" -ne 0 ]; then
-    echo "No se pudo actualizar desde GitHub (sin conexión, cambios divergentes o tiempo agotado). Reiniciaré la versión instalada; puedes revisar luego con git pull --ff-only."
-    return 1
-  fi
-
-  new_head=$(git rev-parse HEAD 2>/dev/null) || new_head=""
-  if [ -n "$old_head" ] && [ -n "$new_head" ] && [ "$old_head" != "$new_head" ] && ! git diff --quiet "$old_head" "$new_head" -- package.json package-lock.json; then
-    echo "Se actualizaron dependencias del proyecto; instalándolas..."
-    npm install --omit=dev --no-audit --no-fund || { echo "El código se actualizó, pero falló la instalación de dependencias; intentaré reiniciar el bot."; return 1; }
-  fi
-  echo "Revisión de GitHub terminada; el bot ya está actualizado."
-  return 0
+  update_bot
 }
 ask_restart_session_days() {
   [ "$IS_TERMUX" = 1 ] && [ -t 0 ] || { echo "No hay terminal interactiva; conservaré la vigencia actual."; return 0; }
@@ -186,49 +197,11 @@ if ! ffmpeg -version >/dev/null 2>&1; then
   exit 1
 fi
 
-check_update() {
-  [ -n "$BOT_NO_UPDATE_CHECK" ] && return
-  [ -d .git ] && command -v git >/dev/null && [ -t 0 ] || return
-  echo "Buscando actualizaciones..."
-  if command -v timeout >/dev/null; then
-    timeout 20 git fetch -q origin 2>/dev/null || { echo "No se pudo revisar si hay actualizaciones."; return; }
-  else
-    git fetch -q origin 2>/dev/null || { echo "No se pudo revisar si hay actualizaciones."; return; }
-  fi
-  local upstream behind answer old_head
-  upstream=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) || return
-  behind=$(git rev-list --count "HEAD..$upstream" 2>/dev/null)
-  if [ "${behind:-0}" -eq 0 ]; then
-    echo "El bot está actualizado."
-    return
-  fi
-  echo ""
-  echo "Hay una actualización del bot ($behind cambios):"
-  git log --format='  - %s' -n 10 "HEAD..$upstream"
-  while true; do
-    printf "¿Quieres actualizar ahora? Escribe si o no y presiona Enter: "
-    read -r answer || answer=no
-    case "$answer" in
-      s|S|si|Si|SI|sí|Sí|SÍ) break ;;
-      n|N|no|No|NO)
-        echo "No se actualizó. Te lo vuelvo a preguntar la próxima vez que inicies el bot."
-        return ;;
-      *) echo "Escribe si o no." ;;
-    esac
-  done
-  old_head=$(git rev-parse HEAD)
-  if ! git pull --ff-only -q; then
-    echo "No se pudo actualizar. Si cambiaste archivos del bot, guarda una copia y bórralos, o vuelve a instalarlo."
-    return
-  fi
-  if ! git diff --quiet "$old_head" HEAD -- package.json package-lock.json; then
-    echo "Instalando dependencias nuevas..."
-    npm install --omit=dev --no-audit --no-fund || echo "No se pudieron instalar las dependencias. Revisa tu internet."
-  fi
-  echo "Bot actualizado."
-  BOT_NO_UPDATE_CHECK=1 exec bash start.sh
-}
-check_update
+# Actualiza solo al iniciar (desactívalo con BOT_NO_UPDATE_CHECK=1).
+if [ -z "$BOT_NO_UPDATE_CHECK" ] && [ -t 0 ]; then
+  update_bot
+  [ "$BOT_UPDATED" = 1 ] && BOT_NO_UPDATE_CHECK=1 exec bash ./start.sh
+fi
 
 NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]')
 if [ "$NODE_MAJOR" -lt 20 ]; then
@@ -298,7 +271,7 @@ while true; do
       STOP_REQUESTED=0
       export BOT_NO_UPDATE_CHECK=1
       echo "Volviendo a iniciar el bot con la sesión guardada; Termux permanecerá abierto."
-      exec bash "$0"
+      exec bash ./start.sh
     fi
     break
   fi
@@ -312,7 +285,7 @@ while true; do
       STOP_REQUESTED=0
       export BOT_NO_UPDATE_CHECK=1
       echo "Volviendo a iniciar el bot con la sesión guardada; Termux permanecerá abierto."
-      exec bash "$0"
+      exec bash ./start.sh
     fi
     break
   fi
