@@ -270,12 +270,26 @@ command -v termux-wake-lock >/dev/null && termux-wake-lock
 
 export FFMPEG_MAX_CONCURRENT="${FFMPEG_MAX_CONCURRENT:-3}"
 
+# Crea el comando "actualizar-bot". Si ya apunta a otra copia del bot, se respeta.
+install_update_command() {
+  [ "$IS_TERMUX" = 1 ] && [ -d "$PREFIX/bin" ] || return 0
+  local command_file="$PREFIX/bin/actualizar-bot" target
+  if [ -f "$command_file" ]; then
+    target=$(sed -n 's/^# destino=//p' "$command_file")
+    [ -n "$target" ] && [ "$target" != "$HERE" ] && [ -f "$target/actualizar.sh" ] && return 0
+  fi
+  printf '#!%s/bin/bash\n# destino=%s\nexec bash %q\n' "$PREFIX" "$HERE" "$HERE/actualizar.sh" > "$command_file" &&
+    chmod +x "$command_file"
+}
+install_update_command
+
 [ -t 1 ] && { clear 2>/dev/null || printf '\033c'; }
 if [ -n "$BOT_UPDATE_SUMMARY" ]; then
   echo "$BOT_UPDATE_SUMMARY"
   echo ""
   unset BOT_UPDATE_SUMMARY
 fi
+[ "$IS_TERMUX" = 1 ] && [ -x "$PREFIX/bin/actualizar-bot" ] && echo "Para actualizar: presiona Ctrl+C o escribe actualizar-bot"
 
 while true; do
   if [ "$STOP_REQUESTED" -eq 1 ]; then

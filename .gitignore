@@ -4,6 +4,8 @@ config/owners.json
 qr.txt
 logs/
 tmp/
+temp/
+.landy-bot.lock*
 *.log
 *.zip
 *.mp4
