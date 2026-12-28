@@ -14,6 +14,7 @@ const {
   isXUrl,
   platformForUrl,
   isProfileUrl,
+  youTubeChannelRoot,
   decodeHtmlEntities,
   parsePublicPageMetadata,
   parseYouTubePageMetadata,
@@ -75,7 +76,21 @@ async function readPublicPage(url, options = {}) {
     await response?.body?.cancel().catch(() => {});
     throw Object.assign(new Error(`La página pública respondió HTTP ${response?.status || 0}.`), { status: response?.status || 0 });
   }
-  return readBodyTextLimited(response.body);
+  return { html: await readBodyTextLimited(response.body), finalUrl: response.url || url };
+}
+
+function isTikTokShortLink(value) {
+  if (!isTikTokUrl(value)) return false;
+  const { hostname, pathname } = new URL(value);
+  return /^(?:vm|vt)\./i.test(hostname) || /^\/t\//i.test(pathname);
+}
+
+// Un enlace corto puede apuntar a un perfil o a un video: se decide con el destino.
+function resolveShortLink(sourceUrl, finalUrl) {
+  if (!isTikTokShortLink(sourceUrl) || !isTikTokUrl(finalUrl)) return sourceUrl;
+  const target = new URL(finalUrl);
+  return /^\/@[\w.-]+(?:\/(?:video|photo)\/\d+)?\/?$/i.test(target.pathname)
+    ? `${target.origin}${target.pathname}` : sourceUrl;
 }
 
 function parseTikTokState(html) {
@@ -185,7 +200,7 @@ function parseTikTokPageMetadata(html, sourceUrl, profileLink = isProfileUrl(sou
 }
 
 async function extractTikTokPageMetadata(sourceUrl, profileLink, options = {}) {
-  const html = await readPublicPage(sourceUrl, options);
+  const { html } = await readPublicPage(sourceUrl, options);
   if (/couldn.t find this account|account not found|couldn.t find this video|video not found/i.test(html)) {
     throw Object.assign(new Error('TikTok no encontró ese contenido público.'), {
       code: profileLink ? 'PUBLIC_PROFILE_NOT_FOUND' : 'PUBLIC_VIDEO_NOT_FOUND',
@@ -330,16 +345,18 @@ async function extractPublicMetadata(value, options = {}) {
   try { url = new URL(String(value)); } catch {
     throw new Error('Escribe un enlace público válido.');
   }
-  const normalizedUrl = url.href;
+  let normalizedUrl = url.href;
   const allowed = (options.isAllowedLink || isAllowedLink)(normalizedUrl);
   if (!allowed) throw new Error('Ese sitio no está dentro de las plataformas públicas admitidas por el bot.');
   await (options.validateUrl || validatePublicDownloadUrl)(normalizedUrl);
 
-  const profileLink = isProfileUrl(normalizedUrl);
+  let profileLink = isProfileUrl(normalizedUrl);
   let pageInfo = null;
   let publicPageError = null;
   try {
-    const html = await readPublicPage(normalizedUrl, options);
+    const { html, finalUrl } = await readPublicPage(normalizedUrl, options);
+    normalizedUrl = resolveShortLink(normalizedUrl, finalUrl);
+    profileLink = isProfileUrl(normalizedUrl);
     if (isTikTokUrl(normalizedUrl)
         && /couldn.t find this account|account not found|couldn.t find this video|video not found/i.test(html)) {
       throw Object.assign(new Error('TikTok no encontró ese contenido público.'), {
@@ -358,7 +375,7 @@ async function extractPublicMetadata(value, options = {}) {
     '--ignore-config', '--no-cookies', '--no-warnings', '--no-progress',
     '--socket-timeout', '15', '--dump-single-json', '--skip-download', '--ignore-no-formats-error',
     ...(profileLink ? ['--flat-playlist', '--playlist-end', '1'] : ['--no-playlist']),
-    '--', normalizedUrl,
+    '--', profileLink ? youTubeChannelRoot(normalizedUrl) : normalizedUrl,
   ];
   let info = pageInfo;
   let metadataError = null;
@@ -367,7 +384,7 @@ async function extractPublicMetadata(value, options = {}) {
     proxy = await (options.startSafeEgressProxy || startSafeEgressProxy)();
     const stdout = await runMetadataCommand(
       proxyRunner(options.runner || execFile, proxy.url),
-      options.ytDlpPath || ytDlpPath,
+      options.ytDlpPath || ytDlpPath(),
       safeDownloaderArgs(args, proxy.url),
       options.timeoutMs || METADATA_TIMEOUT_MS,
     );

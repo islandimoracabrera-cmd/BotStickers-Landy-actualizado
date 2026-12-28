@@ -48,8 +48,8 @@ así que puedes abrirlos y leer lo que hacen.
   automáticamente desde los paquetes oficiales; fuera de Termux muestra el
   comando exacto si faltan.
 - Al arrancar, consulta GitHub para conocer la versión actual de WhatsApp
-  Web y comprobar si hay una versión nueva del bot. La actualización solo
-  se descarga después de que tú la aceptes.
+  Web y, si hay una versión nueva del bot en GitHub, la instala
+  automáticamente (desactívalo con `BOT_NO_UPDATE_CHECK=1`).
 - Si alguien usa `!s <link>`, el bot baja ese video del sitio del link
   (TikTok, Facebook, X, YouTube o Pinterest con yt-dlp; Instagram con instaloader). Solo
   baja videos públicos y no pide tu cuenta de ninguno de esos sitios. Las
@@ -498,8 +498,9 @@ iniciar para evitar dos conexiones con la misma sesión.
 
 ### Actualizar el bot
 
-En Termux, al pulsar Ctrl+C el script detiene el proceso del bot, busca cambios
-en GitHub e intenta actualizar el repositorio con `git pull --ff-only`. Después
+El bot se actualiza solo al iniciarlo con `bash start.sh` o `npm start`. En
+Termux, al pulsar Ctrl+C también detiene el proceso, busca cambios en GitHub y
+los instala (solo avance rápido, sin sobrescribir tus cambios). Después
 pregunta si quieres cambiar la vigencia: escribe un número entero de 1 a 1000
 para contar ese plazo desde que WhatsApp vuelva a conectarse, presiona Enter
 para conservar la fecha actual, o escribe `salir` para detenerlo. Luego reinicia el bot dentro del
