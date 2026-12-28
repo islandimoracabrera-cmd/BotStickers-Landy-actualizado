@@ -970,10 +970,14 @@ async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
     const context = messageContextInfo(message);
     const key = getQuotedMessageKey(message, sock, jid);
     if (!context?.quotedMessage || !key?.participant) return reply('Responde al mensaje que quieres borrar y escribe !eliminar.');
-    return requestOwnerGroupAction(message, sock, reply, cmd, key.id, 'Eliminar para todos el mensaje seleccionado', async (currentSock) => {
-      await currentSock.sendMessage(jid, { delete: key });
-      return 'Mensaje eliminado para todos.';
-    }, metadata);
+    // Se borra al momento: responder al mensaje ya indica cuál es.
+    try {
+      await sock.sendMessage(jid, { delete: key });
+    } catch (error) {
+      logger.warn(`!eliminar no pudo borrar en ${jid}: ${error?.message || error}`);
+      return reply('WhatsApp no permitió borrar ese mensaje. Inténtalo de nuevo.');
+    }
+    return undefined;
   }
 
   if (cmd === '!fotogp') {

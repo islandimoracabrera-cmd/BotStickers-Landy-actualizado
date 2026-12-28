@@ -332,7 +332,6 @@ async function handleMessage(message, options = {}) {
   if (reactionOnly) await acknowledgeReactionOnlyCommand(sock, message, cmd);
   let loading = null;
   const reply = async (txt) => {
-    if (reactionOnly) return;
     if (loading) return loading.reply(txt);
     try {
       return await sock.sendMessage(chatId, { text: `*[bot]* ${txt}` }, { quoted: message });

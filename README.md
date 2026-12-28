@@ -211,8 +211,9 @@ especiales como `!menuowner` también quedan reservados.
 pueden usar `!tagall` y cambiar `!bienvenida`, `!despedida` y `!antilink`; para
 activar `!antilink`, el bot también debe ser administrador.
 
-`!eliminar`, `!fotogp` y `!agregar <número>` requieren que quien inicia la acción
-y el bot sean administradores del grupo. El bot no ejecuta esos cambios hasta
+`!eliminar` (respondiendo a un mensaje), `!fotogp` y `!agregar <número>` requieren
+que quien inicia la acción y el bot sean administradores del grupo. `!eliminar`
+borra al momento; `!fotogp` y `!agregar` no se ejecutan hasta
 recibir `!confirmar <código>` en el mismo grupo dentro de dos minutos. Solo quien
 preparó la acción puede confirmarla o cancelarla con `!cancelarconfirmacion`.
 `!agregar` envía una solicitud a WhatsApp; el grupo puede requerir aprobación.

@@ -71,7 +71,7 @@ test('el handler !tagall rechaza a miembros comunes y permite a un admin', async
   assert.equal(sendCalls[0][1].mentions.length, 2);
 });
 
-test('!eliminar espera confirmación y revalida administradores antes de borrar el mensaje citado', async () => {
+test('!eliminar borra al momento el mensaje citado, sin pedir confirmación', async () => {
   const jid = 'audit-delete-group@g.us';
   const actor = '50211111111@s.whatsapp.net';
   const bot = '99999999999@s.whatsapp.net';
@@ -90,11 +90,8 @@ test('!eliminar espera confirmación y revalida administradores antes de borrar 
     } } },
   };
   await handler(message, sock, async (value) => replies.push(value), true, '!eliminar');
-  assert.equal(calls.length, 0, 'la acción no debe ejecutarse antes de confirmar');
-  assert.match(replies[0], /Acción preparada/);
-  await confirmGroupOperation(message, sock, replies);
   assert.deepEqual(calls[0][1].delete, { remoteJid: jid, id: 'quoted-message-1', participant: target, fromMe: false });
-  assert.match(replies[1], /Mensaje eliminado/);
+  assert.deepEqual(replies, []);
 });
 
 test('!eliminar no prepara la operación si falta la cita o si falta un permiso administrativo', async () => {
@@ -128,7 +125,7 @@ test('!eliminar no prepara la operación si falta la cita o si falta un permiso 
   assert.match(replies.at(-1), /Solo un administrador/);
 });
 
-test('!eliminar cancela la confirmación si quien la inició perdió el rol de admin', async () => {
+test('!agregar cancela la confirmación si quien la inició perdió el rol de admin', async () => {
   const jid = 'audit-delete-demoted-group@g.us';
   const actor = '50211111111@s.whatsapp.net';
   const bot = '99999999999@s.whatsapp.net';
@@ -142,11 +139,9 @@ test('!eliminar cancela la confirmación si quien la inició perdió el rol de a
   };
   const message = {
     key: { remoteJid: jid, participant: actor },
-    message: { extendedTextMessage: { contextInfo: {
-      stanzaId: 'demoted-message', participant: '50222222222@s.whatsapp.net', quotedMessage: { conversation: 'texto' },
-    } } },
+    message: {},
   };
-  await handler(message, sock, async (value) => replies.push(value), true, '!eliminar');
+  await handler(message, sock, async (value) => replies.push(value), true, '!agregar +50233333333');
   currentParticipants = [{ id: actor, admin: null }, { id: bot, admin: 'admin' }];
   await confirmGroupOperation(message, sock, replies);
   assert.equal(calls.length, 0, 'no debe ejecutarse tras perder el rol administrativo');
