@@ -3,7 +3,7 @@
 const { sendReaction, getReactionState } = require('./common');
 
 function isFailureReply(text) {
-  return /(?:^|\n)\s*(?:error\b|no se pudo\b|no pude\b|no puedo\b|uso:|formato no compatible\b|comando no disponible\b|este comando solo\b|demasiado grande\b|el video es muy largo\b)/i.test(String(text || ''));
+  return /(?:^|\n)\s*(?:error\b|no se pudo\b|no pude\b|no puedo\b|uso:|formato no compatible\b|comando no disponible\b|este comando solo\b|demasiado grande\b|el video es (?:muy largo|demasiado grande)\b|el video tardó\b|responde (?:a|al)\b|adjunta\b|menciona al\b|ese (?:tipo|sitio|número)\b|formato de\b|hay muchos\b|falta\b|solo (?:un|los|el)\b|necesito\b|no encontré\b|no existe\b|elige un\b|el bot debe\b|la encuesta debe\b|el tiempo debe\b|whatsapp no\b)/i.test(String(text || ''));
 }
 
 function createLoadingController(message, sock) {
@@ -28,6 +28,8 @@ function createLoadingController(message, sock) {
   return {
     async reply(text) {
       replyFailed ||= isFailureReply(text);
+      // "Cargando…" debe aparecer antes que la respuesta, no después.
+      await statusPromise;
       try {
         return await sock.sendMessage(message.key.remoteJid, { text: `*[bot]* ${text}` }, { quoted: message });
       } catch {
