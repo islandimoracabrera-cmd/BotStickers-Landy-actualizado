@@ -416,7 +416,7 @@ test('!sacar, !promover y !degradar rechazan resultados de WhatsApp malformados'
       };
       const message = { key: { remoteJid: jid, participant: actor } };
       await ownerPlugin.handler(message, sock, async (value) => replies.push(value), true, `${cmd} +50233333336`);
-      await confirmGroupOperation(message, sock, replies);
+      if (cmd === '!sacar') await confirmGroupOperation(message, sock, replies);
       assert.equal(actions.length, 1, `${cmd} debe invocar una sola vez groupParticipantsUpdate`);
       if (cmd === '!promover' || cmd === '!degradar') {
         assert.equal(actions[0][2], cmd === '!promover' ? 'promote' : 'demote');
@@ -444,11 +444,13 @@ test('!promover y !degradar anuncian éxito al recibir estados 200 completos', a
         { id: actor, admin: 'admin' }, { id: bot, admin: 'admin' }, { id: target, admin: targetAdmin ? 'admin' : null },
       ] }; },
       async groupParticipantsUpdate() { return [{ status: '200', jid: target }]; },
+      async sendMessage(_jid, content) { replies.push(content); },
     };
     const message = { key: { remoteJid: jid, participant: actor } };
     await ownerPlugin.handler(message, sock, async (value) => replies.push(value), true, `${cmd} +50233333337`);
-    await confirmGroupOperation(message, sock, replies);
-    assert.match(replies.at(-1), cmd === '!promover' ? /Administrador añadido/ : /Administrador retirado/);
+    assert.equal(replies.length, 1, 'un solo mensaje, sin pedir confirmación');
+    assert.match(replies[0].text, cmd === '!promover' ? /@50233333337 ahora es administrador/ : /@50233333337 ya no es administrador/);
+    assert.deepEqual(replies[0].mentions, [target]);
   }
 });
 

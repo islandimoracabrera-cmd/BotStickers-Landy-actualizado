@@ -293,6 +293,33 @@ function mentionedTarget(message, body, command) {
   return mentioned || (number.length >= 8 && number.length <= 15 ? `${number}@s.whatsapp.net` : null);
 }
 
+// Cambia el rol al momento, sin confirmación, y menciona al integrante.
+async function changeRole(sock, reply, message, body, cmd, metadata) {
+  const jid = message.key.remoteJid;
+  const promote = cmd === '!promover';
+  const requested = mentionedTarget(message, body, cmd);
+  if (!requested) return reply(`Menciona al integrante: ${cmd} @usuario`);
+  const member = participantFor(metadata, requested);
+  if (!member) return reply('Ese integrante no aparece en la lista actual del grupo.');
+  const target = member.id || member.jid || member.lid || requested;
+  if (promote && member.admin) return reply('Ese integrante ya es administrador.');
+  if (!promote && !member.admin) return reply('Ese integrante no es administrador.');
+  if (!promote && idsOf(member).some((id) => botIds(sock).includes(id))) {
+    return reply('No puedo quitarle el administrador a la cuenta del bot.');
+  }
+  try {
+    const results = await sock.groupParticipantsUpdate(jid, [target], promote ? 'promote' : 'demote');
+    if (!hasSuccessfulParticipantsUpdate(results, member)) throw new Error('WhatsApp rechazó el cambio de rol.');
+  } catch (error) {
+    logger.warn(`${cmd} falló en ${jid}: ${error?.message || error}`);
+    return reply('No se pudo completar la operación.');
+  }
+  return sock.sendMessage(jid, {
+    text: `*[bot]* @${String(target).split('@')[0]} ${promote ? 'ahora es administrador' : 'ya no es administrador'}.`,
+    mentions: [target],
+  }, { quoted: message });
+}
+
 async function groupAdminCommand(sock, reply, message, isGroup, body, cmd) {
   if (!isGroup) return reply(`${cmd} solo funciona dentro de un grupo.`);
   const jid = message.key.remoteJid;
@@ -309,6 +336,10 @@ async function groupAdminCommand(sock, reply, message, isGroup, body, cmd) {
       logger.warn(`!linkgrupo falló en ${jid}: ${error?.message || error}`);
       return reply('No pude obtener el enlace del grupo. Revisa los permisos del bot.');
     }
+  }
+
+  if (cmd === '!promover' || cmd === '!degradar') {
+    return changeRole(sock, reply, message, body, cmd, permission.metadata);
   }
 
   let target = '';
@@ -329,29 +360,6 @@ async function groupAdminCommand(sock, reply, message, isGroup, body, cmd) {
     execute = async ({ sock: currentSock }, pending) => {
       await currentSock.groupUpdateSubject(jid, pending.target);
       return `Nombre del grupo actualizado a: ${pending.target}`;
-    };
-  } else if (cmd === '!promover' || cmd === '!degradar') {
-    const requested = mentionedTarget(message, body, cmd);
-    if (!requested) return reply(`Menciona al integrante: ${cmd} @usuario`);
-    const member = participantFor(permission.metadata, requested);
-    if (!member) return reply('Ese integrante no aparece en la lista actual del grupo.');
-    target = member.id || member.jid || member.lid || requested;
-    const currentlyAdmin = !!member.admin;
-    if (cmd === '!promover' && currentlyAdmin) return reply('Ese integrante ya es administrador.');
-    if (cmd === '!degradar' && !currentlyAdmin) return reply('Ese integrante no es administrador.');
-    description = `${cmd === '!promover' ? 'Promover a administrador' : 'Retirar el rol de administrador a'} @${target.split('@')[0]}`;
-    execute = async ({ sock: currentSock }, pending, latest) => {
-      const latestMember = participantFor(latest, pending.target);
-      if (!latestMember) throw new Error('La persona ya no aparece en el grupo.');
-      const wasAdmin = !!latestMember.admin;
-      if (cmd === '!promover' && wasAdmin) throw new Error('La persona ya es administradora.');
-      if (cmd === '!degradar' && !wasAdmin) throw new Error('La persona ya no es administradora.');
-      const currentTarget = latestMember.id || latestMember.jid || latestMember.lid || pending.target;
-      const results = await currentSock.groupParticipantsUpdate(jid, [currentTarget], cmd === '!promover' ? 'promote' : 'demote');
-      if (!hasSuccessfulParticipantsUpdate(results, latestMember)) {
-        throw new Error('WhatsApp rechazó el cambio de rol.');
-      }
-      return `${cmd === '!promover' ? 'Administrador añadido' : 'Administrador retirado'}: @${String(currentTarget).split('@')[0]}.`;
     };
   } else {
     return reply('Este comando no tiene una acción administrativa compatible.');
