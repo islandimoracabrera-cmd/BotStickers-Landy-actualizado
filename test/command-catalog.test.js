@@ -24,8 +24,6 @@ test('el catálogo coincide con todos los comandos y aliases registrados por los
   assert.ok(catalog.some(({ command, access }) => command === '!cn' && access === 'public'));
   assert.ok(catalog.some(({ command, access, permission }) => command === '!cns' && access === 'owner' && permission === 'owner'));
   assert.ok(catalog.some(({ command, access, permission }) => command === '!registrarcanal' && access === 'owner' && permission === 'owner'));
-  assert.ok(catalog.some(({ command, access, permission }) => command === '!confirmar' && access === 'public' && permission === 'groupAction'));
-  assert.ok(catalog.some(({ command, permission }) => command === '!cancelarconfirmacion' && permission === 'groupAction'));
 });
 
 test('las versiones española e inglesa contienen todos los comandos y marcan los restringidos', () => {
@@ -36,9 +34,7 @@ test('las versiones española e inglesa contienen todos los comandos y marcan lo
     assert.ok(en.includes(command), `menú inglés omite ${command}`);
   }
   assert.match(es, /Solo dueño/);
-  assert.match(es, /solo quien inició la acción/);
   assert.match(en, /Owner only/);
-  assert.match(en, /action initiator only/);
   assert.match(es, /│ ✦ ![^\n]+\n│   < · · · · · · · · >\n│ ✦ !/);
   assert.match(en, /│ ✦ ![^\n]+\n│   < · · · · · · · · >\n│ ✦ !/);
   assert.equal(es.includes('  !'), false, 'los comandos ya no deben amontonarse en una misma línea');

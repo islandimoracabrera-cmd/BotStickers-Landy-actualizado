@@ -212,15 +212,13 @@ pueden usar `!tagall` y cambiar `!bienvenida`, `!despedida` y `!antilink`; para
 activar `!antilink`, el bot también debe ser administrador.
 
 `!eliminar` (respondiendo a un mensaje), `!fotogp` y `!agregar <número>` requieren
-que quien inicia la acción y el bot sean administradores del grupo. `!eliminar`
-borra al momento; `!fotogp` y `!agregar` no se ejecutan hasta
-recibir `!confirmar <código>` en el mismo grupo dentro de dos minutos. Solo quien
-preparó la acción puede confirmarla o cancelarla con `!cancelarconfirmacion`.
+que quien inicia la acción y el bot sean administradores del grupo. Todas las
+acciones se ejecutan al momento, sin código de confirmación.
 `!agregar` envía una solicitud a WhatsApp; el grupo puede requerir aprobación.
 
 Los cambios iniciados por el dueño con `!sacar`, `!cerrarchat`, `!abrirchat`,
-`!nombregp`, `!promover` o `!degradar` también requieren permisos administrativos
-y confirmación. `!linkgrupo` requiere que el dueño y el bot sean administradores.
+`!nombregp`, `!promover` o `!degradar` también requieren permisos administrativos.
+Se ejecutan al momento. `!linkgrupo` requiere que el dueño y el bot sean administradores.
 
 ### Descarga de video
 
@@ -262,8 +260,8 @@ chats privados.
 | `!grupos on` / `!grupos off` | Deja que el bot funcione o no en grupos |
 | `!privado on` / `!privado off` | Deja que el bot funcione o no en chats privados |
 | `!limite on` / `!limite off` | Activa o quita el límite de comandos para todos |
-| `!stickers` | Informa que la creación de stickers está siempre activa |
-| `!descargas` | Informa que las descargas están siempre activas |
+| `!stickers` | `on`/`off`: activa o desactiva los stickers para los integrantes |
+| `!descargas` | `on`/`off`: activa o desactiva las descargas para los integrantes |
 | `!saludo on` / `!saludo off` | Activa o desactiva el saludo diario (se intenta entre las 8:00 AM y las 12:00 PM) |
 | `!newactivar` / `!newdesactivar` | Activa o desactiva la bienvenida con perfil de nuevos integrantes en el grupo |
 | `!listagrupos` | Muestra los grupos donde está el bot |
@@ -283,7 +281,7 @@ chats privados.
 | `!paquete "nombre" +n` | Cambia el paquete y deja como autor el nombre de quien hace el sticker |
 | `!paquete "nombre"` | Cambia el paquete y deja los stickers sin autor |
 | `!paquete reset` | Vuelve al paquete y al autor de siempre |
-| `!sacar @usuario` | Prepara la expulsión; requiere dueño, admin del grupo y admin del bot, y confirmación |
+| `!sacar @usuario` | Expulsa al momento; requiere dueño, admin del grupo y admin del bot |
 
 El número de `!permitir` y `!quitar` es el que aparece en `!listagrupos`.
 También puedes mandar `!permitir` o `!quitar` dentro del grupo, sin número.

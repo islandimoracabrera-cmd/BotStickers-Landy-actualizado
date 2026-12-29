@@ -11,6 +11,8 @@ const DEFAULTS = {
   private: true,
   rateLimit: true,
   messageLimitEnabled: true,
+  stickersEnabled: true,
+  downloadsEnabled: true,
   newWelcomeGroups: {},
   dailyGreetingGroups: {},
   allowedGroups: [],
@@ -20,7 +22,7 @@ const DEFAULTS = {
 
 function validateSettings(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('La configuración debe ser un objeto JSON.');
-  for (const name of ['groups', 'private', 'rateLimit', 'messageLimitEnabled']) {
+  for (const name of ['groups', 'private', 'rateLimit', 'messageLimitEnabled', 'stickersEnabled', 'downloadsEnabled']) {
     if (typeof value[name] !== 'boolean') throw new TypeError(`${name} debe ser booleano.`);
   }
   if (!Array.isArray(value.allowedGroups)) throw new TypeError('allowedGroups debe ser una lista.');

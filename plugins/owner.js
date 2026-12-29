@@ -3,7 +3,6 @@ const { getSetting, setSetting, allowGroup, removeGroup } = require('../config/s
 const { suppressGroupAction, clearSuppressedGroupAction } = require('../utils/groupActionSuppression');
 const { sendReaction, unwrapMessage } = require('../utils/common');
 const { normalizeJid } = require('../utils/jid');
-const { groupActionConfirmations } = require('../utils/groupActionConfirmation');
 const { multiAccountManager } = require('../utils/multiAccountManager');
 
 const pendingLimitConfirmation = new Map();
@@ -53,30 +52,23 @@ async function groupPermissions(sock, jid, message) {
   return { ok: true, metadata, actorAdmin, botAdmin };
 }
 
-function confirmationText(request) {
-  return `Acción preparada: ${request.description || request.action}${request.target ? `\nObjetivo: ${request.target}` : ''}\n\nPara ejecutarla, escribe !confirmar ${request.code} en este grupo dentro de 2 minutos. Solo quien inició la acción puede confirmarla. Usa !cancelarconfirmacion para cancelarla.`;
-}
-
-async function prepareGroupAction(sock, reply, message, isGroup, action, target, description, execute) {
+// Comprueba los permisos y ejecuta la acción al momento, sin confirmación.
+async function runGroupAction(sock, reply, message, isGroup, action, target, execute) {
   if (!isGroup) return reply(`${action} solo funciona dentro del grupo afectado.`);
   const jid = message.key.remoteJid;
   const permission = await groupPermissions(sock, jid, message);
-  if (!permission.ok) return reply('No pude consultar los administradores del grupo. No se preparó ninguna acción.');
-  if (!permission.actorAdmin) return reply('Solo un administrador del grupo puede preparar esta acción.');
-  if (!permission.botAdmin) return reply('El bot debe ser administrador del grupo para ejecutar esta acción.');
-  const actorJid = actorIds(message)[0];
-  const request = groupActionConfirmations.request({
-    groupJid: jid, actorJid, action, target, description,
-    execute: async (context, pending) => {
-      const latest = await groupPermissions(context.sock, jid, context.message);
-      if (!latest.ok) throw new Error('No se pudieron consultar los permisos actuales del grupo.');
-      if (!latest.actorAdmin) throw new Error('Quien inició la acción ya no es administrador del grupo.');
-      if (!latest.botAdmin) throw new Error('El bot ya no es administrador del grupo.');
-      return execute(context, pending, latest.metadata);
-    },
-  });
-  if (!request.ok) return reply(request.message);
-  return reply(confirmationText({ ...request, description, target }));
+  if (!permission.ok) return reply('No pude consultar los administradores del grupo. No se ejecutó ninguna acción.');
+  if (!permission.actorAdmin) return reply('Solo un administrador del grupo puede usar este comando.');
+  if (!permission.botAdmin) return reply('El bot debe ser administrador del grupo para usar este comando.');
+  let result;
+  try {
+    result = await execute({ sock, message }, { action, target }, permission.metadata);
+  } catch (error) {
+    logger.warn(`${action} falló en ${jid}: ${error?.message || error}`);
+    return reply('No se pudo completar la operación. Revisa los permisos del grupo.');
+  }
+  if (typeof result === 'string') return reply(result);
+  return sock.sendMessage(jid, { ...result, text: `*[bot]* ${result.text}` }, { quoted: message });
 }
 
 function participatingGroupIds(groups) {
@@ -264,7 +256,7 @@ async function removeMember(sock, reply, message, isGroup, body) {
   if (!member) return reply('Ese integrante no aparece en la lista actual del grupo. No se preparó ninguna acción.');
   const targetJid = member.id || member.jid || member.lid || target;
   if (botIds(sock).includes(normalizeJid(targetJid))) return reply('No puedes usar !sacar para retirar la cuenta del bot.');
-  return prepareGroupAction(sock, reply, message, isGroup, cmd, targetJid, 'Retirar al integrante indicado del grupo', async ({ sock: currentSock }, pending, latest) => {
+  return runGroupAction(sock, reply, message, isGroup, cmd, targetJid, async ({ sock: currentSock }, pending, latest) => {
     const currentMember = participantFor(latest, pending.target);
     if (!currentMember) throw new Error('La persona ya no aparece en el grupo.');
     const currentTarget = currentMember.id || currentMember.jid || currentMember.lid || pending.target;
@@ -275,7 +267,7 @@ async function removeMember(sock, reply, message, isGroup, body) {
       if (!hasSuccessfulParticipantsUpdate(results, currentMember)) {
         throw new Error('WhatsApp rechazó la solicitud de retiro.');
       }
-      return `Integrante retirado del grupo: @${String(currentTarget).split('@')[0]}.`;
+      return { text: `Integrante retirado del grupo: @${String(currentTarget).split('@')[0]}.`, mentions: [currentTarget] };
     } catch (error) {
       clearSuppressedGroupAction(message.key.remoteJid, currentTarget, 'remove');
       throw error;
@@ -343,10 +335,8 @@ async function groupAdminCommand(sock, reply, message, isGroup, body, cmd) {
   }
 
   let target = '';
-  let description = '';
   let execute;
   if (cmd === '!cerrarchat' || cmd === '!abrirchat') {
-    description = cmd === '!cerrarchat' ? 'Permitir que escriban solo los administradores' : 'Permitir que todos los integrantes escriban';
     execute = async ({ sock: currentSock }) => {
       await currentSock.groupSettingUpdate(jid, cmd === '!cerrarchat' ? 'announcement' : 'not_announcement');
       return cmd === '!cerrarchat'
@@ -356,7 +346,6 @@ async function groupAdminCommand(sock, reply, message, isGroup, body, cmd) {
   } else if (cmd === '!nombregp') {
     target = body.trim().slice(cmd.length).trim();
     if (!target || target.length > 100 || /[\r\n]/.test(target)) return reply('Uso: !nombregp <nuevo nombre de grupo de hasta 100 caracteres>.');
-    description = `Cambiar el nombre del grupo a “${target}”`;
     execute = async ({ sock: currentSock }, pending) => {
       await currentSock.groupUpdateSubject(jid, pending.target);
       return `Nombre del grupo actualizado a: ${pending.target}`;
@@ -364,7 +353,7 @@ async function groupAdminCommand(sock, reply, message, isGroup, body, cmd) {
   } else {
     return reply('Este comando no tiene una acción administrativa compatible.');
   }
-  return prepareGroupAction(sock, reply, message, isGroup, cmd, target, description, execute);
+  return runGroupAction(sock, reply, message, isGroup, cmd, target, execute);
 }
 
 async function announceDynamic(sock, reply, message, isGroup, body) {
@@ -461,9 +450,12 @@ const handler = async (message, sock, reply, isGroup, body) => {
     return reply('Responde !límites no para cancelar o !límites si para confirmar una solicitud pendiente.');
   }
   if (cmd === '!stickers' || cmd === '!descargas') {
-    return reply(cmd === '!stickers'
-      ? 'Los stickers están siempre activos para los integrantes; no necesitas usar este comando.'
-      : 'Las descargas están siempre activas para los integrantes; no necesitas usar este comando.');
+    const [setting, label, end] = cmd === '!stickers' ? ['stickersEnabled', 'Stickers', 'os'] : ['downloadsEnabled', 'Descargas', 'as'];
+    if (!['on', 'off'].includes(arg)) {
+      return reply(`${label}: ${getSetting(setting) === false ? 'desactivad' : 'activad'}${end} para los integrantes. Usa "${cmd} on" o "${cmd} off".`);
+    }
+    setSetting(setting, arg === 'on');
+    return reply(`${label} ${arg === 'on' ? 'activad' : 'desactivad'}${end} para los integrantes.`);
   }
   if (cmd === '!saludo') {
     if (!isGroup) return reply('!saludo solo funciona dentro de un grupo.');

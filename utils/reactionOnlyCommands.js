@@ -2,7 +2,7 @@
 
 const { sendReaction } = require('./common');
 
-const REACTION_ONLY_COMMANDS = new Set(['!sacar', '!fotogp', '!agregar', '!eliminar', '!promover', '!degradar']);
+const REACTION_ONLY_COMMANDS = new Set(['!sacar', '!fotogp', '!agregar', '!eliminar', '!promover', '!degradar', '!cerrarchat', '!abrirchat', '!nombregp']);
 
 function isReactionOnlyCommand(command) {
   return REACTION_ONLY_COMMANDS.has(String(command || '').toLowerCase());

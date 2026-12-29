@@ -18,7 +18,6 @@ const { createGroupRiddleService } = require('../utils/groupRiddle');
 const { createGroupBingoService } = require('../utils/groupBingo');
 const { formatCommandCatalog } = require('../utils/commandCatalog');
 const { normalizeJid } = require('../utils/jid');
-const { groupActionConfirmations } = require('../utils/groupActionConfirmation');
 const { downloadContentFromMessage } = require('../utils/baileys');
 const { suppressGroupAction, clearSuppressedGroupAction, consumeSuppressedGroupAction } = require('../utils/groupActionSuppression');
 
@@ -257,7 +256,6 @@ const menu = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━
 │ ✦ !promover @usuario
 │ ✦ !degradar @usuario
 │ ✦ !linkgrupo
-│ ✦ !confirmar <código> / !cancelarconfirmacion — confirmar o cancelar acciones de grupo
 │ ✦ !subir tiktok <video/link> <descripción> <hora>
 │ ✦ !bh — pregunta si salir de grupos y qué cuentas secundarias cerrar; el bot principal no se cierra
 │   Responde !bh grupos si/no y !bh cuentas no/todas/1,3; termina con !bh ejecutar o !bh no
@@ -375,7 +373,6 @@ const menuEnglish = (ownerName) => spaceOutMenuCommands(`╭━━━━━━�
 │ ✦ !promover @user — promote to admin
 │ ✦ !degradar @user — remove admin rights
 │ ✦ !linkgrupo — get group link
-│ ✦ !confirmar <code> / !cancelarconfirmacion — confirm or cancel group actions
 │ ✦ !cuentas — list secondary accounts and their status
 │ ✦ !cuenta conectar <number> / estado <number> / reconectar <number>
 │ ✦ !cuenta codigo <number> — request a new pairing code and QR by private message
@@ -390,10 +387,10 @@ const menuEnglish = (ownerName) => spaceOutMenuCommands(`╭━━━━━━�
 ${formatCommandCatalog('en')}`);
 
 const menus = {
-  '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !ajustesgrupo\n│ !eliminar — responder al mensaje\n│ !fotogp — adjuntar/responder a imagen\n│ !agregar +códigoPaísNúmero\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n│ !confirmar <código> / !cancelarconfirmacion\n╰───────────',
+  '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !ajustesgrupo\n│ !eliminar — responder al mensaje\n│ !fotogp — adjuntar/responder a imagen\n│ !agregar +códigoPaísNúmero\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n╰───────────',
   '!menuaudio': '╭─❦ MENÚ AUDIO ❦\n│ !tomp3 — extrae el audio de un medio respondido\n╰───────────',
   '!menurpg': '╭─❦ MENÚ RPG ❦\n│ !perfil\n│ !aventura\n│ !trabajar\n│ !inventario\n╰───────────',
-  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ stickers y descargas: siempre activos\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !subir tiktok <video/link> <descripción> <hora> — entrega privada programada, publicación manual\n│ !cuentas — listar cuentas secundarias\n│ !cuenta conectar <número> / estado <número> / reconectar <número> / desconectar <número>\n│ !bh grupos si/no; !bh cuentas no/todas/1,3; !bh ejecutar o !bh no\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
+  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ !stickers on/off · !descargas on/off\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !subir tiktok <video/link> <descripción> <hora> — entrega privada programada, publicación manual\n│ !cuentas — listar cuentas secundarias\n│ !cuenta conectar <número> / estado <número> / reconectar <número> / desconectar <número>\n│ !bh grupos si/no; !bh cuentas no/todas/1,3; !bh ejecutar o !bh no\n│ !dinamica norte/sur/us\n│ !paquete\n╰───────────',
   '!menufree': '╭─❦ MENÚ FREE ❦\n│ !ping — comprueba que el bot está activo\n│ !info — muestra información técnica\n│ !s — crea stickers desde imágenes/videos\n│ !toimg — convierte sticker a imagen\n│ !mp4 — convierte sticker animado a video\n│ !verdad / !reto — juegos de grupo\n╰───────────',
 };
 function publicCommandsMenu() {
@@ -421,7 +418,6 @@ function publicCommandsMenu() {
     '│ ✦ !admins — lista administradores del grupo.',
     '│ ✦ !ajustesgrupo — resume quién puede escribir, editar información y añadir miembros, y si se aprueban solicitudes.',
     '│ ✦ !tagall [aviso] — menciona a todos; requiere que quien lo use sea admin.',
-    '│ ✦ !confirmar <código> / !cancelarconfirmacion — solo quien inició la acción pendiente.',
     '│ ✦ !reglas — muestra las reglas configuradas; responde si no hay reglas.',
     '│ ✦ !encuesta <pregunta> | <opción 1> | <opción 2> — crea una encuesta en el grupo.',
     '│ ✦ !recordatorio <tiempo> <aviso> — programa un aviso (ej.: 10m tomar agua).',
@@ -934,7 +930,17 @@ async function groupCommand(message, sock, reply, body, cmd) {
     if (!members.length) return reply('No pude leer los miembros del grupo.');
     return sock.sendMessage(jid, { text: `${text(body, cmd) || 'Llamado general'}\n\n${members.map((p) => mention(p.id)).join(' ')}`, mentions: members.map((p) => p.id) }, { quoted: message });
   }
-  if (cmd === '!reglas') return reply(chatState(jid).rules || 'No hay reglas configuradas en este grupo.');
+  if (cmd === '!reglas') {
+    const rules = text(body, cmd);
+    if (!rules) return reply(chatState(jid).rules || 'No hay reglas configuradas en este grupo. Un administrador puede escribirlas con !reglas <texto>.');
+    if (!isGroupAdmin(g, message)) return reply('Solo los administradores del grupo pueden cambiar las reglas.');
+    if (rules.length > 2000) return reply('Las reglas admiten hasta 2000 caracteres.');
+    const clear = rules.toLowerCase() === 'borrar';
+    if (clear) delete chatState(jid).rules;
+    else chatState(jid).rules = rules;
+    save();
+    return reply(clear ? 'Reglas borradas.' : 'Reglas guardadas.');
+  }
   if (cmd === '!bienvenida' || cmd === '!despedida' || cmd === '!antilink') {
     const setting = cmd.slice(1);
     const value = text(body, cmd).toLowerCase();
@@ -984,7 +990,7 @@ async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
   if (cmd === '!fotogp') {
     if (typeof sock.updateProfilePicture !== 'function') return reply('Esta conexión no permite cambiar la foto del grupo.');
     if (!imageMessageForGroupPhoto(message)) return reply('Adjunta una imagen con !fotogp o responde a una imagen con !fotogp.');
-    return requestOwnerGroupAction(message, sock, reply, cmd, 'foto del grupo', 'Cambiar la foto del grupo', async (currentSock) => {
+    return runOwnerGroupAction(message, sock, reply, cmd, 'foto del grupo', async (currentSock) => {
       await updateGroupPicture(currentSock, jid, message);
       return 'Foto del grupo actualizada.';
     }, metadata);
@@ -998,7 +1004,7 @@ async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
     if ((metadata.participants || []).some((participant) => participantMatches(participant, target))) {
       return reply('Ese número ya aparece en el grupo.');
     }
-    return requestOwnerGroupAction(message, sock, reply, cmd, target, `Intentar añadir al grupo el número +${digits}`, async (currentSock, pending, latest) => {
+    return runOwnerGroupAction(message, sock, reply, cmd, target, async (currentSock, pending, latest) => {
       if ((latest.participants || []).some((participant) => participantMatches(participant, pending.target))) {
         throw new Error('Ese número ya forma parte del grupo.');
       }
@@ -1014,7 +1020,7 @@ async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
           const result = Array.isArray(results) ? results.find((item) => item) : null;
           throw new Error(`WhatsApp rechazó la solicitud de añadir (estado ${result?.status || 'sin respuesta'}).`);
         }
-        return `Se solicitó añadir +${digits} al grupo.`;
+        return `Se añadió +${digits} al grupo.`;
       } catch (error) {
         clearSuppressedGroupAction(jid, pending.target, 'add');
         throw error;
@@ -1041,40 +1047,16 @@ function groupActionActor(message) {
   return cleanJid(key.participant || key.participantAlt || key.participantPn || key.participantLid || '');
 }
 
-async function requestOwnerGroupAction(message, sock, reply, cmd, target, description, execute, metadata) {
-  const groupJid = message.key.remoteJid;
-  const actorJid = groupActionActor(message);
-  if (!actorJid || !isGroupAdmin(metadata, message)) return reply('Solo un administrador del grupo puede preparar esta acción.');
-  if (!isBotGroupAdmin(metadata, sock)) return reply('El bot debe ser administrador del grupo para ejecutar esta acción.');
-  const request = groupActionConfirmations.request({
-    groupJid, actorJid, action: cmd, target, description,
-    execute: async (context, pending) => {
-      const latest = await groupMetadata(context.sock, groupJid);
-      if (!latest) throw new Error('No se pudieron consultar los permisos actuales del grupo.');
-      if (!isGroupAdmin(latest, context.message)) throw new Error('Quien inició la acción ya no es administrador del grupo.');
-      if (!isBotGroupAdmin(latest, context.sock)) throw new Error('El bot ya no es administrador del grupo.');
-      return execute(context.sock, pending, latest);
-    },
-  });
-  if (!request.ok) return reply(request.message);
-  return reply(`Acción preparada: ${description}${target ? `\nObjetivo: ${target}` : ''}\n\nPara ejecutarla, escribe !confirmar ${request.code} en este grupo dentro de 2 minutos. Solo quien la inició puede confirmarla. Usa !cancelarconfirmacion para cancelar.`);
+// Ejecuta al momento; ownerGroupCommand ya comprobó los permisos.
+async function runOwnerGroupAction(message, sock, reply, cmd, target, execute, metadata) {
+  try {
+    return await reply(await execute(sock, { target }, metadata));
+  } catch (error) {
+    logger.warn(`${cmd} falló en ${message.key.remoteJid}: ${error?.message || error}`);
+    return reply('No se pudo completar la operación. Revisa los permisos del grupo.');
+  }
 }
 
-async function confirmGroupAction(message, sock, reply, isGroup, body, cancel = false) {
-  if (!isGroup) return reply('Las confirmaciones administrativas solo funcionan en el grupo donde se preparó la acción.');
-  const groupJid = message.key.remoteJid;
-  const actorJid = groupActionActor(message);
-  if (!actorJid) return reply('No pude identificar quién inició la acción.');
-  if (cancel) {
-    const cancelled = groupActionConfirmations.cancel(groupJid, actorJid);
-    return reply(cancelled ? 'Acción administrativa cancelada.' : 'No tienes una acción pendiente para cancelar en este grupo.');
-  }
-  const code = body.trim().split(/\s+/)[1] || '';
-  if (!code) return reply('Uso: !confirmar <código de seis caracteres>.');
-  const result = await groupActionConfirmations.confirm(groupJid, actorJid, code, { sock, message });
-  if (result.error) logger.warn(`Confirmación ${result.action || ''} falló en ${groupJid}: ${result.error?.message || result.error}`);
-  return reply(result.message);
-}
 
 function isBotParticipant(participant, sock) {
   const botIds = [sock?.user?.id, sock?.user?.lid, sock?.user?.jid].filter(Boolean).map(normalizeJid);
@@ -1169,8 +1151,6 @@ async function handler(message, sock, reply, isGroup, body) {
   if (cmd === '!menu' || cmd === '!menú' || cmd === '!ayuda' || cmd === '!help') return reply(menu(ownerDisplayName(sock)));
   if (cmd === '!options') return reply(menuEnglish(ownerDisplayName(sock)));
   if (menus[cmd]) return reply(menus[cmd]);
-  if (cmd === '!confirmar') return confirmGroupAction(message, sock, reply, isGroup, body);
-  if (cmd === '!cancelarconfirmacion') return confirmGroupAction(message, sock, reply, isGroup, body, true);
   if (['!eliminar', '!fotogp', '!agregar'].includes(cmd)) return ownerGroupCommand(message, sock, reply, body, cmd, isGroup);
   if (cmd === '!ping') return reply('Pong. Bot activo.');
   if (cmd === '!speedtest') return reply(`Bot activo. Memoria usada: ${(process.memoryUsage().rss / 1048576).toFixed(1)} MB.`);
@@ -1354,7 +1334,7 @@ module.exports = {
   aliases: [
     '!ayuda', '!help', '!menú', '!options', '!comandos', '!ping', '!speedtest', '!creador', '!info', '!menugrupo', '!menuaudio', '!menurpg', '!menuowner', '!menufree',
     '!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!eliminar', '!fotogp', '!agregar', '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!perfil', '!aventura', '!trabajar', '!inventario',
-    '!car', '!quiz', '!acertijo', '!bingo', '!confirmar', '!cancelarconfirmacion', '!dcg', '!ytmp3', '!tomp3',
+    '!car', '!quiz', '!acertijo', '!bingo',  '!dcg', '!ytmp3', '!tomp3',
   ],
   handler,
   onGroupParticipantsUpdate,

@@ -4,35 +4,30 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { PUBLIC_COMMANDS } = require('./commandPolicy');
 
-const OWNER_GROUP_CONFIRM = new Set([
+const OWNER_GROUP_ACTIONS = new Set([
   '!sacar', '!cerrarchat', '!abrirchat', '!nombregp', '!promover', '!degradar',
 ]);
-const OWNER_GROUP_BOT_CONFIRM = new Set(['!eliminar', '!fotogp', '!agregar']);
+const OWNER_GROUP_MEDIA = new Set(['!eliminar', '!fotogp', '!agregar']);
 const OWNER_GROUP_BOT = new Set(['!linkgrupo']);
 const GROUP_ADMIN = new Set(['!tagall', '!bienvenida', '!despedida', '!antilink']);
-const GROUP_ACTION_CONFIRMATION = new Set(['!confirmar', '!cancelarconfirmacion']);
 const GROUP_ONLY = new Set([
   '!grupo', '!admins', '!ajustesgrupo', '!reglas', '!car', '!quiz', '!acertijo', '!bingo',
 ]);
-const OWNER_GROUP = new Set(['!confirmar', '!cancelarconfirmacion', '!saludo', '!newactivar', '!newdesactivar']);
+const OWNER_GROUP = new Set(['!saludo', '!newactivar', '!newdesactivar']);
 const OWNER_CONFIRM = new Set(['!bh', '!límites']);
 
 const PERMISSION_LABELS = {
   public: { es: 'Públicos', en: 'Public' },
   group: { es: 'Solo dentro de un grupo', en: 'Group only' },
-  groupAction: { es: 'En el grupo; solo quien inició la acción', en: 'In the group; action initiator only' },
   groupAdmin: { es: 'Admin del grupo (antilink también requiere admin del bot para activar)', en: 'Group admin (anti-link also needs bot admin to enable)' },
   owner: { es: 'Solo dueño', en: 'Owner only' },
   ownerGroup: { es: 'Solo dueño, en grupo', en: 'Owner, in groups' },
   ownerConfirm: { es: 'Solo dueño; requiere confirmación', en: 'Owner; confirmation required' },
-  ownerGroupAdminConfirm: { es: 'Dueño + admin del grupo + bot admin; confirmar', en: 'Owner + group admin + bot admin; confirm' },
   ownerGroupAdminBot: { es: 'Dueño + admin del grupo + bot admin', en: 'Owner + group admin + bot admin' },
 };
 
 function permissionFor(command, plugin) {
-  if (OWNER_GROUP_BOT_CONFIRM.has(command) || OWNER_GROUP_CONFIRM.has(command)) return 'ownerGroupAdminConfirm';
-  if (OWNER_GROUP_BOT.has(command)) return 'ownerGroupAdminBot';
-  if (GROUP_ACTION_CONFIRMATION.has(command)) return 'groupAction';
+  if (OWNER_GROUP_MEDIA.has(command) || OWNER_GROUP_ACTIONS.has(command) || OWNER_GROUP_BOT.has(command)) return 'ownerGroupAdminBot';
   if (GROUP_ADMIN.has(command)) return 'groupAdmin';
   if (GROUP_ONLY.has(command)) return 'group';
   if (OWNER_GROUP.has(command)) return 'ownerGroup';

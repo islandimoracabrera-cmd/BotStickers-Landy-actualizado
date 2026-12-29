@@ -14,7 +14,7 @@ const {
 } = require('../utils/groupActionSuppression');
 
 test('los comandos configurados usan exclusivamente reacción', () => {
-  assert.deepEqual([...REACTION_ONLY_COMMANDS].sort(), ['!agregar', '!degradar', '!eliminar', '!fotogp', '!promover', '!sacar']);
+  assert.deepEqual([...REACTION_ONLY_COMMANDS].sort(), ['!abrirchat', '!agregar', '!cerrarchat', '!degradar', '!eliminar', '!fotogp', '!nombregp', '!promover', '!sacar']);
   for (const command of REACTION_ONLY_COMMANDS) assert.equal(isReactionOnlyCommand(command), true);
   assert.equal(isReactionOnlyCommand('!grupo'), false);
   assert.equal(isReactionOnlyCommand('!bh'), false, '!bh solo reacciona después de completar la operación');

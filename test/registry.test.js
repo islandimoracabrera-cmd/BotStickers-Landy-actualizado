@@ -24,7 +24,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 98);
+  assert.equal(commands.size, 96);
   assert.ok(commands.has('!vídeoinfo'));
   assert.ok(commands.has('!cuentas'));
   assert.ok(commands.has('!cuenta'));
@@ -45,7 +45,7 @@ test('los aliases antiguos con # no están registrados', () => {
 
 test('!comandos está registrado y !cm1 fue eliminado por completo', () => {
   const aliases = new Set(extraPlugin.aliases);
-  for (const command of ['!comandos', '!eliminar', '!fotogp', '!agregar', '!quiz', '!confirmar', '!cancelarconfirmacion']) {
+  for (const command of ['!comandos', '!eliminar', '!fotogp', '!agregar', '!quiz']) {
     assert.ok(aliases.has(command), `${command} debe quedar registrado`);
   }
   assert.equal(aliases.has('!cm1'), false);
@@ -58,7 +58,7 @@ test('!bh está registrado dentro del plugin exclusivo del dueño', () => {
 });
 
 test('solo los comandos públicos reciben acceso; los demás y los owner-only requieren reacción de error', () => {
-  for (const command of ['!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3', '!grupo', '!admins', '!tagall', '!reglas', '!confirmar', '!cancelarconfirmacion',
+  for (const command of ['!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3', '!grupo', '!admins', '!tagall', '!reglas',
     '!videoinfo', '!vídeoinfo', '!video', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta',
     '!bienvenida', '!despedida', '!antilink',
     '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!car', '!quiz', '!perfil',
@@ -191,15 +191,14 @@ test('!menú incluye el catálogo completo con permisos y contexto para comandos
   );
   const menu = reply[0];
   for (const entry of [
-    '!ajustesgrupo', '!acertijo', '!bingo', '!confirmar', '!cancelarconfirmacion', '!sacar',
+    '!ajustesgrupo', '!acertijo', '!bingo', '!sacar',
     '!cuentas', '!cuenta', '!cuenta codigo <número>',
-    'Públicos', 'Admin del grupo', 'Solo dueño', 'En el grupo; solo quien inició la acción', 'Dueño + admin del grupo + bot admin; confirmar',
+    'Públicos', 'Admin del grupo', 'Solo dueño', 'Dueño + admin del grupo + bot admin',
   ]) assert.ok(menu.includes(entry), `el menú completo debe indicar ${entry}`);
   const catalog = menu.slice(menu.indexOf('TODOS LOS COMANDOS REGISTRADOS'));
   const catalogLines = catalog.split('\n');
-  assert.ok(catalogLines.includes('│ *Dueño + admin del grupo + bot admin; confirmar:*'));
-  assert.ok(catalogLines.includes('│ *En el grupo; solo quien inició la acción:*'));
-  for (const command of ['!eliminar', '!sacar', '!confirmar', '!cancelarconfirmacion', '!cuentas', '!cuenta']) {
+  assert.ok(catalogLines.includes('│ *Dueño + admin del grupo + bot admin:*'));
+  for (const command of ['!eliminar', '!sacar', '!cuentas', '!cuenta']) {
     assert.ok(catalogLines.includes(`│ ✦ ${command}`), `el catálogo debe mostrar ${command} en su propia línea`);
   }
   assert.match(catalog, /│ ✦ !eliminar\n│   < · · · · · · · · >\n│ ✦ !fotogp/);

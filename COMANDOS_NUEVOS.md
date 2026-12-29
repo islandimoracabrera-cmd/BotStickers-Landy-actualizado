@@ -46,7 +46,7 @@ Todos los integrantes pueden usar los minijuegos; no necesitan `!stickers on` ni
 
 `!tagall`, `!bienvenida`, `!despedida` y `!antilink` requieren que quien los usa sea administrador del grupo. Para activar `!antilink`, el bot también debe ser administrador. Si el bot no puede eliminar un enlace restringido, envía un aviso limitado a uno por grupo cada 60 segundos.
 
-`!eliminar`, `!fotogp` y `!agregar <número con código de país>` requieren que quien inicia la acción y el bot sean administradores del grupo. El bot primero muestra un código. La acción solo se ejecuta si la misma persona confirma en el mismo grupo dentro de dos minutos. `!cancelarconfirmacion` cancela la operación pendiente. Quien inició la acción puede confirmarla o cancelarla; al confirmar se vuelven a comprobar los permisos.
+`!eliminar`, `!fotogp` y `!agregar <número con código de país>` requieren que quien inicia la acción y el bot sean administradores del grupo. Se ejecutan al momento, sin confirmación.
 
 `!agregar` envía una solicitud a WhatsApp. El grupo puede requerir que sus administradores aprueben el ingreso.
 
@@ -74,8 +74,8 @@ En Termux, `start.sh` intenta instalar automáticamente `yt-dlp` e `instaloader`
 !desactivar             Desactivar el bot para integrantes de todos los grupos
 !privado on/off         Activar o desactivar chats privados
 !limite on/off          Activar o desactivar límites de uso
-!stickers               Ver aviso: stickers siempre activos
-!descargas              Ver aviso: descargas siempre activas
+!stickers               on/off: stickers para integrantes
+!descargas              on/off: descargas para integrantes
 !saludo on/off          Activar o desactivar el saludo diario
 !newactivar             Activar bienvenida con perfil en este grupo
 !newdesactivar           Desactivar esa bienvenida en este grupo
@@ -83,7 +83,7 @@ En Termux, `start.sh` intenta instalar automáticamente `yt-dlp` e `instaloader`
 !permitir <número>       Permitir un grupo
 !quitar <número>         Quitar un grupo permitido
 !dinamica norte/sur/us   Anunciar una dinámica y mencionar al grupo
-!sacar @usuario          Preparar expulsión; requiere confirmación
+!sacar @usuario          Expulsar al momento
 !paquete ...             Cambiar paquete y autor de stickers
 !cerrarchat / !abrirchat Cerrar o abrir la escritura para integrantes
 !nombregp <nombre>       Cambiar el nombre del grupo
@@ -92,7 +92,7 @@ En Termux, `start.sh` intenta instalar automáticamente `yt-dlp` e `instaloader`
 !bh                      Preparar vaciado de historiales locales
 ```
 
-Las acciones `!sacar`, `!cerrarchat`, `!abrirchat`, `!nombregp`, `!promover` y `!degradar` requieren que el dueño, el bot y el grupo tengan los permisos necesarios; el código confirma el cambio exacto y vence a los dos minutos. `!linkgrupo` requiere que el dueño y el bot sean administradores, pero no modifica el grupo. `!bh` se confirma en el chat privado del bot y vacía historiales locales; no borra los mensajes de los teléfonos de los demás integrantes.
+Las acciones `!sacar`, `!cerrarchat`, `!abrirchat`, `!nombregp`, `!promover` y `!degradar` requieren que el dueño, el bot y el grupo tengan los permisos necesarios; se ejecutan al momento. `!linkgrupo` requiere que el dueño y el bot sean administradores, pero no modifica el grupo. `!bh` se confirma en el chat privado del bot y vacía historiales locales; no borra los mensajes de los teléfonos de los demás integrantes.
 
 El límite antispam está activado por defecto para las acciones solicitadas por integrantes: permite hasta 160 mensajes por hora y hasta 80 mensajes por hora en grupos de más de 50 integrantes. Las respuestas generadas por comandos del dueño tienen prioridad interna y no consumen esta cuota. WhatsApp conserva sus propios controles externos para todas las cuentas.
 

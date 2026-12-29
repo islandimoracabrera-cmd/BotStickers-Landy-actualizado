@@ -2,7 +2,7 @@
 
 const PUBLIC_COMMANDS = new Set([
   '!comandos', '!s', '!s+a', '!s-name', '!dcg', '!ytmp3',
-  '!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!confirmar', '!cancelarconfirmacion',
+  '!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink',
   '!videoinfo', '!vídeoinfo', '!video', '!perfilinfo', '!recordatorio', '!recordatorios', '!cancelarrecordatorio', '!encuesta',
   '!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!quiz', '!acertijo', '!bingo',
   '!car', '!perfil', '!aventura', '!trabajar', '!inventario',

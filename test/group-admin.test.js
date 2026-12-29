@@ -7,18 +7,6 @@ const { isGroupAdmin, shouldDeleteLinkedMessage, handler, updateGroupPicture } =
 const ownerPlugin = require('../plugins/owner');
 const { getSetting, setSetting } = require('../config/settings');
 const { consumeSuppressedGroupAction } = require('../utils/groupActionSuppression');
-function confirmationCode(text) {
-  const match = String(text).match(/!confirmar ([A-F0-9]{6})/);
-  assert.ok(match, `se esperaba un código de confirmación en: ${text}`);
-  return match[1];
-}
-
-async function confirmGroupOperation(message, sock, replies) {
-  const prompt = [...replies].reverse().find((text) => /!confirmar [A-F0-9]{6}/.test(String(text)));
-  const code = confirmationCode(prompt);
-  await handler(message, sock, async (value) => replies.push(value), true, `!confirmar ${code}`);
-}
-
 const metadata = { participants: [
   { id: '50211111111@s.whatsapp.net', admin: 'admin' },
   { id: '50222222222@s.whatsapp.net', admin: null },
@@ -125,29 +113,6 @@ test('!eliminar no prepara la operación si falta la cita o si falta un permiso 
   assert.match(replies.at(-1), /Solo un administrador/);
 });
 
-test('!agregar cancela la confirmación si quien la inició perdió el rol de admin', async () => {
-  const jid = 'audit-delete-demoted-group@g.us';
-  const actor = '50211111111@s.whatsapp.net';
-  const bot = '99999999999@s.whatsapp.net';
-  const calls = [];
-  const replies = [];
-  let currentParticipants = [{ id: actor, admin: 'admin' }, { id: bot, admin: 'admin' }];
-  const sock = {
-    user: { id: bot },
-    async groupMetadata() { return { participants: currentParticipants }; },
-    async sendMessage(...args) { calls.push(args); },
-  };
-  const message = {
-    key: { remoteJid: jid, participant: actor },
-    message: {},
-  };
-  await handler(message, sock, async (value) => replies.push(value), true, '!agregar +50233333333');
-  currentParticipants = [{ id: actor, admin: null }, { id: bot, admin: 'admin' }];
-  await confirmGroupOperation(message, sock, replies);
-  assert.equal(calls.length, 0, 'no debe ejecutarse tras perder el rol administrativo');
-  assert.match(replies.at(-1), /no se pudo completar la operación/i);
-});
-
 test('!ajustesgrupo resume los permisos actuales y solo funciona dentro de un grupo', async () => {
   const replies = [];
   let lookups = 0;
@@ -168,7 +133,7 @@ test('!ajustesgrupo resume los permisos actuales y solo funciona dentro de un gr
   assert.equal(lookups, 1);
 });
 
-test('!agregar solo ejecuta el alta tras confirmar y comunica si WhatsApp rechaza la solicitud', async () => {
+test('!agregar ejecuta el alta al momento y comunica si WhatsApp rechaza la solicitud', async () => {
   const jid = 'audit-add-group@g.us';
   const actor = '50211111111@s.whatsapp.net';
   const bot = '99999999999@s.whatsapp.net';
@@ -188,18 +153,14 @@ test('!agregar solo ejecuta el alta tras confirmar y comunica si WhatsApp rechaz
   const reply = async (value) => { replies.push(value); };
 
   await handler(message, sock, reply, true, '!agregar +50212345678');
-  assert.equal(actions.length, 0, 'no debe añadir antes de confirmar');
-  assert.match(replies[0], /Acción preparada/);
-  await confirmGroupOperation(message, sock, replies);
   assert.deepEqual(actions, [[jid, ['50212345678@s.whatsapp.net'], 'add']]);
-  assert.match(replies[1], /Se solicitó añadir/);
+  assert.match(replies[0], /Se añadió/);
   assert.equal(consumeSuppressedGroupAction(jid, '50212345678@s.whatsapp.net', 'add'), true);
   assert.equal(sent.length, 0, 'el comando no debe mandar bienvenida directa');
 
   const failedTargetMessage = { key: { remoteJid: jid, participant: actor } };
   result = [{ status: '403', jid: '50212345678@s.whatsapp.net' }];
   await handler(failedTargetMessage, sock, reply, true, '!agregar +50287654321');
-  await confirmGroupOperation(failedTargetMessage, sock, replies);
   assert.equal(actions.length, 2);
   assert.match(replies.at(-1), /no se pudo completar la operación/i);
   assert.equal(consumeSuppressedGroupAction(jid, '50287654321@s.whatsapp.net', 'add'), false);
@@ -238,11 +199,9 @@ test('!agregar rechaza resultados no correlacionados o malformados de WhatsApp',
     };
     const message = { key: { remoteJid: groupJid, participant: actor } };
     await handler(message, sock, async (value) => replies.push(value), true, `!agregar +${targetNumber}`);
-    assert.match(replies[0], /Acción preparada/, `${label} debe pasar por confirmación`);
-    await confirmGroupOperation(message, sock, replies);
     assert.deepEqual(actions, [[groupJid, [target], 'add']]);
     assert.match(replies.at(-1), /no se pudo completar la operación/i, `${label} no debe anunciar éxito`);
-    assert.doesNotMatch(replies.at(-1), /Se solicitó añadir/);
+    assert.doesNotMatch(replies.at(-1), /Se añadió/);
     assert.equal(consumeSuppressedGroupAction(groupJid, target, 'add'), false, `${label} no debe dejar supresión pendiente`);
   }
 });
@@ -274,7 +233,6 @@ test('!agregar registra la supresión antes de que llegue el evento de alta de W
     setSetting('groups', true);
     setSetting('newWelcomeGroups', { ...previousWelcome, [jid]: true });
     await handler(message, sock, async (value) => replies.push(value), true, '!agregar +50212349876');
-    await confirmGroupOperation(message, sock, replies);
     assert.deepEqual(actions, [[jid, [target], 'add']]);
     assert.equal(sent.length, 0, 'el evento temprano no debe enviar la bienvenida automática');
     assert.equal(consumeSuppressedGroupAction(jid, target, 'add'), false, 'el evento consume la supresión provisional');
@@ -302,7 +260,7 @@ test('!fotogp extrae la imagen adjunta o citada y aplica un límite de 5 MB', as
   );
 });
 
-test('!sacar prepara la expulsión y solo la ejecuta después de confirmar', async () => {
+test('!sacar expulsa al momento, sin confirmación', async () => {
   const jid = 'audit-remove-group@g.us';
   const target = '50233333333@s.whatsapp.net';
   const actor = '50211111111@s.whatsapp.net';
@@ -320,12 +278,10 @@ test('!sacar prepara la expulsión y solo la ejecuta después de confirmar', asy
   };
   const message = { key: { remoteJid: jid, participant: actor } };
   await ownerPlugin.handler(message, sock, async (value) => replies.push(value), true, '!sacar +50233333333');
-  assert.equal(actions.length, 0);
-  assert.match(replies[0], /Acción preparada/);
-  await confirmGroupOperation(message, sock, replies);
   assert.deepEqual(actions, [[jid, [target], 'remove']]);
-  assert.equal(messages.length, 0);
-  assert.match(replies[1], /Integrante retirado/);
+  assert.equal(replies.length, 0);
+  assert.match(messages[0][1].text, /Integrante retirado/);
+  assert.deepEqual(messages[0][1].mentions, [target]);
 });
 
 test('!sacar registra la supresión antes de que llegue el evento de salida de WhatsApp', async () => {
@@ -356,9 +312,9 @@ test('!sacar registra la supresión antes de que llegue el evento de salida de W
     setSetting('allowedGroups', [...new Set([...(previousAllowed || []), jid])]);
     await extraPlugin.handler(message, sock, async () => undefined, true, '!despedida on');
     await ownerPlugin.handler(message, sock, async (value) => replies.push(value), true, '!sacar +50233333335');
-    await confirmGroupOperation(message, sock, replies);
     assert.deepEqual(actions, [[jid, [target], 'remove']]);
-    assert.equal(sent.length, 0, 'el evento temprano no debe enviar la despedida automática');
+    assert.equal(sent.length, 1, 'solo el resultado, sin despedida automática');
+    assert.match(sent[0][1].text, /Integrante retirado/);
     assert.equal(consumeSuppressedGroupAction(jid, target, 'remove'), false, 'el evento consume la supresión provisional');
   } finally {
     await extraPlugin.handler(message, sock, async () => undefined, true, '!despedida off');
@@ -382,7 +338,6 @@ test('!sacar limpia la supresión si WhatsApp lanza un error al retirar al integ
   };
   const message = { key: { remoteJid: jid, participant: actor } };
   await ownerPlugin.handler(message, sock, async (value) => replies.push(value), true, '!sacar +50233333334');
-  await confirmGroupOperation(message, sock, replies);
   assert.match(replies.at(-1), /no se pudo completar la operación/i);
   assert.equal(consumeSuppressedGroupAction(jid, target, 'remove'), false, 'un error no debe dejar una supresión pendiente');
 });
@@ -416,7 +371,6 @@ test('!sacar, !promover y !degradar rechazan resultados de WhatsApp malformados'
       };
       const message = { key: { remoteJid: jid, participant: actor } };
       await ownerPlugin.handler(message, sock, async (value) => replies.push(value), true, `${cmd} +50233333336`);
-      if (cmd === '!sacar') await confirmGroupOperation(message, sock, replies);
       assert.equal(actions.length, 1, `${cmd} debe invocar una sola vez groupParticipantsUpdate`);
       if (cmd === '!promover' || cmd === '!degradar') {
         assert.equal(actions[0][2], cmd === '!promover' ? 'promote' : 'demote');

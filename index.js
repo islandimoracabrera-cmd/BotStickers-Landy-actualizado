@@ -290,6 +290,9 @@ function isSessionIdentity(message) {
   return candidates.some((candidate) => own.includes(candidate));
 }
 
+const STICKER_CREATE_COMMANDS = new Set(['!s', '!s+a', '!s-name']);
+const DOWNLOAD_COMMANDS = new Set(['!dcg', '!ytmp3']);
+
 async function isSenderGroupAdmin(message) {
   try {
     return extraPlugin.isGroupAdmin(await sock.groupMetadata(message.key.remoteJid), message);
@@ -359,6 +362,13 @@ async function handleMessage(message, options = {}) {
         ? 'El uso del bot en grupos está pausado globalmente. El dueño puede reactivarlo con !grupos on o !activar.'
         : 'Este grupo no está autorizado. Pide al dueño que use !permitir aquí; puede consultar los grupos con !listagrupos.'
       : 'Los comandos por privado están desactivados por el dueño del bot.');
+  }
+  if (!owner && getSetting('stickersEnabled') === false && STICKER_CREATE_COMMANDS.has(cmd)) {
+    return reply('Los stickers están desactivados por el dueño del bot.');
+  }
+  if (!owner && getSetting('downloadsEnabled') === false
+    && (DOWNLOAD_COMMANDS.has(cmd) || (STICKER_COMMANDS.has(cmd) && findLink(body)))) {
+    return reply('Las descargas están desactivadas por el dueño del bot.');
   }
   const limit = getSetting('rateLimit') === false ? { limited: false } : checkRateLimit(senderId, {
     chatId,
