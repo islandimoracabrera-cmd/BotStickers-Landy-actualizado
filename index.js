@@ -290,6 +290,15 @@ function isSessionIdentity(message) {
   return candidates.some((candidate) => own.includes(candidate));
 }
 
+async function isSenderGroupAdmin(message) {
+  try {
+    return extraPlugin.isGroupAdmin(await sock.groupMetadata(message.key.remoteJid), message);
+  } catch (error) {
+    logger.warn(`No se pudo comprobar si es administrador: ${error?.message || error}`);
+    return false;
+  }
+}
+
 async function handleMessage(message, options = {}) {
   if (!message?.message) return;
   if (sessionExpired || (IS_MANAGED_ACCOUNT && (managedLogoutRequested || managedPurgeRequested))) return;
@@ -319,7 +328,11 @@ async function handleMessage(message, options = {}) {
   const plugin = commands.get(cmd);
   const isCommand = /^[!#][^\s]+/.test(body.trim());
   const botActive = isChatAllowed(autoIsGroup, chatId);
-  if (shouldReactWithCommandError(cmd, plugin, owner, { isCommand, botActive })) {
+  // Los administradores del grupo usan !eliminar sin límites, igual que el dueño.
+  const adminDelete = !owner && cmd === '!eliminar' && autoIsGroup && botActive
+    && await isSenderGroupAdmin(message);
+  const unlimited = owner || adminDelete;
+  if (shouldReactWithCommandError(cmd, plugin, unlimited, { isCommand, botActive })) {
     await sendReaction(sock, message, '❌');
     return;
   }
@@ -329,7 +342,7 @@ async function handleMessage(message, options = {}) {
 
   const isGroup = chatId.endsWith('@g.us');
   const reactionOnly = isReactionOnlyCommand(cmd);
-  const asOwner = (fn) => (owner ? runWithPriority(fn) : fn());
+  const asOwner = (fn) => (unlimited ? runWithPriority(fn) : fn());
   if (reactionOnly) await asOwner(() => acknowledgeReactionOnlyCommand(sock, message, cmd));
   let loading = null;
   const reply = async (txt) => {
@@ -352,7 +365,7 @@ async function handleMessage(message, options = {}) {
     isGroup,
     heavy: HEAVY_COMMANDS.has(cmd) || (STICKER_COMMANDS.has(cmd) && !!findLink(body)),
     sticker: STICKER_COMMANDS.has(cmd),
-    exempt: owner,
+    exempt: unlimited,
   });
   if (limit.limited) {
     if (limit.notify) await reply(rateLimitMessage(limit));

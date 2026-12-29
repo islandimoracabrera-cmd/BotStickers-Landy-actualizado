@@ -1358,6 +1358,7 @@ module.exports = {
   ],
   handler,
   onGroupParticipantsUpdate,
+  isGroupAdmin,
   onMessageReceiptUpdate: rememberMessageReceipts,
   onMessage,
   startDailyGreeting,
