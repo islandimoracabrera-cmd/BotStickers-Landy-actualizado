@@ -68,3 +68,41 @@ test('un enlace corto de TikTok que lleva a un perfil se trata como perfil', asy
   assert.equal(result.profileLink, true);
   assert.equal(result.sourceUrl, 'https://www.tiktok.com/@landy');
 });
+
+test('!perfilinfo lee las cifras de un perfil público de Instagram', () => {
+  const { parsePublicPageMetadata } = require('../utils/publicMetadataSources');
+  for (const summary of ['1,234 Followers, 56 Following, 7 Posts - Ana (@ana)', '1.234 seguidores, 56 seguidos, 7 publicaciones: Ana']) {
+    const info = parsePublicPageMetadata(`<meta property="og:description" content="${summary}">`, 'https://www.instagram.com/ana/', true);
+    assert.deepEqual([info.channel_follower_count, info.channel_following_count, info.channel_video_count], [1234, 56, 7]);
+  }
+});
+
+test('las conexiones públicas prueban IPv4 antes que IPv6', async () => {
+  const { resolvePublicAddresses } = require('../utils/safeEgressProxy');
+  const lookup = async () => [{ address: '2606:4700:4700::1111', family: 6 }, { address: '1.1.1.1', family: 4 }];
+  const [first] = await resolvePublicAddresses('example.com', { lookup });
+  assert.equal(first.address, '1.1.1.1');
+});
+
+test('la bienvenida menciona al miembro en vez de decir "Sin nombre disponible"', async () => {
+  const extra = require('../plugins/extra');
+  const { getSetting, setSetting } = require('../config/settings');
+  const jid = 'bienvenida-sin-nombre@g.us';
+  const member = '50255550001@s.whatsapp.net';
+  const previous = getSetting('newWelcomeGroups') || {};
+  const sent = [];
+  const sock = {
+    async groupMetadata() { return { participants: [{ id: member }] }; },
+    async profilePictureUrl() { throw new Error('sin foto'); },
+    async sendMessage(_jid, content) { sent.push(content); return {}; },
+  };
+  try {
+    setSetting('newWelcomeGroups', { ...previous, [jid]: true });
+    await extra.onGroupParticipantsUpdate({ id: jid, action: 'add', participants: [member] }, sock);
+    assert.match(sent[0].text, /¡Bienvenido @50255550001!/);
+    assert.doesNotMatch(sent[0].text, /Sin nombre disponible/);
+    assert.deepEqual(sent[0].mentions, [member]);
+  } finally {
+    setSetting('newWelcomeGroups', previous);
+  }
+});

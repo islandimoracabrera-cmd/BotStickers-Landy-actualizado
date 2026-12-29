@@ -70,7 +70,8 @@ async function resolvePublicAddresses(hostname, options = {}) {
       || addresses.some((entry) => !isPublicIpAddress(entry.address))) {
     throw new Error('host privado o reservado no permitido');
   }
-  return addresses;
+  // Primero IPv4: en muchos teléfonos IPv6 no tiene salida y la conexión falla.
+  return [...addresses].sort((a, b) => (isIP(a.address) === 4 ? 0 : 1) - (isIP(b.address) === 4 ? 0 : 1));
 }
 
 async function validateUrl(value, options = {}) {

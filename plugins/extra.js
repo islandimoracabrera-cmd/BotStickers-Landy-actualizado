@@ -551,7 +551,7 @@ async function resolveIdentity(sock, groupJid, requested, fallbackName = '') {
       about = value.trim();
     } catch {}
   }
-  return { jid, number, name: name || 'Sin nombre disponible', about };
+  return { jid, number, name: name || profileFor(jid).name || 'Sin nombre disponible', about };
 }
 
 function profileCaption(identity, heading = '*[BOT]* Perfil', footer = '') {
@@ -714,8 +714,9 @@ async function sendWelcome(sock, groupJid, requestedJid) {
   }
   try {
     const identity = await resolveIdentity(sock, groupJid, requestedJid);
-    const greetingName = String(identity.name || '').replace(/[\r\n*]/g, ' ').trim() || mention(identity.jid);
-    const heading = `*[BOT]* ¡Bienvenido ${greetingName}!`;
+    // Sin nombre conocido se usa la mención: WhatsApp muestra ahí el de su cuenta.
+    const known = identity.name === 'Sin nombre disponible' ? '' : String(identity.name || '').replace(/[\r\n*]/g, ' ').trim();
+    const heading = `*[BOT]* ¡Bienvenido ${known || mention(identity.jid)}!`;
     const footer = 'Escribe !perfil para ver tu perfil y !comandos para consultar comandos.';
     const card = await sendProfileCard(sock, groupJid, identity, {
       heading,
@@ -751,7 +752,10 @@ function recordMessage(message) {
   const jid = message?.key?.remoteJid;
   const sender = message?.key?.participant;
   if (!jid?.endsWith('@g.us') || !sender || message.key.fromMe) return;
-  profileFor(sender).xp += 1;
+  const profile = profileFor(sender);
+  profile.xp += 1;
+  // WhatsApp no da el nombre de los miembros: se recuerda el que muestran al escribir.
+  if (message.pushName) profile.name = String(message.pushName).replace(/[\r\n*]/g, ' ').trim().slice(0, 60);
   save();
 }
 

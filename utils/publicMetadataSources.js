@@ -382,6 +382,21 @@ function parsePublicPageMetadata(html, sourceUrl, profileLink = isProfileUrl(sou
     if (count !== null) info[field] = count;
   }
 
+  // Instagram publica sus cifras como texto: "10 Followers, 5 Following, 3 Posts".
+  if (profileLink && platform === 'Instagram') {
+    const summary = info.channel_description || '';
+    const labels = {
+      channel_follower_count: 'followers|seguidores',
+      channel_following_count: 'following|seguidos',
+      channel_video_count: 'posts|publicaciones',
+    };
+    for (const [field, label] of Object.entries(labels)) {
+      const found = summary.match(new RegExp(`(\\d[\\d.,]*(?:\\s?(?:mil|mill?\\.?|[KMB]))?)\\s+(?:${label})\\b`, 'i'));
+      const count = found ? countFromText(found[1]) : null;
+      if (count !== null && info[field] === undefined) info[field] = count;
+    }
+  }
+
   if (profileLink) {
     const stats = {
       channel_follower_count: ['followerCount', 'followersCount', 'subscriberCount', 'subscribersCount'],
