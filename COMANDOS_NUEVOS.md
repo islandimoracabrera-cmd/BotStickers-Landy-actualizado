@@ -48,7 +48,7 @@ Todos los integrantes pueden usar los minijuegos; no necesitan `!stickers on` ni
 
 `!eliminar`, `!fotogp` y `!agregar <número con código de país>` requieren que quien inicia la acción y el bot sean administradores del grupo. Se ejecutan al momento, sin confirmación.
 
-`!agregar` envía una solicitud a WhatsApp. El grupo puede requerir que sus administradores aprueben el ingreso.
+`!agregar` intenta añadir directamente; si la privacidad del contacto lo bloquea, envía una invitación privada.
 
 `!newactivar` y `!newdesactivar` solo los puede usar el dueño dentro del grupo. Con `!newactivar`, cada nuevo integrante recibe una bienvenida con su mención, nombre visible, número de teléfono cuando WhatsApp lo permite y foto pública si está disponible.
 

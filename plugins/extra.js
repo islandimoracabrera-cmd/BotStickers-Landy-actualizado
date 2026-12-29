@@ -1013,22 +1013,29 @@ async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
         throw new Error('Ese número ya forma parte del grupo.');
       }
       suppressGroupAction(jid, pending.target, 'add');
+      let results;
       try {
-        const results = await currentSock.groupParticipantsUpdate(jid, [pending.target], 'add');
-        const hasOneCorrelatedResult = Array.isArray(results)
-          && results.length === 1
-          && Object.prototype.hasOwnProperty.call(results, 0)
-          && normalizeJid(results[0]?.jid) === normalizeJid(pending.target)
-          && String(results[0]?.status) === '200';
-        if (!hasOneCorrelatedResult) {
-          const result = Array.isArray(results) ? results.find((item) => item) : null;
-          throw new Error(`WhatsApp rechazó la solicitud de añadir (estado ${result?.status || 'sin respuesta'}).`);
-        }
-        return `Se añadió +${digits} al grupo.`;
+        results = await currentSock.groupParticipantsUpdate(jid, [pending.target], 'add');
       } catch (error) {
         clearSuppressedGroupAction(jid, pending.target, 'add');
         throw error;
       }
+      const hasOneCorrelatedResult = Array.isArray(results)
+        && results.length === 1
+        && Object.prototype.hasOwnProperty.call(results, 0)
+        && normalizeJid(results[0]?.jid) === normalizeJid(pending.target)
+        && String(results[0]?.status) === '200';
+      if (hasOneCorrelatedResult) return `Se añadió +${digits} al grupo.`;
+      clearSuppressedGroupAction(jid, pending.target, 'add');
+      // La privacidad del contacto suele bloquear el alta directa; WhatsApp
+      // ofrece entonces una invitación privada en su lugar.
+      const invited = await sendPrivateGroupInvite(currentSock, jid, pending.target, latest).catch((error) => {
+        logger.warn(`!agregar no pudo enviar invitación privada a ${pending.target}: ${error?.message || error}`);
+        return false;
+      });
+      if (invited) return `No pude añadir directamente a +${digits} por su configuración de privacidad; le envié una invitación por privado.`;
+      const result = Array.isArray(results) ? results.find((item) => item) : null;
+      throw new Error(`WhatsApp rechazó la solicitud de añadir (estado ${result?.status || 'sin respuesta'}).`);
     }, metadata);
   }
 }
@@ -1052,6 +1059,23 @@ function groupActionActor(message) {
 }
 
 // Ejecuta al momento; ownerGroupCommand ya comprobó los permisos.
+// Alta directa bloqueada por privacidad: se intenta una invitación personal al número.
+async function sendPrivateGroupInvite(sock, groupJid, targetJid, metadata) {
+  if (typeof sock.groupInviteCode !== 'function' || typeof sock.sendMessage !== 'function') return false;
+  const code = await sock.groupInviteCode(groupJid);
+  if (!code) return false;
+  await sock.sendMessage(targetJid, {
+    groupInvite: {
+      inviteCode: code,
+      inviteExpiration: Math.floor(Date.now() / 1000) + 3 * 24 * 60 * 60,
+      text: 'Te invitaron a unirte al grupo.',
+      jid: groupJid,
+      subject: metadata?.subject || 'Grupo de WhatsApp',
+    },
+  });
+  return true;
+}
+
 async function runOwnerGroupAction(message, sock, reply, cmd, target, execute, metadata) {
   try {
     return await reply(await execute(sock, { target }, metadata));

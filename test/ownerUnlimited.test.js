@@ -61,3 +61,29 @@ test('!stickers y !descargas se apagan y encienden', async () => {
     assert.equal(getSetting(setting), true);
   }
 });
+
+test('!agregar envía invitación privada cuando la privacidad del contacto bloquea el alta directa', async () => {
+  const { handler } = require('../plugins/extra');
+  const { consumeSuppressedGroupAction } = require('../utils/groupActionSuppression');
+  const jid = 'audit-add-privacy@g.us';
+  const actor = '50211111111@s.whatsapp.net';
+  const bot = '99999999999@s.whatsapp.net';
+  const target = '50212345679@s.whatsapp.net';
+  const invites = [];
+  const replies = [];
+  const sock = {
+    user: { id: bot },
+    async groupMetadata() { return { subject: 'Mi Grupo', participants: [{ id: actor, admin: 'admin' }, { id: bot, admin: 'admin' }] }; },
+    async groupParticipantsUpdate() { return [{ status: '403', jid: target }]; },
+    async groupInviteCode() { return 'ABCDEF123'; },
+    async sendMessage(toJid, content) { invites.push([toJid, content]); },
+  };
+  const message = { key: { remoteJid: jid, participant: actor } };
+  await handler(message, sock, async (value) => replies.push(value), true, '!agregar +50212345679');
+  assert.match(replies[0], /invitación por privado/);
+  assert.equal(invites.length, 1);
+  assert.equal(invites[0][0], target);
+  assert.equal(invites[0][1].groupInvite.inviteCode, 'ABCDEF123');
+  assert.equal(invites[0][1].groupInvite.jid, jid);
+  assert.equal(consumeSuppressedGroupAction(jid, target, 'add'), false);
+});

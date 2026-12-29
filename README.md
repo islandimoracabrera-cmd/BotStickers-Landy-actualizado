@@ -214,7 +214,7 @@ activar `!antilink`, el bot también debe ser administrador.
 `!eliminar` (respondiendo a un mensaje), `!fotogp` y `!agregar <número>` requieren
 que quien inicia la acción y el bot sean administradores del grupo. Todas las
 acciones se ejecutan al momento, sin código de confirmación.
-`!agregar` envía una solicitud a WhatsApp; el grupo puede requerir aprobación.
+`!agregar` intenta añadir directamente; si la privacidad del contacto lo bloquea, le envía una invitación privada en su lugar.
 
 Los cambios iniciados por el dueño con `!sacar`, `!cerrarchat`, `!abrirchat`,
 `!nombregp`, `!promover` o `!degradar` también requieren permisos administrativos.
