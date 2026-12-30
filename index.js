@@ -292,6 +292,8 @@ function isSessionIdentity(message) {
 
 const STICKER_CREATE_COMMANDS = new Set(['!s', '!s+a', '!s-name']);
 const DOWNLOAD_COMMANDS = new Set(['!dcg', '!ytmp3']);
+// Comandos de grupo que un administrador del grupo puede usar igual que el dueño.
+const ADMIN_BYPASS_COMMANDS = new Set(['!eliminar', '!sacar', '!agregar']);
 
 async function isSenderGroupAdmin(message) {
   try {
@@ -331,8 +333,8 @@ async function handleMessage(message, options = {}) {
   const plugin = commands.get(cmd);
   const isCommand = /^[!#][^\s]+/.test(body.trim());
   const botActive = isChatAllowed(autoIsGroup, chatId);
-  // Los administradores del grupo usan !eliminar sin límites, igual que el dueño.
-  const adminDelete = !owner && cmd === '!eliminar' && autoIsGroup && botActive
+  // Los administradores del grupo usan !eliminar, !sacar y !agregar sin límites, igual que el dueño.
+  const adminDelete = !owner && ADMIN_BYPASS_COMMANDS.has(cmd) && autoIsGroup && botActive
     && await isSenderGroupAdmin(message);
   const unlimited = owner || adminDelete;
   if (shouldReactWithCommandError(cmd, plugin, unlimited, { isCommand, botActive })) {

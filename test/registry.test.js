@@ -175,7 +175,9 @@ test('!comandos documenta stickers, descarga, grupo y todos los juegos RPG solic
   assert.match(menu, /Usa !comandos una vez cada hora/);
   assert.match(menu, /!dcg <link>.*720p/);
   assert.equal(menu.includes('!cm1'), false);
-  for (const privateCommand of ['!activar', '!eliminar', '!fotogp', '!agregar', '!subir tiktok']) {
+  assert.ok(menu.includes('!sacar @usuario'), 'el menú debe describir !sacar, usable también por administradores del grupo');
+  assert.ok(menu.includes('!agregar <número>'), 'el menú debe describir !agregar, usable también por administradores del grupo');
+  for (const privateCommand of ['!activar', '!eliminar', '!fotogp', '!subir tiktok']) {
     assert.equal(menu.includes(privateCommand), false, `${privateCommand} no debe figurar en el menú público`);
   }
 });

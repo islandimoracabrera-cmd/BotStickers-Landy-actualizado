@@ -154,9 +154,11 @@ test('!agregar ejecuta el alta al momento y comunica si WhatsApp rechaza la soli
 
   await handler(message, sock, reply, true, '!agregar +50212345678');
   assert.deepEqual(actions, [[jid, ['50212345678@s.whatsapp.net'], 'add']]);
-  assert.match(replies[0], /Se añadió/);
+  assert.equal(replies.length, 0, 'la confirmación se envía mencionando al número, no por reply');
+  assert.equal(sent.length, 1, 'debe confirmar el alta mencionando al número agregado');
+  assert.match(sent[0][1].text, /Se añadió/);
+  assert.deepEqual(sent[0][1].mentions, ['50212345678@s.whatsapp.net']);
   assert.equal(consumeSuppressedGroupAction(jid, '50212345678@s.whatsapp.net', 'add'), true);
-  assert.equal(sent.length, 0, 'el comando no debe mandar bienvenida directa');
 
   const failedTargetMessage = { key: { remoteJid: jid, participant: actor } };
   result = [{ status: '403', jid: '50212345678@s.whatsapp.net' }];
@@ -164,7 +166,7 @@ test('!agregar ejecuta el alta al momento y comunica si WhatsApp rechaza la soli
   assert.equal(actions.length, 2);
   assert.match(replies.at(-1), /no se pudo completar la operación/i);
   assert.equal(consumeSuppressedGroupAction(jid, '50287654321@s.whatsapp.net', 'add'), false);
-  assert.equal(sent.length, 0);
+  assert.equal(sent.length, 1, 'la solicitud rechazada no debe mandar ningún mensaje nuevo');
 
   await handler(message, sock, reply, true, '!agregar ABC');
   assert.match(replies.at(-1), /Uso: !agregar/);
@@ -234,7 +236,8 @@ test('!agregar registra la supresión antes de que llegue el evento de alta de W
     setSetting('newWelcomeGroups', { ...previousWelcome, [jid]: true });
     await handler(message, sock, async (value) => replies.push(value), true, '!agregar +50212349876');
     assert.deepEqual(actions, [[jid, [target], 'add']]);
-    assert.equal(sent.length, 0, 'el evento temprano no debe enviar la bienvenida automática');
+    assert.equal(sent.length, 1, 'debe enviar únicamente la confirmación de !agregar, no la bienvenida automática');
+    assert.doesNotMatch(sent[0][1].text, /Bienvenido/);
     assert.equal(consumeSuppressedGroupAction(jid, target, 'add'), false, 'el evento consume la supresión provisional');
   } finally {
     setSetting('groups', previousGroups);

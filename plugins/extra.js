@@ -394,63 +394,65 @@ const menus = {
   '!menufree': '╭─❦ MENÚ FREE ❦\n│ !ping — comprueba que el bot está activo\n│ !info — muestra información técnica\n│ !s — crea stickers desde imágenes/videos\n│ !toimg — convierte sticker a imagen\n│ !mp4 — convierte sticker animado a video\n│ !verdad / !reto — juegos de grupo\n╰───────────',
 };
 function publicCommandsMenu() {
-  const lines = [
-    '╭━━━━━━━━━━━━━━━━━━╮',
-    '   ❦ MENÚ PÚBLICO ❦',
-    '╰━━━━━━━━━━━━━━━━━━╯',
-    '',
-    '╭──❦ *STICKERS*',
-    '│ ✦ !s — crea sticker desde imagen/video; responde al medio o adjúntalo.',
-    '│ ✦ !s+a — sticker animado con sonido; responde a video con audio (audio máx. 120 s, video máx. 20 s).',
-    '│ ✦ !s-name — cambia el nombre y autor del paquete del sticker respondido.',
-    '╰───────────❦',
-    '',
-    '╭──❦ *DESCARGA*',
-    '│ ✦ !dcg <link> [duración] — descarga video hasta 720p; ejemplo: !dcg <link> 10 s.',
-    '│   Omite duración para descargarlo completo, con un máximo de 720p.',
-    '│ ✦ !ytmp3 <link> — descarga solo el audio.',
-    '│ ✦ !videoinfo <link> (también !vídeoinfo) — consulta métricas públicas del video (también !video info <link>).',
-    '│ ✦ !perfilinfo <link> — consulta métricas públicas del perfil o del creador del video.',
-    '╰───────────❦',
-    '',
-    '╭──❦ *GRUPO*',
-    '│ ✦ !grupo — muestra nombre, miembros, admins y recibos/vistas.',
-    '│ ✦ !admins — lista administradores del grupo.',
-    '│ ✦ !ajustesgrupo — resume quién puede escribir, editar información y añadir miembros, y si se aprueban solicitudes.',
-    '│ ✦ !tagall [aviso] — menciona a todos; requiere que quien lo use sea admin.',
-    '│ ✦ !reglas — muestra las reglas configuradas; responde si no hay reglas.',
-    '│ ✦ !encuesta <pregunta> | <opción 1> | <opción 2> — crea una encuesta en el grupo.',
-    '│ ✦ !recordatorio <tiempo> <aviso> — programa un aviso (ej.: 10m tomar agua).',
-    '│ ✦ !recordatorios — consulta tus avisos pendientes en este chat.',
-    '│ ✦ !cancelarrecordatorio <id> — cancela uno de tus avisos.',
-    '╰───────────❦',
-    '',
-    '╭──❦ *JUEGOS Y RPG*',
-    '│ ✦ !verdad — pregunta de verdad aleatoria en el grupo.',
-    '│ ✦ !reto — reto aleatorio para el grupo.',
-    '│ ✦ !personalidad — resultado de personalidad aleatorio.',
-    '│ ✦ !parejas / !ship — pareja aleatoria y compatibilidad.',
-    '│ ✦ !kiss / !slap — acción amistosa aleatoria a un miembro.',
-    '│ ✦ !topkiss / !topslap — muestra una lista de participantes.',
-    '│ ✦ !quiz — trivia cooperativa; sortea monedas entre quienes aciertan.',
-    '│ ✦ !acertijo — resuelve entre todos con hasta dos pistas; sortea monedas entre participantes.',
-    '│ ✦ !bingo — registra cinco números y gana un premio aleatorio según los aciertos.',
-    '│ ✦ !car 1-5 — vota por un carro; el premio cambia al azar en cada carrera.',
-    '│ ✦ !perfil [@usuario] — muestra perfil; sin mención, muestra el tuyo.',
-    '│ ✦ !aventura — gana XP y monedas de RPG.',
-    '│ ✦ !trabajar — gana monedas; cada 5 trabajos da un objeto.',
-    '│ ✦ !inventario — consulta tus objetos del RPG.',
-    '╰───────────❦',
-    '',
-    '╭──❦ *CONVERTIDORES*',
-    '│ ✦ !toimg — convierte un sticker a imagen.',
-    '│ ✦ !mp4 — convierte un sticker animado a video MP4.',
-    '│ ✦ !recortar [modo] — convierte un video respondido a formato 1:1.',
-    '│ ✦ !tomp3 — extrae el audio de un medio respondido.',
-    '╰───────────❦',
-  ];
-  lines.push('', '╭━━━━━━━━━━━━━━━━━━╮', '  ✨ Usa !comandos una vez cada hora.', '  ✨ Disfruta el bot.', '╰━━━━━━━━━━━━━━━━━━╯');
-  return lines.join('\n');
+  return spaceOutMenuCommands(`╭━━━━━━━━━━━━━━━━━━━━╮
+│      ❦ MENÚ PÚBLICO ❦      │
+╰━━━━━━━━━━━━━━━━━━━━╯
+
+╭─❦ *STICKERS* ❦
+│ ✦ !s — crea sticker desde imagen/video; responde al medio o adjúntalo
+│ ✦ !s+a — sticker animado con sonido; responde a video con audio (audio máx. 120 s, video máx. 20 s)
+│ ✦ !s-name — cambia el nombre y autor del paquete del sticker respondido
+╰──────────────❦
+
+╭─❦ *DESCARGA* ❦
+│ ✦ !dcg <link> [duración] — descarga video hasta 720p; ejemplo: !dcg <link> 10 s. Omite la duración para descargarlo completo, con un máximo de 720p
+│ ✦ !ytmp3 <link> — descarga solo el audio
+│ ✦ !videoinfo <link> (también !vídeoinfo) — consulta métricas públicas del video (también !video info <link>)
+│ ✦ !perfilinfo <link> — consulta métricas públicas del perfil o del creador del video
+╰──────────────❦
+
+╭─❦ *GRUPO* ❦
+│ ✦ !grupo — muestra nombre, miembros, admins y recibos/vistas
+│ ✦ !admins — lista administradores del grupo
+│ ✦ !ajustesgrupo — resume quién puede escribir, editar información y añadir miembros, y si se aprueban solicitudes
+│ ✦ !tagall [aviso] — menciona a todos; requiere que quien lo use sea admin
+│ ✦ !reglas — muestra las reglas configuradas; responde si no hay reglas
+│ ✦ !sacar @usuario — retira a un integrante; lo pueden usar el dueño y los administradores del grupo
+│ ✦ !agregar <número> — intenta añadir el número al grupo; lo pueden usar el dueño y los administradores del grupo
+│ ✦ !encuesta <pregunta> | <opción 1> | <opción 2> — crea una encuesta en el grupo
+│ ✦ !recordatorio <tiempo> <aviso> — programa un aviso (ej.: 10m tomar agua)
+│ ✦ !recordatorios — consulta tus avisos pendientes en este chat
+│ ✦ !cancelarrecordatorio <id> — cancela uno de tus avisos
+╰──────────────❦
+
+╭─❦ *JUEGOS Y RPG* ❦
+│ ✦ !verdad — pregunta de verdad aleatoria en el grupo
+│ ✦ !reto — reto aleatorio para el grupo
+│ ✦ !personalidad — resultado de personalidad aleatorio
+│ ✦ !parejas / !ship — pareja aleatoria y compatibilidad
+│ ✦ !kiss / !slap — acción amistosa aleatoria a un miembro
+│ ✦ !topkiss / !topslap — muestra una lista de participantes
+│ ✦ !quiz — trivia cooperativa; sortea monedas entre quienes aciertan
+│ ✦ !acertijo — resuelve entre todos con hasta dos pistas; sortea monedas entre participantes
+│ ✦ !bingo — registra cinco números y gana un premio aleatorio según los aciertos
+│ ✦ !car 1-5 — vota por un carro; el premio cambia al azar en cada carrera
+│ ✦ !perfil [@usuario] — muestra perfil; sin mención, muestra el tuyo
+│ ✦ !aventura — gana XP y monedas de RPG
+│ ✦ !trabajar — gana monedas; cada 5 trabajos da un objeto
+│ ✦ !inventario — consulta tus objetos del RPG
+╰──────────────❦
+
+╭─❦ *CONVERTIDORES* ❦
+│ ✦ !toimg — convierte un sticker a imagen
+│ ✦ !mp4 — convierte un sticker animado a video MP4
+│ ✦ !recortar [modo] — convierte un video respondido a formato 1:1
+│ ✦ !tomp3 — extrae el audio de un medio respondido
+╰──────────────❦
+
+╭━━━━━━━━━━━━━━━━━━━━╮
+│ ✨ Usa !comandos una vez cada hora. │
+│ ✨ Disfruta el bot.                 │
+╰━━━━━━━━━━━━━━━━━━━━╯`);
 }
 
 const truths = [
@@ -883,8 +885,8 @@ function rememberSentMessage(key) {
   groupReceiptTracker.rememberSent(key);
 }
 
-function groupSummary(subject, members, admins, received) {
-  return `╭─❦ *INFORMACIÓN DEL GRUPO* ❦\n│ ✦ *${subject || 'Grupo'}*\n│ 👥 miembros: *${members}*\n│ 🟢 en línea (recibido/visto en 5 s): *${received}*\n│ 🛡️ admin: *${admins}*\n╰──────────────❦`;
+function groupSummary(subject, members, admins, receivedLabel) {
+  return `╭─❦ *INFORMACIÓN DEL GRUPO* ❦\n│ ✦ *${subject || 'Grupo'}*\n│ 👥 miembros: *${members}*\n│ 📬 recibido/visto: *${receivedLabel}*\n│ 🛡️ admin: *${admins}*\n╰──────────────❦`;
 }
 
 function groupSettingsSummary(metadata) {
@@ -902,20 +904,30 @@ async function groupCommand(message, sock, reply, body, cmd) {
     const sent = await reply(groupSummary(g.subject, members.length, admins, 'consultando...'));
     if (sent?.key) {
       rememberSentMessage(sent.key);
-      setTimeout(async () => {
+      // Los recibos de entrega/lectura de WhatsApp pueden tardar bastante en llegar
+      // (depende de que cada integrante tenga el teléfono encendido y la app abierta),
+      // así que se revisa varias veces en vez de una sola a los 5 s, que casi siempre
+      // mostraba un número engañosamente bajo.
+      const updateSummary = async (elapsedMs, { final = false } = {}) => {
         const latest = await groupMetadata(sock, jid);
         const latestMembers = latest?.participants || members;
         const latestAdmins = latestMembers.filter((member) => member.admin).length;
         const received = groupReceiptTracker.count(sent.key);
+        const seconds = Math.round(elapsedMs / 1000);
+        const label = final
+          ? `${received} en los últimos ${seconds} s (no significa que sigan conectados ahora mismo)`
+          : `${received} en ${seconds} s… actualizando`;
         try {
           await sock.sendMessage(jid, {
-            text: `*[bot]* ${groupSummary(latest?.subject || g.subject, latestMembers.length, latestAdmins, received)}`,
+            text: `*[bot]* ${groupSummary(latest?.subject || g.subject, latestMembers.length, latestAdmins, label)}`,
             edit: sent.key,
           });
         } catch (error) {
           logger.warn(`No se pudo actualizar !grupo: ${error?.message || error}`);
         }
-      }, 5000).unref?.();
+      };
+      setTimeout(() => updateSummary(20000), 20000).unref?.();
+      setTimeout(() => updateSummary(60000, { final: true }), 60000).unref?.();
     }
     return sent;
   }
@@ -1025,7 +1037,11 @@ async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
         && Object.prototype.hasOwnProperty.call(results, 0)
         && normalizeJid(results[0]?.jid) === normalizeJid(pending.target)
         && String(results[0]?.status) === '200';
-      if (hasOneCorrelatedResult) return `Se añadió +${digits} al grupo.`;
+      // Se menciona al número agregado: WhatsApp muestra su nombre guardado/pushName
+      // cuando está disponible, y el número mientras el bot aún no lo conoce.
+      if (hasOneCorrelatedResult) {
+        return { text: `Se añadió a @${digits} al grupo.`, mentions: [pending.target] };
+      }
       clearSuppressedGroupAction(jid, pending.target, 'add');
       // La privacidad del contacto suele bloquear el alta directa; WhatsApp
       // ofrece entonces una invitación privada en su lugar.
@@ -1033,7 +1049,12 @@ async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
         logger.warn(`!agregar no pudo enviar invitación privada a ${pending.target}: ${error?.message || error}`);
         return false;
       });
-      if (invited) return `No pude añadir directamente a +${digits} por su configuración de privacidad; le envié una invitación por privado.`;
+      if (invited) {
+        return {
+          text: `No pude añadir directamente a @${digits} por su configuración de privacidad; le envié una invitación por privado.`,
+          mentions: [pending.target],
+        };
+      }
       const result = Array.isArray(results) ? results.find((item) => item) : null;
       throw new Error(`WhatsApp rechazó la solicitud de añadir (estado ${result?.status || 'sin respuesta'}).`);
     }, metadata);
@@ -1077,12 +1098,15 @@ async function sendPrivateGroupInvite(sock, groupJid, targetJid, metadata) {
 }
 
 async function runOwnerGroupAction(message, sock, reply, cmd, target, execute, metadata) {
+  let result;
   try {
-    return await reply(await execute(sock, { target }, metadata));
+    result = await execute(sock, { target }, metadata);
   } catch (error) {
     logger.warn(`${cmd} falló en ${message.key.remoteJid}: ${error?.message || error}`);
     return reply('No se pudo completar la operación. Revisa los permisos del grupo.');
   }
+  if (!result || typeof result === 'string') return reply(result);
+  return sock.sendMessage(message.key.remoteJid, { ...result, text: `*[bot]* ${result.text}` }, { quoted: message });
 }
 
 

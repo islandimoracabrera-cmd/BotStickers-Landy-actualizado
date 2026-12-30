@@ -80,10 +80,13 @@ test('!agregar envía invitación privada cuando la privacidad del contacto bloq
   };
   const message = { key: { remoteJid: jid, participant: actor } };
   await handler(message, sock, async (value) => replies.push(value), true, '!agregar +50212345679');
-  assert.match(replies[0], /invitación por privado/);
-  assert.equal(invites.length, 1);
+  assert.equal(replies.length, 0, 'la confirmación se envía mencionando al número, no por reply');
+  assert.equal(invites.length, 2, 'debe enviar la invitación privada y la confirmación en el grupo');
   assert.equal(invites[0][0], target);
   assert.equal(invites[0][1].groupInvite.inviteCode, 'ABCDEF123');
   assert.equal(invites[0][1].groupInvite.jid, jid);
+  assert.equal(invites[1][0], jid);
+  assert.match(invites[1][1].text, /invitación por privado/);
+  assert.deepEqual(invites[1][1].mentions, [target]);
   assert.equal(consumeSuppressedGroupAction(jid, target, 'add'), false);
 });
