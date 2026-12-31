@@ -29,6 +29,7 @@ const {
 } = require('./config/sessionLicense');
 const { createSessionLicenseNotice } = require('./utils/sessionLicenseNotice');
 const { normalizeTagallCommand } = require('./utils/tagallCommand');
+const { normalizeCommandSpacing } = require('./utils/commandPrefix');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
 const engagementPlugin = require('./plugins/engagement');
 const { multiAccountManager } = require('./utils/multiAccountManager');
@@ -322,8 +323,9 @@ async function handleMessage(message, options = {}) {
   })) return;
   if (isChatAllowed(autoIsGroup, chatId)) await extraPlugin.onMessage?.(message, sock);
 
-  const body = getMessageContent(message);
-  if (!body) return;
+  const rawBody = getMessageContent(message);
+  if (!rawBody) return;
+  const body = normalizeCommandSpacing(rawBody);
   const tagallBody = normalizeTagallCommand(body);
   const commandBody = tagallBody || body;
   const cmd = tagallBody ? '!tagall' : body.split(/\s+/, 1)[0].toLowerCase();

@@ -224,7 +224,8 @@ administrador del grupo. Todas las acciones se ejecutan al momento, sin código
 de confirmación.
 `!agregar` intenta añadir directamente y lo anuncia mencionando al número (WhatsApp
 muestra su nombre guardado cuando está disponible); si la privacidad del contacto
-lo bloquea, le envía una invitación privada en su lugar.
+lo bloquea, le envía al privado un enlace de invitación al grupo (`https://chat.whatsapp.com/...`)
+y avisa en el grupo que se le envió esa invitación.
 
 Los cambios iniciados por el dueño con `!cerrarchat`, `!abrirchat`,
 `!nombregp`, `!promover` o `!degradar` también requieren permisos administrativos

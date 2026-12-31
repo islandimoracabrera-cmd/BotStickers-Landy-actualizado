@@ -48,7 +48,9 @@ Todos los integrantes pueden usar los minijuegos; no necesitan `!stickers on` ni
 
 `!eliminar`, `!fotogp`, `!sacar @usuario1 [@usuario2 ...]` y `!agregar <número1>, <número2>, ...` requieren que quien inicia la acción y el bot sean administradores del grupo; los puede usar tanto el dueño como cualquier administrador del grupo. Se ejecutan al momento, sin confirmación.
 
-`!agregar` admite hasta 10 números a la vez, separados por coma (por ejemplo `!agregar +555 555 555 555, +666 666 666 666`); intenta añadir directamente a cada uno y lo anuncia mencionando el número (WhatsApp muestra su nombre guardado cuando está disponible), si la privacidad del contacto lo bloquea, envía una invitación privada en su lugar. `!sacar` admite hasta 10 menciones a la vez (no es obligatorio mencionar a más de una persona).
+`!agregar` admite hasta 10 números a la vez, separados por coma (por ejemplo `!agregar +555 555 555 555, +666 666 666 666`); intenta añadir directamente a cada uno y lo anuncia mencionando el número (WhatsApp muestra su nombre guardado cuando está disponible). Si la privacidad del contacto bloquea el alta directa, le envía al privado un enlace de invitación al grupo (`https://chat.whatsapp.com/...`) y avisa en el grupo que se le envió esa invitación. `!sacar` admite hasta 10 menciones a la vez (no es obligatorio mencionar a más de una persona).
+
+Los comandos toleran un espacio o una mayúscula justo después de `!` (por ejemplo `! agregar`, `!Agregar`), por si el teclado del teléfono lo inserta solo.
 
 `!cmgrup` muestra el listado de comandos de administrador del grupo (`!sacar`, `!agregar`, `!eliminar`, `!fotogp`, `!tagall`, `!reglas`, etc.); solo lo pueden usar el dueño o un administrador del grupo.
 

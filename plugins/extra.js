@@ -1123,7 +1123,7 @@ async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
       }
       const parts = [];
       if (succeeded.length) parts.push(`Añadidos al grupo: ${succeeded.map(mentionOf).join(' ')}`);
-      if (invited.length) parts.push(`Su privacidad bloqueó el alta directa; se les envió invitación por privado: ${invited.map(mentionOf).join(' ')}`);
+      if (invited.length) parts.push(`Su privacidad bloqueó el alta directa; se les envió un enlace de invitación por privado: ${invited.map(mentionOf).join(' ')}`);
       if (reallyFailed.length) parts.push(`WhatsApp rechazó la solicitud: ${reallyFailed.map(mentionOf).join(' ')}`);
       return { text: parts.join('\n'), mentions: [...succeeded, ...invited, ...reallyFailed] };
     }, metadata);
@@ -1149,19 +1149,16 @@ function groupActionActor(message) {
 }
 
 // Ejecuta al momento; ownerGroupCommand ya comprobó los permisos.
-// Alta directa bloqueada por privacidad: se intenta una invitación personal al número.
+// Alta directa bloqueada por privacidad: se envía al privado un enlace de
+// invitación de texto (en vez de la tarjeta nativa, que algunos clientes no
+// muestran bien). El grupo se entera por el mensaje de confirmación aparte.
 async function sendPrivateGroupInvite(sock, groupJid, targetJid, metadata) {
   if (typeof sock.groupInviteCode !== 'function' || typeof sock.sendMessage !== 'function') return false;
   const code = await sock.groupInviteCode(groupJid);
   if (!code) return false;
+  const subject = metadata?.subject || 'un grupo de WhatsApp';
   await sock.sendMessage(targetJid, {
-    groupInvite: {
-      inviteCode: code,
-      inviteExpiration: Math.floor(Date.now() / 1000) + 3 * 24 * 60 * 60,
-      text: 'Te invitaron a unirte al grupo.',
-      jid: groupJid,
-      subject: metadata?.subject || 'Grupo de WhatsApp',
-    },
+    text: `Te invitaron a unirte al grupo "${subject}". Entra con este enlace (vence en 3 días):\nhttps://chat.whatsapp.com/${code}`,
   });
   return true;
 }
