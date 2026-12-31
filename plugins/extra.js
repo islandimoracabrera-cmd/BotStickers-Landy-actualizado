@@ -259,7 +259,7 @@ const menu = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━
 │ ✦ !subir tiktok <video/link> <descripción> <hora>
 │ ✦ !bh — pregunta si salir de grupos y qué cuentas secundarias cerrar; el bot principal no se cierra
 │   Responde !bh grupos si/no y !bh cuentas no/todas/1,3; termina con !bh ejecutar o !bh no
-│ ✦ !cuentas — lista las cuentas secundarias numeradas del 1 al 10
+│ ✦ !cuentas — lista las cuentas secundarias numeradas (hasta 500)
 │ ✦ !cuenta conectar <número> / estado <número> / reconectar <número>
 │ ✦ !cuenta codigo <número> — genera y envía el código y QR nuevos al privado del dueño
 │ ✦ !cuenta desconectar <número> — requiere confirmación en privado
@@ -417,8 +417,9 @@ function publicCommandsMenu() {
 │ ✦ !ajustesgrupo — resume quién puede escribir, editar información y añadir miembros, y si se aprueban solicitudes
 │ ✦ !tagall [aviso] — menciona a todos; requiere que quien lo use sea admin
 │ ✦ !reglas — muestra las reglas configuradas; responde si no hay reglas
-│ ✦ !sacar @usuario — retira a un integrante; lo pueden usar el dueño y los administradores del grupo
-│ ✦ !agregar <número> — intenta añadir el número al grupo; lo pueden usar el dueño y los administradores del grupo
+│ ✦ !sacar @usuario1 [@usuario2 ...] — retira hasta 10 integrantes mencionados; lo pueden usar el dueño y los administradores del grupo
+│ ✦ !agregar <número1>, <número2>, ... — añade hasta 10 números al grupo; lo pueden usar el dueño y los administradores del grupo
+│ ✦ !cmgrup — ve la lista completa de comandos de administrador (solo dueño o admin del grupo)
 │ ✦ !encuesta <pregunta> | <opción 1> | <opción 2> — crea una encuesta en el grupo
 │ ✦ !recordatorio <tiempo> <aviso> — programa un aviso (ej.: 10m tomar agua)
 │ ✦ !recordatorios — consulta tus avisos pendientes en este chat
@@ -512,6 +513,33 @@ function participantJids(contact) {
 
 function primaryParticipantJid(contact) {
   return participantJids(contact)[0] || '';
+}
+
+// Máximo de números/menciones que !agregar y !sacar aceptan en una sola llamada.
+const MAX_AGREGAR_SACAR_BATCH = 10;
+
+// De un resultado de groupParticipantsUpdate, los jids originales (con su forma
+// exacta, para poder mencionarlos) cuyo alta/retiro tuvo estado 200. Cada
+// objetivo necesita exactamente una entrada que lo referencie (sin duplicados
+// ambiguos) y con estado 200; si la respuesta trae más entradas de las
+// esperadas, se descarta por completo (respuesta no confiable).
+function successfulParticipantIds(results, targets) {
+  if (!Array.isArray(results) || results.length > targets.length) return [];
+  const normalizedTargets = targets.map(normalizeJid);
+  const counts = new Map();
+  const statuses = new Map();
+  for (let index = 0; index < results.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(results, index)) continue;
+    const item = results[index];
+    const normalized = normalizeJid(item?.jid);
+    if (!normalized) continue;
+    counts.set(normalized, (counts.get(normalized) || 0) + 1);
+    statuses.set(normalized, String(item?.status));
+  }
+  return targets.filter((target, index) => {
+    const normalized = normalizedTargets[index];
+    return counts.get(normalized) === 1 && statuses.get(normalized) === '200';
+  });
 }
 
 function participantMatches(participant, target) {
@@ -889,6 +917,10 @@ function groupSummary(subject, members, admins, receivedLabel) {
   return `╭─❦ *INFORMACIÓN DEL GRUPO* ❦\n│ ✦ *${subject || 'Grupo'}*\n│ 👥 miembros: *${members}*\n│ 📬 recibido/visto: *${receivedLabel}*\n│ 🛡️ admin: *${admins}*\n╰──────────────❦`;
 }
 
+function groupAdminCommandsMenu() {
+  return `╭─❦ *COMANDOS DE ADMINISTRADOR* ❦\n│ ✦ !sacar @usuario1 [@usuario2 ...] — expulsa hasta 10 integrantes mencionados\n│ ✦ !agregar <número1>, <número2>, ... — añade hasta 10 números al grupo (uno o varios, separados por coma)\n│ ✦ !eliminar — responde a un mensaje de cualquiera para borrarlo\n│ ✦ !fotogp — responde a una imagen para ponerla de foto del grupo\n│ ✦ !tagall [aviso] — menciona a todos los integrantes\n│ ✦ !reglas <texto> / !reglas borrar — escribe o borra las reglas del grupo\n│ ✦ !cmgrup — muestra este mensaje\n│\n│ El dueño del bot puede usar todos estos comandos en cualquier grupo.\n│ Un administrador del grupo también puede usarlos en su propio grupo.\n│ !sacar, !agregar, !eliminar y !fotogp además requieren que el bot sea administrador.\n╰──────────────❦`;
+}
+
 function groupSettingsSummary(metadata) {
   const mode = (value, enabled, disabled) => typeof value === 'boolean' ? (value ? enabled : disabled) : 'No disponible';
   return `╭─❦ *AJUSTES DEL GRUPO* ❦\n│ Grupo: *${metadata.subject || 'Sin nombre'}*\n│ Quién puede escribir: *${mode(metadata.announce, 'Solo administradores', 'Todos los miembros')}*\n│ Quién puede editar información: *${mode(metadata.restrict, 'Solo administradores', 'Todos los miembros')}*\n│ Quién puede añadir miembros: *${mode(metadata.memberAddMode, 'Todos los miembros', 'Solo administradores')}*\n│ Aprobación de solicitudes para unirse: *${mode(metadata.joinApprovalMode, 'Activada', 'Desactivada')}*\n╰──────────────❦`;
@@ -940,6 +972,7 @@ async function groupCommand(message, sock, reply, body, cmd) {
     }, { quoted: message });
   }
   if (cmd === '!ajustesgrupo') return reply(groupSettingsSummary(g));
+  if (cmd === '!cmgrup') return reply(groupAdminCommandsMenu());
   if (cmd === '!tagall') {
     if (!isGroupAdmin(g, message)) return reply('Solo los administradores del grupo pueden usar !tagall.');
     const members = g.participants || [];
@@ -1014,49 +1047,85 @@ async function ownerGroupCommand(message, sock, reply, body, cmd, isGroup) {
 
   if (cmd === '!agregar') {
     const raw = text(body, cmd);
-    const digits = raw.replace(/\D/g, '');
-    if (!/^\+?[\d\s().-]+$/.test(raw) || digits.length < 8 || digits.length > 15) return reply('Uso: !agregar <número con código de país>.');
-    const target = `${digits}@s.whatsapp.net`;
-    if ((metadata.participants || []).some((participant) => participantMatches(participant, target))) {
-      return reply('Ese número ya aparece en el grupo.');
+    const segments = raw.split(',').map((segment) => segment.trim()).filter(Boolean);
+    if (!segments.length) {
+      return reply(`Uso: !agregar <número con código de país>[, <número2>, ... hasta ${MAX_AGREGAR_SACAR_BATCH}].`);
     }
-    return runOwnerGroupAction(message, sock, reply, cmd, target, async (currentSock, pending, latest) => {
-      if ((latest.participants || []).some((participant) => participantMatches(participant, pending.target))) {
-        throw new Error('Ese número ya forma parte del grupo.');
+    if (segments.length > MAX_AGREGAR_SACAR_BATCH) {
+      return reply(`Puedes agregar hasta ${MAX_AGREGAR_SACAR_BATCH} números a la vez.`);
+    }
+    const invalid = [];
+    const digitsList = [];
+    for (const segment of segments) {
+      const segmentDigits = segment.replace(/\D/g, '');
+      if (!/^\+?[\d\s().-]+$/.test(segment) || segmentDigits.length < 8 || segmentDigits.length > 15) {
+        invalid.push(segment);
+      } else {
+        digitsList.push(segmentDigits);
       }
-      suppressGroupAction(jid, pending.target, 'add');
+    }
+    if (!digitsList.length) {
+      return reply(`Uso: !agregar <número con código de país>[, <número2>, ... hasta ${MAX_AGREGAR_SACAR_BATCH}].`);
+    }
+    const uniqueDigits = [...new Set(digitsList)];
+    const alreadyInGroup = [];
+    const toAdd = [];
+    for (const digitsItem of uniqueDigits) {
+      const targetJid = `${digitsItem}@s.whatsapp.net`;
+      if ((metadata.participants || []).some((participant) => participantMatches(participant, targetJid))) {
+        alreadyInGroup.push(digitsItem);
+      } else {
+        toAdd.push(digitsItem);
+      }
+    }
+    if (!toAdd.length) {
+      return reply(alreadyInGroup.length
+        ? 'Ese número ya aparece en el grupo.'
+        : `Uso: !agregar <número con código de país>[, <número2>, ... hasta ${MAX_AGREGAR_SACAR_BATCH}].`);
+    }
+    const targets = toAdd.map((digitsItem) => `${digitsItem}@s.whatsapp.net`);
+    return runOwnerGroupAction(message, sock, reply, cmd, targets, async (currentSock, pending, latest) => {
+      const pendingTargets = pending.targets.filter((pendingTarget) => {
+        return !(latest.participants || []).some((participant) => participantMatches(participant, pendingTarget));
+      });
+      if (!pendingTargets.length) throw new Error('Esos números ya forman parte del grupo.');
+      pendingTargets.forEach((pendingTarget) => suppressGroupAction(jid, pendingTarget, 'add'));
       let results;
       try {
-        results = await currentSock.groupParticipantsUpdate(jid, [pending.target], 'add');
+        results = await currentSock.groupParticipantsUpdate(jid, pendingTargets, 'add');
       } catch (error) {
-        clearSuppressedGroupAction(jid, pending.target, 'add');
+        pendingTargets.forEach((pendingTarget) => clearSuppressedGroupAction(jid, pendingTarget, 'add'));
         throw error;
       }
-      const hasOneCorrelatedResult = Array.isArray(results)
-        && results.length === 1
-        && Object.prototype.hasOwnProperty.call(results, 0)
-        && normalizeJid(results[0]?.jid) === normalizeJid(pending.target)
-        && String(results[0]?.status) === '200';
-      // Se menciona al número agregado: WhatsApp muestra su nombre guardado/pushName
-      // cuando está disponible, y el número mientras el bot aún no lo conoce.
-      if (hasOneCorrelatedResult) {
-        return { text: `Se añadió a @${digits} al grupo.`, mentions: [pending.target] };
-      }
-      clearSuppressedGroupAction(jid, pending.target, 'add');
+      const succeeded = successfulParticipantIds(results, pendingTargets);
+      const failed = pendingTargets.filter((pendingTarget) => !succeeded.includes(pendingTarget));
+      failed.forEach((pendingTarget) => clearSuppressedGroupAction(jid, pendingTarget, 'add'));
+
       // La privacidad del contacto suele bloquear el alta directa; WhatsApp
-      // ofrece entonces una invitación privada en su lugar.
-      const invited = await sendPrivateGroupInvite(currentSock, jid, pending.target, latest).catch((error) => {
-        logger.warn(`!agregar no pudo enviar invitación privada a ${pending.target}: ${error?.message || error}`);
-        return false;
-      });
-      if (invited) {
-        return {
-          text: `No pude añadir directamente a @${digits} por su configuración de privacidad; le envié una invitación por privado.`,
-          mentions: [pending.target],
-        };
+      // ofrece entonces una invitación privada en su lugar, uno por uno.
+      const invited = [];
+      const reallyFailed = [];
+      for (const pendingTarget of failed) {
+        const ok = await sendPrivateGroupInvite(currentSock, jid, pendingTarget, latest).catch((error) => {
+          logger.warn(`!agregar no pudo enviar invitación privada a ${pendingTarget}: ${error?.message || error}`);
+          return false;
+        });
+        if (ok) invited.push(pendingTarget); else reallyFailed.push(pendingTarget);
       }
-      const result = Array.isArray(results) ? results.find((item) => item) : null;
-      throw new Error(`WhatsApp rechazó la solicitud de añadir (estado ${result?.status || 'sin respuesta'}).`);
+
+      if (!succeeded.length && !invited.length) {
+        throw new Error('WhatsApp rechazó la solicitud de añadir para todos los números indicados.');
+      }
+
+      const mentionOf = (id) => `@${String(id).split('@')[0]}`;
+      if (succeeded.length === 1 && !invited.length && !reallyFailed.length) {
+        return { text: `Se añadió a ${mentionOf(succeeded[0])} al grupo.`, mentions: succeeded };
+      }
+      const parts = [];
+      if (succeeded.length) parts.push(`Añadidos al grupo: ${succeeded.map(mentionOf).join(' ')}`);
+      if (invited.length) parts.push(`Su privacidad bloqueó el alta directa; se les envió invitación por privado: ${invited.map(mentionOf).join(' ')}`);
+      if (reallyFailed.length) parts.push(`WhatsApp rechazó la solicitud: ${reallyFailed.map(mentionOf).join(' ')}`);
+      return { text: parts.join('\n'), mentions: [...succeeded, ...invited, ...reallyFailed] };
     }, metadata);
   }
 }
@@ -1098,9 +1167,10 @@ async function sendPrivateGroupInvite(sock, groupJid, targetJid, metadata) {
 }
 
 async function runOwnerGroupAction(message, sock, reply, cmd, target, execute, metadata) {
+  const targets = Array.isArray(target) ? target : (target ? [target] : []);
   let result;
   try {
-    result = await execute(sock, { target }, metadata);
+    result = await execute(sock, { target: targets[0], targets }, metadata);
   } catch (error) {
     logger.warn(`${cmd} falló en ${message.key.remoteJid}: ${error?.message || error}`);
     return reply('No se pudo completar la operación. Revisa los permisos del grupo.');
@@ -1241,7 +1311,7 @@ async function handler(message, sock, reply, isGroup, body) {
   }
   if (cmd === '!car') return carGame(message, sock, reply, body, isGroup);
   if (!isGroup && GROUP_ONLY_COMMANDS.has(cmd)) return reply(`${cmd} solo funciona dentro de un grupo.`);
-  if (['!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink'].includes(cmd)) return groupCommand(message, sock, reply, body, cmd);
+  if (['!grupo', '!admins', '!ajustesgrupo', '!tagall', '!reglas', '!bienvenida', '!despedida', '!antilink', '!cmgrup'].includes(cmd)) return groupCommand(message, sock, reply, body, cmd);
   if (cmd === '!perfil') return profileCommand(message, sock, reply, body, cmd);
   if (['!verdad', '!reto', '!personalidad', '!parejas', '!ship', '!kiss', '!slap', '!topkiss', '!topslap', '!aventura', '!trabajar', '!inventario'].includes(cmd)) return game(message, sock, reply, body, cmd);
   if (cmd === '!dcg') {

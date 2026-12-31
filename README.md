@@ -87,7 +87,11 @@ cuentas vinculadas. El código temporal de vinculación se entrega solo al chat
 privado del dueño como un solo mensaje con el código y el QR de emparejamiento
 temporal. No se guarda el código ni el QR en el registro o en los logs.
 
-Para gestionar cuentas, usa los comandos en el chat privado del dueño. Cada cuenta muestra un número estable del 1 al 10; no hace falta copiar el ID interno. Al desconectar una cuenta, el número queda disponible para la siguiente cuenta agregada. Si una cuenta sigue esperando vinculación, `!cuenta codigo <número>` solicita un código nuevo; el código y el QR original se envían juntos al privado del dueño. Hay un límite de 30 segundos entre solicitudes. `!cuenta reconectar <número>` reinicia una sesión que no tiene un proceso activo.
+Para gestionar cuentas, usa los comandos en el chat privado del dueño. Cada cuenta muestra un número estable del 1 al 500 (el límite de cuentas secundarias); no hace falta copiar el ID interno. Al desconectar una cuenta, el número queda disponible para la siguiente cuenta agregada. Si una cuenta sigue esperando vinculación, `!cuenta codigo <número>` solicita un código nuevo; el código y el QR original se envían juntos al privado del dueño. Hay un límite de 30 segundos entre solicitudes. `!cuenta reconectar <número>` reinicia una sesión que no tiene un proceso activo.
+
+El dueño configurado (según `OWNERS`) tiene permisos de dueño también al hablarle directamente a cualquier cuenta secundaria ya conectada —no solo mediante `!cuenta <número> <comando>` desde la cuenta principal—, excepto para los comandos de administración de cuentas (`!cuenta`, `!cuentas`) y `!bh`, que solo funcionan desde la cuenta principal.
+
+Ten en cuenta que vincular cientos de cuentas desde un mismo dispositivo/IP puede hacer que WhatsApp las marque como sospechosas o las banee; vincula solo las cuentas que de verdad vayas a usar y espácialas en el tiempo.
 
 ```text
 !cuentas
@@ -276,7 +280,7 @@ chats privados.
 | `!quitar <número>` | Quita un grupo de los permitidos |
 | `!cuentas` | Lista las cuentas secundarias y su estado |
 | `!cuenta conectar <número>` | Inicia la vinculación de una cuenta propia (máximo diez secundarias) |
-| `!cuenta estado <número>` / `!cuenta reconectar <número>` | Consulta o reinicia una sesión secundaria numerada del 1 al 10 |
+| `!cuenta estado <número>` / `!cuenta reconectar <número>` | Consulta o reinicia una sesión secundaria numerada del 1 al 500 |
 | `!cuenta desconectar <número>` | Solicita confirmación privada antes de cerrar y borrar sus credenciales |
 | `!cuenta <número> <comando>` | Ejecuta un comando en una secundaria conectada y envía la respuesta al privado del dueño; por ejemplo `!cuenta 1 !listagrupos` |
 | `!registrarcanal <enlace o JID>` | Registra un canal en que la cuenta principal puede publicar |

@@ -133,6 +133,24 @@ test('!ajustesgrupo resume los permisos actuales y solo funciona dentro de un gr
   assert.equal(lookups, 1);
 });
 
+test('!cmgrup muestra la lista de comandos de administrador del grupo', async () => {
+  const replies = [];
+  const sock = {
+    async groupMetadata() {
+      return { subject: 'Grupo de prueba', participants: [] };
+    },
+  };
+  const reply = async (text) => replies.push(text);
+  await handler({ key: { remoteJid: 'audit-cmgrup@g.us' } }, sock, reply, true, '!cmgrup');
+  assert.match(replies[0], /COMANDOS DE ADMINISTRADOR/);
+  assert.match(replies[0], /!sacar/);
+  assert.match(replies[0], /!agregar/);
+  assert.match(replies[0], /!eliminar/);
+  assert.match(replies[0], /!fotogp/);
+  assert.match(replies[0], /!tagall/);
+  assert.match(replies[0], /!reglas/);
+});
+
 test('!agregar ejecuta el alta al momento y comunica si WhatsApp rechaza la solicitud', async () => {
   const jid = 'audit-add-group@g.us';
   const actor = '50211111111@s.whatsapp.net';
@@ -170,6 +188,52 @@ test('!agregar ejecuta el alta al momento y comunica si WhatsApp rechaza la soli
 
   await handler(message, sock, reply, true, '!agregar ABC');
   assert.match(replies.at(-1), /Uso: !agregar/);
+});
+
+test('!agregar admite hasta 10 números separados por coma, con resultados mixtos', async () => {
+  const jid = 'audit-add-batch@g.us';
+  const actor = '50211111111@s.whatsapp.net';
+  const bot = '99999999999@s.whatsapp.net';
+  const ok1 = '50211100001@s.whatsapp.net';
+  const ok2 = '50211100002@s.whatsapp.net';
+  const blocked = '50211100003@s.whatsapp.net';
+  const already = '50211100004@s.whatsapp.net';
+  const replies = [];
+  const sent = [];
+  const actions = [];
+  const sock = {
+    user: { id: bot },
+    async groupMetadata() {
+      return { participants: [{ id: actor, admin: 'admin' }, { id: bot, admin: 'admin' }, { id: already, admin: null }] };
+    },
+    async groupParticipantsUpdate(...args) {
+      actions.push(args);
+      return [
+        { status: '200', jid: ok1 },
+        { status: '200', jid: ok2 },
+        { status: '403', jid: blocked },
+      ];
+    },
+    async groupInviteCode() { return 'CODE123'; },
+    async sendMessage(...args) { sent.push(args); },
+  };
+  const message = { key: { remoteJid: jid, participant: actor } };
+  const reply = async (value) => { replies.push(value); };
+
+  await handler(message, sock, reply, true, '!agregar +50211100001, +50211100002, +50211100003, +50211100004');
+  assert.deepEqual(actions, [[jid, [ok1, ok2, blocked], 'add']]);
+  assert.equal(replies.length, 0);
+  assert.equal(sent.length, 2, 'una invitación privada al bloqueado y la confirmación en el grupo');
+  assert.equal(sent[0][0], blocked);
+  assert.equal(sent[1][0], jid);
+  const summary = sent[1][1];
+  assert.match(summary.text, new RegExp(`Añadidos al grupo:.*@${ok1.split('@')[0]}.*@${ok2.split('@')[0]}`));
+  assert.match(summary.text, new RegExp(`invitación por privado:.*@${blocked.split('@')[0]}`));
+  assert.deepEqual(new Set(summary.mentions), new Set([ok1, ok2, blocked]));
+
+  const tooMany = Array.from({ length: 11 }, (_, i) => `+5021110${String(i).padStart(4, '0')}`).join(', ');
+  await handler(message, sock, reply, true, `!agregar ${tooMany}`);
+  assert.match(replies.at(-1), /hasta 10 números/);
 });
 
 test('!agregar rechaza resultados no correlacionados o malformados de WhatsApp', async () => {
@@ -285,6 +349,54 @@ test('!sacar expulsa al momento, sin confirmación', async () => {
   assert.equal(replies.length, 0);
   assert.match(messages[0][1].text, /Integrante retirado/);
   assert.deepEqual(messages[0][1].mentions, [target]);
+});
+
+test('!sacar admite varias menciones a la vez (hasta 10), sin obligar a mencionar a más de uno', async () => {
+  const jid = 'audit-remove-batch@g.us';
+  const actor = '50211111111@s.whatsapp.net';
+  const bot = '99999999999@s.whatsapp.net';
+  const ok1 = '50233300001@s.whatsapp.net';
+  const ok2 = '50233300002@s.whatsapp.net';
+  const rejected = '50233300003@s.whatsapp.net';
+  const actions = [];
+  const messages = [];
+  const replies = [];
+  const sock = {
+    user: { id: bot },
+    async groupMetadata() {
+      return { participants: [
+        { id: actor, admin: 'admin' }, { id: bot, admin: 'admin' },
+        { id: ok1, admin: null }, { id: ok2, admin: null }, { id: rejected, admin: null },
+      ] };
+    },
+    async groupParticipantsUpdate(...args) {
+      actions.push(args);
+      return [
+        { status: '200', jid: ok1 },
+        { status: '200', jid: ok2 },
+        { status: '403', jid: rejected },
+      ];
+    },
+    async sendMessage(...args) { messages.push(args); },
+  };
+  const message = {
+    key: { remoteJid: jid, participant: actor },
+    message: { extendedTextMessage: { contextInfo: { mentionedJid: [ok1, ok2, rejected] } } },
+  };
+  await ownerPlugin.handler(message, sock, async (value) => replies.push(value), true, '!sacar');
+  assert.deepEqual(actions, [[jid, [ok1, ok2, rejected], 'remove']]);
+  assert.equal(replies.length, 0);
+  assert.match(messages[0][1].text, /Integrantes retirados del grupo:.*@50233300001.*@50233300002/);
+  assert.match(messages[0][1].text, /WhatsApp rechazó retirar a:.*@50233300003/);
+  assert.deepEqual(new Set(messages[0][1].mentions), new Set([ok1, ok2, rejected]));
+
+  const tooMany = Array.from({ length: 11 }, (_, i) => `5023330${String(i).padStart(4, '0')}@s.whatsapp.net`);
+  const bigMessage = {
+    key: { remoteJid: jid, participant: actor },
+    message: { extendedTextMessage: { contextInfo: { mentionedJid: tooMany } } },
+  };
+  await ownerPlugin.handler(bigMessage, sock, async (value) => replies.push(value), true, '!sacar');
+  assert.match(replies.at(-1), /hasta 10 integrantes/);
 });
 
 test('!sacar registra la supresión antes de que llegue el evento de salida de WhatsApp', async () => {

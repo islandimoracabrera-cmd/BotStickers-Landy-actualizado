@@ -24,7 +24,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 96);
+  assert.equal(commands.size, 97);
   assert.ok(commands.has('!vídeoinfo'));
   assert.ok(commands.has('!cuentas'));
   assert.ok(commands.has('!cuenta'));
@@ -175,8 +175,9 @@ test('!comandos documenta stickers, descarga, grupo y todos los juegos RPG solic
   assert.match(menu, /Usa !comandos una vez cada hora/);
   assert.match(menu, /!dcg <link>.*720p/);
   assert.equal(menu.includes('!cm1'), false);
-  assert.ok(menu.includes('!sacar @usuario'), 'el menú debe describir !sacar, usable también por administradores del grupo');
-  assert.ok(menu.includes('!agregar <número>'), 'el menú debe describir !agregar, usable también por administradores del grupo');
+  assert.ok(menu.includes('!sacar @usuario1'), 'el menú debe describir !sacar en lote, usable también por administradores del grupo');
+  assert.ok(menu.includes('!agregar <número1>'), 'el menú debe describir !agregar en lote, usable también por administradores del grupo');
+  assert.ok(menu.includes('!cmgrup'), 'el menú debe mencionar !cmgrup');
   for (const privateCommand of ['!activar', '!eliminar', '!fotogp', '!subir tiktok']) {
     assert.equal(menu.includes(privateCommand), false, `${privateCommand} no debe figurar en el menú público`);
   }

@@ -116,7 +116,7 @@ function runFfmpeg(input, outputOptions, output, format, filter, timeout = FFMPE
 function imageOpts(level) {
   return [
     '-vcodec', 'libwebp', '-q:v', String(IMAGE_QUALITY[level]), '-compression_level', '6',
-    '-preset', 'default', '-pix_fmt', 'yuva420p', '-an',
+    '-preset', 'default', '-pix_fmt', 'yuva420p', '-an', '-threads', '0',
   ];
 }
 
@@ -124,7 +124,7 @@ function videoOpts(level, seconds = MAX_STICKER_VIDEO_SECONDS) {
   return [
     '-vcodec', 'libwebp', '-lossless', '0', '-compression_level', String(VIDEO_COMPRESSION),
     '-qscale', String(VIDEO_LEVELS[level].q), '-loop', '0', '-an', '-fps_mode', 'passthrough',
-    '-auto-alt-ref', '0', '-pix_fmt', 'yuva420p', '-t', String(seconds),
+    '-auto-alt-ref', '0', '-pix_fmt', 'yuva420p', '-t', String(seconds), '-threads', '0',
   ];
 }
 
@@ -231,10 +231,10 @@ const MIDDLE_FPS = Math.max(...VIDEO_LEVELS.slice(1).map((l) => l.fps));
 
 function firstVideoPass(input, filter, output, middle) {
   const args = [
-    '-hide_banner', '-v', 'error', '-y', '-i', input,
+    '-hide_banner', '-v', 'error', '-y', '-threads', '0', '-i', input,
     '-filter_complex', `[0:v]${filter},split=2[a][b];[a]fps=${VIDEO_LEVELS[0].fps}[w];[b]fps=${MIDDLE_FPS}[m]`,
     '-map', '[w]', ...videoOpts(0), '-f', 'webp', output,
-    '-map', '[m]', '-c:v', 'ffv1', '-pix_fmt', 'yuva420p', '-an',
+    '-map', '[m]', '-c:v', 'ffv1', '-pix_fmt', 'yuva420p', '-an', '-threads', '0',
     '-t', String(MAX_STICKER_VIDEO_SECONDS), '-f', 'matroska', middle,
   ];
   return new Promise((resolve, reject) => {
@@ -385,11 +385,11 @@ async function extractAudio(input, hintedSeconds) {
   }
 }
 
-async function addExifMetadata(webpBuffer, creatorName) {
+async function addExifMetadata(webpBuffer, creatorName, customName) {
   try {
     const json = Buffer.from(JSON.stringify({
       'sticker-pack-id': crypto.randomBytes(32).toString('hex'),
-      'sticker-pack-name': getSetting('packName') || PACK_NAME,
+      'sticker-pack-name': customName || getSetting('packName') || PACK_NAME,
       'sticker-pack-publisher': getSetting('packAuthor') ?? (creatorName ? ` ${creatorName}` : DEFAULT_PUBLISHER),
       emojis: ['🎭'],
     }), 'utf8');
@@ -414,7 +414,7 @@ function getErrorMessage(error) {
   return 'Error al procesar el sticker.';
 }
 
-async function makeAndSendSticker({ sock, message, reply, input, isVideo, overlayText, withSound, creatorName, seconds, preFilter }) {
+async function makeAndSendSticker({ sock, message, reply, input, isVideo, overlayText, withSound, creatorName, seconds, preFilter, customName }) {
   const jid = message.key.remoteJid;
   const audioJob = withSound ? extractAudio(input, seconds) : null;
   const webpBuffer = await convertToWebP(
@@ -426,7 +426,7 @@ async function makeAndSendSticker({ sock, message, reply, input, isVideo, overla
       userMsg: '!s+a no pudo crear el sticker con audio. Verifica que el video tenga sonido y prueba otra vez.',
     });
   }
-  const sticker = await addExifMetadata(webpBuffer, creatorName);
+  const sticker = await addExifMetadata(webpBuffer, creatorName, customName);
 
   if (sound) {
     await sendSoundSticker(sock, jid, { sticker, ...sound }, { quoted: message });
@@ -439,7 +439,7 @@ async function makeAndSendSticker({ sock, message, reply, input, isVideo, overla
 }
 
 /** !s <link> [completo] ["texto"]: baja el video del link y lo vuelve sticker centrado. */
-async function stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName }) {
+async function stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName, customName }) {
   const sender = message.key.participant || message.key.remoteJid;
   const missing = missingToolMsg(link);
   if (missing) {
@@ -464,7 +464,7 @@ async function stickerFromLink({ message, sock, reply, fail, link, body, withSou
       const preFilter = await buildLinkFilter(input, full);
       await makeAndSendSticker({
         sock, message, reply, input, isVideo: downloaded.isVideo,
-        overlayText: parseOverlayText(cleanBody), withSound, creatorName, preFilter,
+        overlayText: parseOverlayText(cleanBody), withSound, creatorName, preFilter, customName,
       });
     });
   } catch (error) {
@@ -484,11 +484,11 @@ const queueReply = (reply) => (ahead) => reply(
 
 const sizeText = (bytes, maxBytes = MAX_FILE_SIZE) => `Pesa ${(bytes / 1048576).toFixed(1)}MB. Máximo ${maxBytes / 1048576}MB.`;
 
-const handler = async (message, sock, reply) => {
+// Núcleo compartido: crea y envía un sticker a partir de un link, un medio
+// adjunto o un medio citado. Lo usan !s/!s+a (customName null, usa el paquete
+// configurado) y !s-name/!s+a-name (customName fijo, puesto por quien pide el comando).
+async function handleStickerRequest({ message, sock, reply, body, withSound, customName }) {
   const jid = message.key.remoteJid;
-  const body = getMessageContent(message);
-  const soundCommand = new Set(['!s+a']);
-  const withSound = soundCommand.has(body.split(/\s+/, 1)[0].toLowerCase());
   const senderId = (message.key.participant || jid).replace(/:\d+@/, '@');
   const creatorName = message.pushName || senderId.split('@')[0];
 
@@ -499,7 +499,7 @@ const handler = async (message, sock, reply) => {
 
   const media = getMedia(message);
   const link = !media || media.invalid ? findLink(body) : null;
-  if (link) return stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName });
+  if (link) return stickerFromLink({ message, sock, reply, fail, link, body, withSound, creatorName, customName });
   if (!media) {
     return fail(withSound
       ? 'Responde a un video con "!s+a", o manda "!s+a <link>".'
@@ -522,7 +522,7 @@ const handler = async (message, sock, reply) => {
 
     await withQueueNotice(queueReply(reply), () => makeAndSendSticker({
       sock, message, reply, input, isVideo: media.isVideo, overlayText: parseOverlayText(body),
-      withSound, creatorName, seconds: media.content.seconds,
+      withSound, creatorName, seconds: media.content.seconds, customName,
     }));
   } catch (error) {
     if (error.code === 'EMEDIA_TOO_LARGE') return await fail(sizeText(error.actualBytes || maxFileSize + 1, maxFileSize));
@@ -533,6 +533,13 @@ const handler = async (message, sock, reply) => {
     activeJobs--;
     await fs.unlink(input).catch(() => {});
   }
+}
+
+const handler = async (message, sock, reply) => {
+  const body = getMessageContent(message);
+  const soundCommand = new Set(['!s+a']);
+  const withSound = soundCommand.has(body.split(/\s+/, 1)[0].toLowerCase());
+  return handleStickerRequest({ message, sock, reply, body, withSound, customName: null });
 };
 
 module.exports = {
@@ -540,4 +547,5 @@ module.exports = {
   aliases: ['!s+a'],
   handler,
   wrapText,
+  handleStickerRequest,
 };

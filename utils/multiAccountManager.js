@@ -8,7 +8,7 @@ const QRCode = require('qrcode');
 const { OWNERS } = require('../config/owner');
 const logger = require('./logger');
 
-const MAX_SECONDARY_ACCOUNTS = 10;
+const MAX_SECONDARY_ACCOUNTS = 500;
 const ACCOUNT_ID_PATTERN = /^[a-f0-9]{8}$/;
 const PHONE_PATTERN = /^\d{8,15}$/;
 const PAIRING_CODE_PATTERN = /^[A-Z0-9]{8}$/;
@@ -334,14 +334,14 @@ function createMultiAccountManager(options = {}) {
   function status(id) {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
     const record = find(id);
-    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas 1–10.' };
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas conectadas.' };
     return { ok: true, account: { id: record.id, slot: record.slot, number: maskNumber(record.phone), status: record.status } };
   }
 
   function disconnect(id, requesterJid) {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
     const record = find(id);
-    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas 1–10.' };
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas conectadas.' };
     const child = children.get(record.id);
     if (!child || typeof child.send !== 'function') {
       return { ok: false, message: 'La cuenta no tiene un proceso activo. Reinicia el bot y vuelve a intentarlo cuando aparezca conectada.' };
@@ -364,7 +364,7 @@ function createMultiAccountManager(options = {}) {
   function reconnect(id, requesterJid) {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
     const record = find(id);
-    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas 1–10.' };
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas conectadas.' };
     if (children.has(record.id)) return { ok: false, message: 'El proceso de esa cuenta ya está activo.' };
     const timer = restartTimers.get(record.id);
     if (timer) clearTimeout(timer), restartTimers.delete(record.id);
@@ -376,7 +376,7 @@ function createMultiAccountManager(options = {}) {
   function requestFreshPairingCode(id, requesterJid) {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
     const record = find(id);
-    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas 1–10.' };
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas conectadas.' };
     if (record.status !== 'pairing') {
       return { ok: false, message: record.status === 'online'
         ? `La cuenta ${record.slot} ya está conectada; no necesita un código de vinculación.`
@@ -407,7 +407,7 @@ function createMultiAccountManager(options = {}) {
   function runCommand(id, command, requesterJid) {
     if (!load()) return { ok: false, message: 'No se pudo leer el registro multi-cuenta.' };
     const record = find(id);
-    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas 1–10.' };
+    if (!record) return { ok: false, message: 'No existe una cuenta con ese número. Usa !cuentas para ver las cuentas conectadas.' };
     const child = children.get(record.id);
     if (!child || record.status !== 'online' || typeof child.send !== 'function') {
       return { ok: false, message: 'La cuenta no está conectada. Revisa su estado con !cuenta estado <número>.' };

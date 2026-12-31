@@ -3,6 +3,7 @@ const webpmux = require('node-webpmux');
 const { getMessageContent, unwrapMessage } = require('../utils/common');
 const logger = require('../utils/logger');
 const { sendSoundSticker, findSoundStickerAudio } = require('../utils/soundSticker');
+const { handleStickerRequest } = require('./stickers');
 const zlib = require('zlib');
 const MAX_STICKER_INPUT_BYTES = 16 * 1024 * 1024;
 const MAX_SOUND_INPUT_BYTES = 16 * 1024 * 1024;
@@ -225,13 +226,29 @@ function resolveQuotedSticker(message) {
   );
 }
 
+// !s-name <link o responde/adjunta imagen o video> "nombre": crea un sticker nuevo con
+// ese nombre de paquete. !s+a-name hace lo mismo pero con audio (solo video).
+// Si en cambio se responde a un sticker ya existente, !s-name sigue funcionando como
+// antes: renombra ese sticker (modo "!s-name "paquete" ["autor"]").
+const CREATE_NAME_RE = /^!s(?:\+a)?-name\s*[\s\S]*?["“”]([^"“”]+)["“”]\s*$/i;
+
 const handler = async (message, sock, reply) => {
   const body    = getMessageContent(message).trim();
   const chat    = message.key.remoteJid;
+  const cmdWord = body.split(/\s+/, 1)[0].toLowerCase();
+  const withSound = cmdWord === '!s+a-name';
 
-  const stickerMsg = resolveQuotedSticker(message);
+  const stickerMsg = withSound ? null : resolveQuotedSticker(message);
   if (!stickerMsg) {
-    return reply('Responde a un sticker con:\n!s-name "paquete" "autor"\nO sin autor:\n!s-name "paquete"');
+    const createMatch = body.match(CREATE_NAME_RE);
+    if (!createMatch) {
+      return reply(withSound
+        ? 'Uso: !s+a-name <link o responde/adjunta un video con audio> "nombre del sticker"'
+        : 'Uso: !s-name <link o responde/adjunta una imagen o video> "nombre del sticker"\nPara renombrar un sticker ya hecho, respóndele con !s-name "paquete" "autor".');
+    }
+    const customName = createMatch[1].trim();
+    if (!customName) return reply('El nombre del sticker no puede estar vacío.');
+    return handleStickerRequest({ message, sock, reply, body, withSound, customName });
   }
 
   const match = body.match(/^!s-name\s+[“"]([^“”"]+)[”"](?:\s+[“"]([^“”"]+)[”"])?/i);
@@ -299,6 +316,7 @@ const handler = async (message, sock, reply) => {
 
 module.exports = {
   command: '!s-name',
+  aliases: ['!s+a-name'],
   handler,
   modifyWasMetadata,
   MAX_WAS_METADATA_BYTES,

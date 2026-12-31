@@ -11,6 +11,31 @@ const HISTORY_CLEAR_CONFIRMATION_TTL_MS = 2 * 60 * 1000;
 const HISTORY_CLEAR_GROUP_DELAY_MS = 200;
 const LIMIT_WARNING = '⚠️ Desactivar el límite permite que el bot envíe mensajes sin el tope antispam. El spam puede provocar restricciones o el baneo de la cuenta de WhatsApp. Esta acción queda bajo la responsabilidad del dueño.\n\n¿Seguro que quieres desactivar el limitador? Responde exactamente: !límites no / !límites si';
 
+// Máximo de menciones/números que !sacar y !agregar aceptan en una sola llamada.
+const MAX_GROUP_ACTION_BATCH = 10;
+
+// Cada objetivo necesita exactamente una entrada que lo referencie (sin
+// duplicados ambiguos) y con estado 200; si la respuesta trae más entradas de
+// las esperadas, se descarta por completo (respuesta no confiable).
+function successfulParticipantIds(results, targets) {
+  if (!Array.isArray(results) || results.length > targets.length) return [];
+  const normalizedTargets = targets.map(normalizeJid);
+  const counts = new Map();
+  const statuses = new Map();
+  for (let index = 0; index < results.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(results, index)) continue;
+    const item = results[index];
+    const normalized = normalizeJid(item?.jid);
+    if (!normalized) continue;
+    counts.set(normalized, (counts.get(normalized) || 0) + 1);
+    statuses.set(normalized, String(item?.status));
+  }
+  return targets.filter((target, index) => {
+    const normalized = normalizedTargets[index];
+    return counts.get(normalized) === 1 && statuses.get(normalized) === '200';
+  });
+}
+
 function idsOf(value) {
   if (typeof value === 'string') return [value].map(normalizeJid);
   return ['id', 'jid', 'lid', 'phoneNumber', 'pn'].map((key) => value?.[key])
@@ -60,9 +85,10 @@ async function runGroupAction(sock, reply, message, isGroup, action, target, exe
   if (!permission.ok) return reply('No pude consultar los administradores del grupo. No se ejecutó ninguna acción.');
   if (!permission.actorAdmin) return reply('Solo un administrador del grupo puede usar este comando.');
   if (!permission.botAdmin) return reply('El bot debe ser administrador del grupo para usar este comando.');
+  const targets = Array.isArray(target) ? target : (target ? [target] : []);
   let result;
   try {
-    result = await execute({ sock, message }, { action, target }, permission.metadata);
+    result = await execute({ sock, message }, { action, target: targets[0], targets }, permission.metadata);
   } catch (error) {
     logger.warn(`${action} falló en ${jid}: ${error?.message || error}`);
     return reply('No se pudo completar la operación. Revisa los permisos del grupo.');
@@ -248,41 +274,82 @@ async function remove(sock, reply, message, isGroup, arg) {
 async function removeMember(sock, reply, message, isGroup, body) {
   const cmd = '!sacar';
   if (!isGroup) return reply(`${cmd} solo funciona dentro del grupo afectado.`);
-  const target = mentionedTarget(message, body, cmd);
-  if (!target) return reply('Uso: !sacar @usuario o !sacar <número con código de país>.');
+  const requested = mentionedTargets(message, body, cmd);
+  if (!requested.length) return reply(`Uso: !sacar @usuario1 [@usuario2 ...] (hasta ${MAX_GROUP_ACTION_BATCH}) o !sacar <número con código de país>.`);
+  if (requested.length > MAX_GROUP_ACTION_BATCH) return reply(`Puedes sacar hasta ${MAX_GROUP_ACTION_BATCH} integrantes a la vez.`);
   const permission = await groupPermissions(sock, message.key.remoteJid, message);
   if (!permission.ok) return reply('No pude consultar los administradores del grupo. No se preparó ninguna acción.');
-  const member = participantFor(permission.metadata, target);
-  if (!member) return reply('Ese integrante no aparece en la lista actual del grupo. No se preparó ninguna acción.');
-  const targetJid = member.id || member.jid || member.lid || target;
-  if (botIds(sock).includes(normalizeJid(targetJid))) return reply('No puedes usar !sacar para retirar la cuenta del bot.');
-  return runGroupAction(sock, reply, message, isGroup, cmd, targetJid, async ({ sock: currentSock }, pending, latest) => {
-    const currentMember = participantFor(latest, pending.target);
-    if (!currentMember) throw new Error('La persona ya no aparece en el grupo.');
-    const currentTarget = currentMember.id || currentMember.jid || currentMember.lid || pending.target;
-    if (botIds(currentSock).includes(normalizeJid(currentTarget))) throw new Error('No puedes retirar la cuenta del bot.');
-    suppressGroupAction(message.key.remoteJid, currentTarget, 'remove');
+  const bot = botIds(sock);
+  const resolved = [];
+  for (const target of requested) {
+    const member = participantFor(permission.metadata, target);
+    if (!member) continue;
+    const targetJid = member.id || member.jid || member.lid || target;
+    if (bot.includes(normalizeJid(targetJid))) continue;
+    if (!resolved.includes(targetJid)) resolved.push(targetJid);
+  }
+  if (!resolved.length) {
+    const anyIsBot = requested.some((target) => {
+      const member = participantFor(permission.metadata, target);
+      const targetJid = member?.id || member?.jid || member?.lid || target;
+      return bot.includes(normalizeJid(targetJid));
+    });
+    return reply(anyIsBot
+      ? 'No puedes usar !sacar para retirar la cuenta del bot.'
+      : 'Ese integrante no aparece en la lista actual del grupo. No se preparó ninguna acción.');
+  }
+  return runGroupAction(sock, reply, message, isGroup, cmd, resolved, async ({ sock: currentSock }, pending) => {
+    const latest = await currentSock.groupMetadata(message.key.remoteJid);
+    const currentTargets = [];
+    const missing = [];
+    for (const target of pending.targets) {
+      const currentMember = participantFor(latest, target);
+      if (!currentMember) { missing.push(target); continue; }
+      const currentTarget = currentMember.id || currentMember.jid || currentMember.lid || target;
+      if (botIds(currentSock).includes(normalizeJid(currentTarget))) { missing.push(target); continue; }
+      if (!currentTargets.includes(currentTarget)) currentTargets.push(currentTarget);
+    }
+    if (!currentTargets.length) throw new Error('Ninguna de las personas mencionadas sigue en el grupo.');
+    currentTargets.forEach((currentTarget) => suppressGroupAction(message.key.remoteJid, currentTarget, 'remove'));
+    let results;
     try {
-      const results = await currentSock.groupParticipantsUpdate(message.key.remoteJid, [currentTarget], 'remove');
-      if (!hasSuccessfulParticipantsUpdate(results, currentMember)) {
-        throw new Error('WhatsApp rechazó la solicitud de retiro.');
-      }
-      return { text: `Integrante retirado del grupo: @${String(currentTarget).split('@')[0]}.`, mentions: [currentTarget] };
+      results = await currentSock.groupParticipantsUpdate(message.key.remoteJid, currentTargets, 'remove');
     } catch (error) {
-      clearSuppressedGroupAction(message.key.remoteJid, currentTarget, 'remove');
+      currentTargets.forEach((currentTarget) => clearSuppressedGroupAction(message.key.remoteJid, currentTarget, 'remove'));
       throw error;
     }
+    const succeeded = successfulParticipantIds(results, currentTargets);
+    const failed = currentTargets.filter((currentTarget) => !succeeded.includes(currentTarget));
+    failed.forEach((currentTarget) => clearSuppressedGroupAction(message.key.remoteJid, currentTarget, 'remove'));
+    if (!succeeded.length) throw new Error('WhatsApp rechazó la solicitud de retiro.');
+
+    const mentionOf = (id) => `@${String(id).split('@')[0]}`;
+    if (succeeded.length === 1 && !failed.length && !missing.length) {
+      return { text: `Integrante retirado del grupo: ${mentionOf(succeeded[0])}.`, mentions: succeeded };
+    }
+    const parts = [];
+    parts.push(`Integrantes retirados del grupo: ${succeeded.map(mentionOf).join(' ')}`);
+    if (failed.length) parts.push(`WhatsApp rechazó retirar a: ${failed.map(mentionOf).join(' ')}`);
+    if (missing.length) parts.push(`Ya no seguían en el grupo: ${missing.map(mentionOf).join(' ')}`);
+    return { text: parts.join('\n'), mentions: [...succeeded, ...failed, ...missing] };
   });
 }
 
-function mentionedTarget(message, body, command) {
+// Una o varias menciones/números (hasta MAX_GROUP_ACTION_BATCH); no hace falta
+// mencionar a más de uno.
+function mentionedTargets(message, body, command) {
   const own = unwrapMessage(message?.message);
   const context = own?.extendedTextMessage?.contextInfo
     || Object.values(own || {}).find((value) => value?.contextInfo)?.contextInfo;
-  const mentioned = context?.mentionedJid?.[0];
+  const mentioned = Array.isArray(context?.mentionedJid) ? context.mentionedJid.filter(Boolean) : [];
+  if (mentioned.length) return [...new Set(mentioned)];
   const raw = body.trim().slice(command.length).trim();
   const number = raw.replace(/\D/g, '');
-  return mentioned || (number.length >= 8 && number.length <= 15 ? `${number}@s.whatsapp.net` : null);
+  return (number.length >= 8 && number.length <= 15) ? [`${number}@s.whatsapp.net`] : [];
+}
+
+function mentionedTarget(message, body, command) {
+  return mentionedTargets(message, body, command)[0] || null;
 }
 
 // Cambia el rol al momento, sin confirmación, y menciona al integrante.

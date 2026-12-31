@@ -40,7 +40,7 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     const senderJid = message?.key?.participant || chatJid;
     if (!isOwnerMessage(message?.key, senderJid)) return reply('Solo el dueño configurado puede administrar cuentas secundarias.');
 
-    const remoteMatch = String(body || '').trim().match(/^!cuenta\s+([1-9]|10|[a-f0-9]{8})\s+(![^\s]+(?:\s+[^\r\n]+)?)$/i);
+    const remoteMatch = String(body || '').trim().match(/^!cuenta\s+([1-9]\d{0,2}|[a-f0-9]{8})\s+(![^\s]+(?:\s+[^\r\n]+)?)$/i);
     if (remoteMatch) {
       if (typeof manager.runCommand !== 'function') return reply('El control remoto no está disponible en esta instalación del gestor.');
       const result = manager.runCommand(remoteMatch[1].toLowerCase(), remoteMatch[2].trim(), chatJid);
@@ -71,7 +71,7 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     }
 
     if (action === 'estado' || action === 'status') {
-      if (!id || parts.length !== 3) return reply('Uso: !cuenta estado <número>. Usa !cuentas para ver las cuentas 1–10.');
+      if (!id || parts.length !== 3) return reply(`Uso: !cuenta estado <número>. Usa !cuentas para ver las cuentas 1–${manager.maxAccounts}.`);
       const result = manager.status(id);
       return reply(result.ok
         ? `Cuenta ${result.account.slot} (${result.account.number}): ${statusLabel(result.account.status)}.`
@@ -79,14 +79,14 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     }
 
     if (action === 'reconectar') {
-      if (!id || parts.length !== 3) return reply('Uso: !cuenta reconectar <número>. Usa !cuentas para ver las cuentas 1–10.');
+      if (!id || parts.length !== 3) return reply(`Uso: !cuenta reconectar <número>. Usa !cuentas para ver las cuentas 1–${manager.maxAccounts}.`);
       const result = manager.reconnect(id, chatJid);
       return reply(result.message);
     }
 
     if (action === 'codigo' || action === 'código' || action === 'vincular') {
-      if (!id || parts.length !== 3 || !/^(?:[1-9]|10)$/.test(id)) {
-        return reply('Uso: !cuenta codigo <número del 1 al 10>. El código nuevo y el QR original se enviarán juntos al privado del dueño.');
+      if (!id || parts.length !== 3 || !/^[1-9]\d{0,2}$/.test(id) || Number(id) > manager.maxAccounts) {
+        return reply(`Uso: !cuenta codigo <número del 1 al ${manager.maxAccounts}>. El código nuevo y el QR original se enviarán juntos al privado del dueño.`);
       }
       if (typeof manager.requestFreshPairingCode !== 'function') {
         return reply('La renovación del código no está disponible en esta instalación del gestor.');
@@ -133,7 +133,7 @@ function createMultiAccountPlugin(manager = multiAccountManager) {
     }
 
     logger.info('Se solicitó ayuda del gestor multi-cuenta.');
-    return reply('Gestor multi-cuenta (solo dueño, chat privado):\n!cuentas — ver cuentas secundarias numeradas del 1 al 10.\n!cuenta conectar <número> — vincular otra cuenta propia.\n!cuenta codigo <número> — solicitar un código de vinculación nuevo; el código y el QR original se entregan juntos por privado. Solo para cuentas esperando código.\n!cuenta estado <número> — consultar conexión.\n!cuenta reconectar <número> — reiniciar esa sesión.\n!cuenta desconectar <número> — solicitar confirmación antes de cerrar sesión.\n!cuenta <número> <comando> — pedir a esa secundaria que ejecute un comando; la respuesta llega a este chat privado. Ejemplo: !cuenta 1 !listagrupos.\n\nEl control remoto no puede gestionar cuentas, usar !bh ni acceder a los canales. Los comandos de dueño remotos son consultas sin argumentos; los comandos públicos se ejecutan en privado.');
+    return reply(`Gestor multi-cuenta (solo dueño, chat privado):\n!cuentas — ver cuentas secundarias numeradas del 1 al ${manager.maxAccounts}.\n!cuenta conectar <número> — vincular otra cuenta propia.\n!cuenta codigo <número> — solicitar un código de vinculación nuevo; el código y el QR original se entregan juntos por privado. Solo para cuentas esperando código.\n!cuenta estado <número> — consultar conexión.\n!cuenta reconectar <número> — reiniciar esa sesión.\n!cuenta desconectar <número> — solicitar confirmación antes de cerrar sesión.\n!cuenta <número> <comando> — pedir a esa secundaria que ejecute un comando; la respuesta llega a este chat privado. Ejemplo: !cuenta 1 !listagrupos.\n\nEl control remoto no puede gestionar cuentas, usar !bh ni acceder a los canales. Los comandos de dueño remotos son consultas sin argumentos; los comandos públicos se ejecutan en privado.\n\nEl dueño configurado también puede usar cualquier cuenta secundaria directamente (hablándole por privado o en los grupos permitidos) con todos los permisos de dueño, salvo estos comandos de administración multi-cuenta.`);
   }
 
   return { command: '!cuentas', aliases: ['!cuenta'], ownerOnly: true, handler };

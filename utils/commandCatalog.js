@@ -9,7 +9,7 @@ const OWNER_GROUP_ACTIONS = new Set([
 ]);
 const OWNER_GROUP_MEDIA = new Set(['!eliminar', '!fotogp', '!agregar']);
 const OWNER_GROUP_BOT = new Set(['!linkgrupo']);
-const GROUP_ADMIN = new Set(['!tagall', '!bienvenida', '!despedida', '!antilink']);
+const GROUP_ADMIN = new Set(['!tagall', '!bienvenida', '!despedida', '!antilink', '!cmgrup']);
 const GROUP_ONLY = new Set([
   '!grupo', '!admins', '!ajustesgrupo', '!reglas', '!car', '!quiz', '!acertijo', '!bingo',
 ]);

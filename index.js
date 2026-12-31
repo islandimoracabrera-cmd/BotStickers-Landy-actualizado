@@ -293,7 +293,7 @@ function isSessionIdentity(message) {
 const STICKER_CREATE_COMMANDS = new Set(['!s', '!s+a', '!s-name']);
 const DOWNLOAD_COMMANDS = new Set(['!dcg', '!ytmp3']);
 // Comandos de grupo que un administrador del grupo puede usar igual que el dueño.
-const ADMIN_BYPASS_COMMANDS = new Set(['!eliminar', '!sacar', '!agregar']);
+const ADMIN_BYPASS_COMMANDS = new Set(['!eliminar', '!sacar', '!agregar', '!cmgrup']);
 
 async function isSenderGroupAdmin(message) {
   try {
@@ -328,8 +328,15 @@ async function handleMessage(message, options = {}) {
   const commandBody = tagallBody || body;
   const cmd = tagallBody ? '!tagall' : body.split(/\s+/, 1)[0].toLowerCase();
   const senderId = incomingSenderId;
-  const owner = options.trustedOwner === true || (!IS_MANAGED_ACCOUNT
-    && (isSessionIdentity(message) || isOwnerMessage(message.key, senderId, AUTH_DIR)));
+  // En una cuenta gestionada (secundaria), el dueño real también se reconoce
+  // directamente (no solo vía el relevo !cuenta <n> <comando>): isOwnerMessage
+  // usa la misma lista global de OWNERS. Los comandos de administración
+  // multi-cuenta (!cuenta, !cuentas, !bh) ya se bloquean a sí mismos en sus
+  // propios handlers cuando no son la cuenta principal (manager.isController),
+  // así que aquí no hace falta una excepción adicional.
+  const owner = options.trustedOwner === true
+    || isSessionIdentity(message)
+    || isOwnerMessage(message.key, senderId, AUTH_DIR);
   const plugin = commands.get(cmd);
   const isCommand = /^[!#][^\s]+/.test(body.trim());
   const botActive = isChatAllowed(autoIsGroup, chatId);

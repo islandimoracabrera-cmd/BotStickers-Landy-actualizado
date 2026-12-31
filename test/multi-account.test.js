@@ -62,7 +62,7 @@ async function waitFor(predicate, timeoutMs = 2000) {
 }
 
 test('valida números, IDs, duplicados y el máximo del registro', () => {
-  assert.equal(MAX_SECONDARY_ACCOUNTS, 10);
+  assert.equal(MAX_SECONDARY_ACCOUNTS, 500);
   assert.equal(cleanNumber('+1 (555) 000-0001'), '15550000001');
   assert.equal(maskNumber('15550000001'), '+*******0001');
   assert.throws(() => validateRegistry({}), /lista/);
@@ -71,13 +71,13 @@ test('valida números, IDs, duplicados y el máximo del registro', () => {
     { id: 'aaaaaaaa', phone: '15550000001' },
     { id: 'bbbbbbbb', phone: '15550000001' },
   ]), /repetidos/);
-  assert.throws(() => validateRegistry(Array.from({ length: 11 }, (_, index) => ({
+  assert.throws(() => validateRegistry(Array.from({ length: 501 }, (_, index) => ({
     id: index.toString(16).padStart(8, '0'),
-    phone: `1555123456${String(index).padStart(2, '0')}`,
-  }))), /máximo de 10/);
+    phone: `15551${String(index).padStart(6, '0')}`,
+  }))), /máximo de 500/);
 });
 
-test('registra hasta diez sesiones aisladas y rechaza duplicados y el número principal', (t) => {
+test('registra hasta el máximo de sesiones aisladas y rechaza duplicados y el número principal', (t) => {
   const ctx = setupManager();
   t.after(() => fs.rmSync(ctx.rootDir, { recursive: true, force: true }));
   const first = ctx.manager.addAccount('+1 555 000 0001', '15551234567@s.whatsapp.net');
@@ -88,13 +88,13 @@ test('registra hasta diez sesiones aisladas y rechaza duplicados y el número pr
   assert.equal(ctx.manager.status('1').account.slot, 1);
   assert.equal(ctx.manager.addAccount('15550000001', '15551234567@s.whatsapp.net').ok, false);
   assert.equal(ctx.manager.addAccount('15550000000', '15551234567@s.whatsapp.net').ok, false);
-  for (let index = 2; index < 11; index++) {
-    assert.equal(ctx.manager.addAccount(`155500000${String(index).padStart(2, '0')}`, '15551234567@s.whatsapp.net').ok, true);
+  for (let index = 2; index <= MAX_SECONDARY_ACCOUNTS; index++) {
+    assert.equal(ctx.manager.addAccount(`1555${String(index).padStart(7, '0')}`, '15551234567@s.whatsapp.net').ok, true);
   }
-  const full = ctx.manager.addAccount('15550000011', '15551234567@s.whatsapp.net');
+  const full = ctx.manager.addAccount('15559999999', '15551234567@s.whatsapp.net');
   assert.equal(full.ok, false);
-  assert.match(full.message, /máximo es 10/);
-  assert.equal(ctx.children.length, 10);
+  assert.match(full.message, /máximo es 500/);
+  assert.equal(ctx.children.length, MAX_SECONDARY_ACCOUNTS);
 });
 
 test('entrega el código y un QR PNG real en un solo aviso privado, sin persistir secretos', async (t) => {

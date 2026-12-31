@@ -46,15 +46,19 @@ Todos los integrantes pueden usar los minijuegos; no necesitan `!stickers on` ni
 
 `!tagall`, `!bienvenida`, `!despedida` y `!antilink` requieren que quien los usa sea administrador del grupo. Para activar `!antilink`, el bot también debe ser administrador. Si el bot no puede eliminar un enlace restringido, envía un aviso limitado a uno por grupo cada 60 segundos.
 
-`!eliminar`, `!fotogp`, `!sacar @usuario` y `!agregar <número con código de país>` requieren que quien inicia la acción y el bot sean administradores del grupo; los puede usar tanto el dueño como cualquier administrador del grupo. Se ejecutan al momento, sin confirmación.
+`!eliminar`, `!fotogp`, `!sacar @usuario1 [@usuario2 ...]` y `!agregar <número1>, <número2>, ...` requieren que quien inicia la acción y el bot sean administradores del grupo; los puede usar tanto el dueño como cualquier administrador del grupo. Se ejecutan al momento, sin confirmación.
 
-`!agregar` intenta añadir directamente y lo anuncia mencionando al número (WhatsApp muestra su nombre guardado cuando está disponible); si la privacidad del contacto lo bloquea, envía una invitación privada en su lugar.
+`!agregar` admite hasta 10 números a la vez, separados por coma (por ejemplo `!agregar +555 555 555 555, +666 666 666 666`); intenta añadir directamente a cada uno y lo anuncia mencionando el número (WhatsApp muestra su nombre guardado cuando está disponible), si la privacidad del contacto lo bloquea, envía una invitación privada en su lugar. `!sacar` admite hasta 10 menciones a la vez (no es obligatorio mencionar a más de una persona).
+
+`!cmgrup` muestra el listado de comandos de administrador del grupo (`!sacar`, `!agregar`, `!eliminar`, `!fotogp`, `!tagall`, `!reglas`, etc.); solo lo pueden usar el dueño o un administrador del grupo.
 
 `!newactivar` y `!newdesactivar` solo los puede usar el dueño dentro del grupo. Con `!newactivar`, cada nuevo integrante recibe una bienvenida con su mención, nombre visible, número de teléfono cuando WhatsApp lo permite y foto pública si está disponible.
 
 ## Stickers y conversiones
 
 `!s` convierte una foto o un video en sticker y permite añadir texto con `!s "texto"`; `!s+a` crea un sticker de video con sonido. `!toimg` convierte un sticker a imagen; `!mp4` convierte un sticker animado a video; `!recortar [barras|blur]` crea video 1:1; `!tomp3` extrae audio. Los aliases duplicados `!sticker`, `!stiker`, `!q`, `!qc`, `!qc2`, `!texto`, `!tomp4`, `!tovideo`, `!gifvideo`, `!toaudio` y equivalentes ya no están registrados.
+
+`!s-name <link o respondiendo/adjuntando una foto o video> "<nombre>"` crea un sticker nuevo (animado y sin sonido si es video, normal si es foto) con ese nombre de paquete. `!s+a-name` hace lo mismo pero crea el sticker de video con sonido. Si en cambio se responde a un sticker ya existente, `!s-name "paquete" ["autor"]` sigue funcionando como antes: solo renombra ese sticker. La creación de stickers usa todos los núcleos disponibles del dispositivo y queda limitada a una resolución máxima de aproximadamente 512p para acelerar el proceso.
 
 Los integrantes pueden usar `!s` y `!s+a` siempre. Estas funciones permanecen activas y solo siguen sujetas a los límites anti-spam del bot.
 
@@ -83,7 +87,7 @@ En Termux, `start.sh` intenta instalar automáticamente `yt-dlp` e `instaloader`
 !permitir <número>       Permitir un grupo
 !quitar <número>         Quitar un grupo permitido
 !dinamica norte/sur/us   Anunciar una dinámica y mencionar al grupo
-!sacar @usuario          Expulsar al momento (dueño o admin del grupo)
+!sacar @usuario1 [...]   Expulsar hasta 10 a la vez (dueño o admin del grupo)
 !paquete ...             Cambiar paquete y autor de stickers
 !cerrarchat / !abrirchat Cerrar o abrir la escritura para integrantes
 !nombregp <nombre>       Cambiar el nombre del grupo
@@ -99,6 +103,10 @@ El límite antispam está activado por defecto para las acciones solicitadas por
 `!limitesmensaje off` no lo apaga directamente; primero muestra una advertencia de posible restricción o baneo y exige responder `!límites si`. Con `!límites no` se cancela. El dueño es responsable de cualquier envío realizado con el límite desactivado.
 
 El saludo diario se intenta desde las 8:00 AM hasta antes del mediodía, usando la zona horaria de Termux/Android. Si el bot se reconecta durante esa ventana, recupera el saludo pendiente; no debe enviarlo dos veces el mismo día.
+
+## Multi-cuenta
+
+`!cuenta conectar <número>` vincula hasta 500 cuentas secundarias de WhatsApp propias del dueño (antes el límite era 10). El dueño configurado también tiene permisos de dueño al hablarle directamente a cualquier cuenta secundaria ya conectada, no solo mediante `!cuenta <número> <comando>` desde la cuenta principal; la excepción son los comandos de administración de cuentas (`!cuenta`, `!cuentas`) y `!bh`, que solo funcionan desde la cuenta principal. Vincular muchas cuentas desde el mismo dispositivo puede hacer que WhatsApp las marque como sospechosas.
 
 No se incluyen comandos de ventas, facturas, catálogos ni archivos de ventas.
 
