@@ -289,8 +289,6 @@ if [ -n "$BOT_UPDATE_SUMMARY" ]; then
   echo ""
   unset BOT_UPDATE_SUMMARY
 fi
-[ "$IS_TERMUX" = 1 ] && [ -x "$PREFIX/bin/actualizar-bot" ] && echo "Para actualizar: presiona Ctrl+C o escribe actualizar-bot"
-
 while true; do
   if [ "$STOP_REQUESTED" -eq 1 ]; then
     update_after_interrupt

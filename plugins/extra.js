@@ -918,7 +918,7 @@ function groupSummary(subject, members, admins, receivedLabel) {
 }
 
 function groupAdminCommandsMenu() {
-  return `╭─❦ *COMANDOS DE ADMINISTRADOR* ❦\n│ ✦ !sacar @usuario1 [@usuario2 ...] — expulsa hasta 10 integrantes mencionados\n│ ✦ !agregar <número1>, <número2>, ... — añade hasta 10 números al grupo (uno o varios, separados por coma)\n│ ✦ !eliminar — responde a un mensaje de cualquiera para borrarlo\n│ ✦ !fotogp — responde a una imagen para ponerla de foto del grupo\n│ ✦ !tagall [aviso] — menciona a todos los integrantes\n│ ✦ !reglas <texto> / !reglas borrar — escribe o borra las reglas del grupo\n│ ✦ !cmgrup — muestra este mensaje\n│\n│ El dueño del bot puede usar todos estos comandos en cualquier grupo.\n│ Un administrador del grupo también puede usarlos en su propio grupo.\n│ !sacar, !agregar, !eliminar y !fotogp además requieren que el bot sea administrador.\n╰──────────────❦`;
+  return `╭─❦ *COMANDOS DE ADMINISTRADOR* ❦\n│ ✦ !sacar @usuario1 [@usuario2 ...] — expulsa hasta 10 integrantes mencionados\n│ ✦ !agregar <número1>, <número2>, ... — añade hasta 10 números al grupo (uno o varios, separados por coma)\n│ ✦ !eliminar — responde a un mensaje de cualquiera para borrarlo\n│ ✦ !fotogp — responde a una imagen para ponerla de foto del grupo\n│ ✦ !tagall [aviso] — menciona a todos los integrantes\n│ ✦ !reglas <texto> / !reglas borrar — escribe o borra las reglas del grupo\n│ ✦ !cmgrup — muestra este mensaje\n│\n│ Puede usarlos el dueño del bot o cualquier administrador del grupo.\n│ !sacar, !agregar, !eliminar y !fotogp requieren además que quien los use sea administrador de ESTE grupo (el dueño incluido) y que el bot también lo sea.\n╰──────────────❦`;
 }
 
 function groupSettingsSummary(metadata) {
