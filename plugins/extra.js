@@ -921,7 +921,15 @@ function groupReceiptBreakdown(recipients, { delivered, read }, { final = false 
   const notReachedLabel = final
     ? `👻 Desconectados: *${notReached}* (no significa que sigan desconectados ahora mismo)`
     : `👻 No le llegó (aún): *${notReached}*`;
-  return `│ 📬 Recibido: *${delivered}*\n│ 👁️ Visto: *${read}*\n│ 📊 Total: *${total}*\n│ ${notReachedLabel}`;
+  const lines = [`│ 📬 Recibido: *${delivered}*`, `│ 👁️ Visto: *${read}*`, `│ 📊 Total: *${total}*`, `│ ${notReachedLabel}`];
+  // WhatsApp no siempre le avisa al bot cuándo a alguien le llega el mensaje
+  // (el aviso de "solo entregado" no siempre llega a cuentas de bot/dispositivo
+  // vinculado); solo "leído" es confiable. Por eso "Recibido" puede quedar bajo
+  // aunque la app de WhatsApp sí muestre a más personas como "Entregado a".
+  if (notReached > 0) {
+    lines.push('│ ℹ️ WhatsApp no siempre le avisa al bot de la sola entrega (solo de la lectura), así que puede incluir a quienes ya les llegó.');
+  }
+  return lines.join('\n');
 }
 
 function groupSummary(subject, members, admins, receiptLine) {
