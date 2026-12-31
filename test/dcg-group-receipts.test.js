@@ -108,6 +108,25 @@ test('tracker de recibos deduplica usuarios y separa mensajes y grupos', () => {
   assert.equal(tracker.hasReceipt(first, '111@s.whatsapp.net'), false);
 });
 
+test('tracker distingue entregado (recibido) de leído (visto) y no baja de leído a entregado', () => {
+  const tracker = createGroupReceiptTracker({ now: () => 1, ttlMs: 1000, maxMessages: 10 });
+  const key = { remoteJid: 'g1@g.us', id: 'm1' };
+  tracker.rememberSent(key);
+  tracker.rememberUpdates([
+    { key, receipt: { userJid: '111@s.whatsapp.net', receiptTimestamp: 1 } },
+    { key, receipt: { userJid: '222@s.whatsapp.net', readTimestamp: 2 } },
+    { key, receipt: { userJid: '333@s.whatsapp.net' } },
+  ]);
+  assert.deepEqual(tracker.counts(key), { delivered: 2, read: 1, total: 3 });
+  assert.equal(tracker.count(key), 3);
+  // Un recibo de entrega atrasado no debe bajar a alguien que ya leyó.
+  tracker.rememberUpdates([{ key, receipt: { userJid: '222@s.whatsapp.net', receiptTimestamp: 2 } }]);
+  assert.deepEqual(tracker.counts(key), { delivered: 2, read: 1, total: 3 });
+  // playedTimestamp (notas de voz) también cuenta como leído/reproducido.
+  tracker.rememberUpdates([{ key, receipt: { userJid: '333@s.whatsapp.net', playedTimestamp: 3 } }]);
+  assert.deepEqual(tracker.counts(key), { delivered: 1, read: 2, total: 3 });
+});
+
 test('tracker restringe almacenamiento al máximo configurado', () => {
   const tracker = createGroupReceiptTracker({ now: () => 1, maxMessages: 2 });
   for (let i = 0; i < 3; i += 1) tracker.rememberSent({ remoteJid: 'g@g.us', id: `m${i}` });

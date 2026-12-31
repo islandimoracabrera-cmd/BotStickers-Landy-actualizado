@@ -913,8 +913,19 @@ function rememberSentMessage(key) {
   groupReceiptTracker.rememberSent(key);
 }
 
-function groupSummary(subject, members, admins, receivedLabel) {
-  return `╭─❦ *INFORMACIÓN DEL GRUPO* ❦\n│ ✦ *${subject || 'Grupo'}*\n│ 👥 miembros: *${members}*\n│ 📬 recibido/visto: *${receivedLabel}*\n│ 🛡️ admin: *${admins}*\n╰──────────────❦`;
+// recipients: cuántos integrantes podían recibir el mensaje (miembros menos el
+// bot, que es quien lo envía). delivered/read vienen de groupReceiptTracker.counts().
+function groupReceiptBreakdown(recipients, { delivered, read }, { final = false } = {}) {
+  const total = delivered + read;
+  const notReached = Math.max(recipients - total, 0);
+  const notReachedLabel = final
+    ? `👻 Desconectados: *${notReached}* (no significa que sigan desconectados ahora mismo)`
+    : `👻 No le llegó (aún): *${notReached}*`;
+  return `│ 📬 Recibido: *${delivered}*\n│ 👁️ Visto: *${read}*\n│ 📊 Total: *${total}*\n│ ${notReachedLabel}`;
+}
+
+function groupSummary(subject, members, admins, receiptLine) {
+  return `╭─❦ *INFORMACIÓN DEL GRUPO* ❦\n│ ✦ *${subject || 'Grupo'}*\n│ 👥 miembros: *${members}*\n${receiptLine}\n│ 🛡️ admin: *${admins}*\n╰──────────────❦`;
 }
 
 function groupAdminCommandsMenu() {
@@ -933,7 +944,8 @@ async function groupCommand(message, sock, reply, body, cmd) {
   if (cmd === '!grupo') {
     const members = g.participants || [];
     const admins = members.filter((member) => member.admin).length;
-    const sent = await reply(groupSummary(g.subject, members.length, admins, 'consultando...'));
+    const recipientCount = (list) => list.filter((member) => !isBotParticipant(member, sock)).length;
+    const sent = await reply(groupSummary(g.subject, members.length, admins, '│ 📬 Recibido/Visto: *consultando...*'));
     if (sent?.key) {
       rememberSentMessage(sent.key);
       // Los recibos de entrega/lectura de WhatsApp pueden tardar bastante en llegar
@@ -944,14 +956,14 @@ async function groupCommand(message, sock, reply, body, cmd) {
         const latest = await groupMetadata(sock, jid);
         const latestMembers = latest?.participants || members;
         const latestAdmins = latestMembers.filter((member) => member.admin).length;
-        const received = groupReceiptTracker.count(sent.key);
-        const seconds = Math.round(elapsedMs / 1000);
-        const label = final
-          ? `${received} en los últimos ${seconds} s (no significa que sigan conectados ahora mismo)`
-          : `${received} en ${seconds} s… actualizando`;
+        const receiptLine = groupReceiptBreakdown(
+          recipientCount(latestMembers),
+          groupReceiptTracker.counts(sent.key),
+          { final },
+        );
         try {
           await sock.sendMessage(jid, {
-            text: `*[bot]* ${groupSummary(latest?.subject || g.subject, latestMembers.length, latestAdmins, label)}`,
+            text: `*[bot]* ${groupSummary(latest?.subject || g.subject, latestMembers.length, latestAdmins, receiptLine)}`,
             edit: sent.key,
           });
         } catch (error) {

@@ -44,6 +44,8 @@ Todos los integrantes pueden usar los minijuegos; no necesitan `!stickers on` ni
 
 `!grupo`, `!admins`, `!reglas` y `!ajustesgrupo` son consultas disponibles dentro de grupos. `!ajustesgrupo` resume quién puede escribir, editar información y añadir miembros, y si las solicitudes para unirse requieren aprobación. Si WhatsApp no informa un ajuste, el resumen lo marca como no disponible.
 
+`!grupo` muestra, además de miembros y administradores, un desglose de cuántos integrantes recibieron el mensaje: *Recibido* (les llegó pero no lo han leído), *Visto* (lo leyeron), *Total* (recibido + visto) y cuántos no les ha llegado todavía. El mensaje se actualiza a los 20 s y de nuevo a los 60 s; en esa última actualización la última línea pasa a llamarse *Desconectados* (aclarando que no significa que sigan desconectados en ese momento), porque es la comprobación final.
+
 `!tagall`, `!bienvenida`, `!despedida` y `!antilink` requieren que quien los usa sea administrador del grupo. Para activar `!antilink`, el bot también debe ser administrador. Si el bot no puede eliminar un enlace restringido, envía un aviso limitado a uno por grupo cada 60 segundos.
 
 `!eliminar`, `!fotogp`, `!sacar @usuario1 [@usuario2 ...]` y `!agregar <número1>, <número2>, ...` requieren que quien inicia la acción y el bot sean administradores del grupo; los puede usar tanto el dueño como cualquier administrador del grupo. Se ejecutan al momento, sin confirmación.

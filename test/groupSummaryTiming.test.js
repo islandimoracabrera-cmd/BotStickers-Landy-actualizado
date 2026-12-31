@@ -40,10 +40,13 @@ test('!grupo actualiza el conteo de recibido/visto en varias etapas en vez de un
   t.mock.timers.tick(20000);
   await flush();
   assert.equal(edits.length, 1, 'debe haber una actualización a los 20 s, no a los 5 s');
-  assert.match(edits[0].text, /actualizando/);
+  assert.match(edits[0].text, /No le llegó \(aún\)/);
+  assert.match(edits[0].text, /Recibido: \*1\*/);
+  assert.match(edits[0].text, /Visto: \*0\*/);
+  assert.match(edits[0].text, /Total: \*1\*/);
 
   t.mock.timers.tick(40000);
   await flush();
   assert.equal(edits.length, 2, 'debe haber una actualización final a los 60 s');
-  assert.match(edits[1].text, /no significa que sigan conectados/);
+  assert.match(edits[1].text, /Desconectados.*no significa que sigan desconectados/);
 });
