@@ -2,17 +2,9 @@
 
 const { notifyGroupFinish } = require('./groupFinish');
 const { hasPriority } = require('./ffmpegQueue');
+const { buildRiddles } = require('./riddleBank');
 
-const RIDDLES = [
-  { prompt: 'Tengo agujas y no sé coser. ¿Qué soy?', answers: ['reloj'], hints: ['Mido el paso del tiempo.', 'Puedo estar en la pared o en tu muñeca.'] },
-  { prompt: 'Cuanto más me quitas, más grande me vuelvo. ¿Qué soy?', answers: ['agujero', 'hoyo'], hints: ['No soy un objeto que puedas guardar.', 'Puedo aparecer al cavar la tierra.'] },
-  { prompt: 'Tengo ciudades sin casas, montañas sin árboles y agua sin peces. ¿Qué soy?', answers: ['mapa', 'un mapa'], hints: ['Puedes doblarme o abrirme en una pantalla.', 'Ayudo a encontrar lugares.'] },
-  { prompt: 'Me rompo en cuanto dices mi nombre. ¿Qué soy?', answers: ['silencio', 'el silencio'], hints: ['No hago ningún sonido.', 'Muchas personas piden que vuelva cuando hay ruido.'] },
-  { prompt: 'Tengo hojas, pero no soy árbol; tengo lomo, pero no soy animal. ¿Qué soy?', answers: ['libro', 'un libro'], hints: ['Puedo contar una historia.', 'Mis hojas tienen palabras.'] },
-  { prompt: 'Siempre sube y nunca baja. ¿Qué es?', answers: ['edad', 'la edad'], hints: ['Se cuenta en años.', 'Aumenta cada cumpleaños.'] },
-  { prompt: 'Tiene dientes y no come. ¿Qué es?', answers: ['peine', 'un peine'], hints: ['Se usa en el cabello.', 'Sus dientes están en una fila.'] },
-  { prompt: 'Viaja por el mundo sin salir de una esquina. ¿Qué es?', answers: ['sello', 'un sello', 'estampilla'], hints: ['Puede ir pegado a un sobre.', 'La oficina postal lo usa.'] },
-];
+const RIDDLES = buildRiddles();
 
 const ROUND_MS = 90 * 1000;
 const COOLDOWN_MS = 5 * 60 * 1000;
