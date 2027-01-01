@@ -251,6 +251,7 @@ const menu = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━
 │ ✦ !paquete
 │ ✦ !dinamica norte|sur|us
 │ ✦ !actualizar
+│ ✦ !liveconectar @usuario · !comentarios <monedas> · !livedesconectar
 │ ✦ !cerrarchat
 │ ✦ !abrirchat
 │ ✦ !nombregp
@@ -369,6 +370,7 @@ const menuEnglish = (ownerName) => spaceOutMenuCommands(`╭━━━━━━�
 │ ✦ !paquete — set sticker pack
 │ ✦ !dinamica norte|sur|us — dynamic mode
 │ ✦ !actualizar — update the bot and show what is new
+│ ✦ !liveconectar @user · !comentarios <coins> · !livedesconectar — TikTok LIVE alerts
 │ ✦ !cerrarchat — close chat
 │ ✦ !abrirchat — open chat
 │ ✦ !nombregp — rename group
@@ -392,7 +394,7 @@ const menus = {
   '!menugrupo': '╭─❦ MENÚ DE GRUPO ❦\n│ !reglas\n│ !tagall\n│ !admins\n│ !grupo\n│ !ajustesgrupo\n│ !eliminar — responder al mensaje\n│ !fotogp — adjuntar/responder a imagen\n│ !agregar +códigoPaísNúmero\n│ !cerrarchat / !abrirchat\n│ !nombregp\n│ !promover / !degradar\n╰───────────',
   '!menuaudio': '╭─❦ MENÚ AUDIO ❦\n│ !tomp3 — extrae el audio de un medio respondido\n╰───────────',
   '!menurpg': '╭─❦ MENÚ RPG ❦\n│ !perfil\n│ !aventura\n│ !trabajar\n│ !inventario\n╰───────────',
-  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ !stickers on/off · !descargas on/off\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !subir tiktok <video/link> <descripción> <hora> — entrega privada programada, publicación manual\n│ !cuentas — listar cuentas secundarias\n│ !cuenta conectar <número> / estado <número> / reconectar <número> / desconectar <número>\n│ !bh grupos si/no; !bh cuentas no/todas/1,3; !bh ejecutar o !bh no\n│ !dinamica norte/sur/us\n│ !actualizar — actualizar el bot y ver las novedades\n│ !paquete\n╰───────────',
+  '!menuowner': '╭─❦ MENÚ OWNER ❦\n│ !limitesmensaje on/off — límite antispam\n│ !límites si/no — confirmar o cancelar\n│ !activar / !desactivar\n│ !grupos on/off\n│ !privado on/off\n│ !limite on/off\n│ !stickers on/off · !descargas on/off\n│ !saludo on/off\n│ !newactivar / !newdesactivar\n│ !listagrupos\n│ !permitir / !quitar\n│ !sacar @usuario\n│ !eliminar / !fotogp / !agregar\n│ !subir tiktok <video/link> <descripción> <hora> — entrega privada programada, publicación manual\n│ !cuentas — listar cuentas secundarias\n│ !cuenta conectar <número> / estado <número> / reconectar <número> / desconectar <número>\n│ !bh grupos si/no; !bh cuentas no/todas/1,3; !bh ejecutar o !bh no\n│ !dinamica norte/sur/us\n│ !actualizar — actualizar el bot y ver las novedades\n│ !liveconectar @usuario; !comentarios <monedas>; !livedesconectar\n│ !paquete\n╰───────────',
   '!menufree': '╭─❦ MENÚ FREE ❦\n│ !ping — comprueba que el bot está activo\n│ !info — muestra información técnica\n│ !s — crea stickers desde imágenes/videos\n│ !toimg — convierte sticker a imagen\n│ !mp4 — convierte sticker animado a video\n│ !verdad / !reto — juegos de grupo\n╰───────────',
 };
 function publicCommandsMenu() {

@@ -10,7 +10,7 @@ const { getSetting, setSetting } = require('../config/settings');
 const { suppressGroupAction } = require('../utils/groupActionSuppression');
 const { PUBLIC_COMMANDS, isManagedRemoteCommandAllowed, shouldReactWithCommandError } = require('../utils/commandPolicy');
 
-const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount', 'channels'];
+const PLUGINS = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount', 'channels', 'tiktokLive'];
 
 test('todos los plugins tienen comando, handler y aliases únicos', () => {
   const commands = new Map();
@@ -24,7 +24,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 98);
+  assert.equal(commands.size, 101);
   assert.ok(commands.has('!vídeoinfo'));
   assert.ok(commands.has('!cuentas'));
   assert.ok(commands.has('!cuenta'));

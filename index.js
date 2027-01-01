@@ -35,6 +35,7 @@ const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQue
 const engagementPlugin = require('./plugins/engagement');
 const { multiAccountManager } = require('./utils/multiAccountManager');
 const { actionHistory } = require('./utils/actionHistory');
+const { tiktokLiveService } = require('./utils/tiktokLive');
 installFluentFfmpegQueue();
 const dailyLicenseNotice = createDailyLicenseNotice({
   onError: (error) => logger.warn(`No se pudo enviar al dueño el aviso de vigencia: ${error?.message || error}`),
@@ -42,7 +43,7 @@ const dailyLicenseNotice = createDailyLicenseNotice({
 
 const commands = new Map();
 const commandSources = new Map();
-for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount', 'channels']) {
+for (const name of ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount', 'channels', 'tiktokLive']) {
   const plugin = require(`./plugins/${name}`);
   for (const c of [plugin.command, ...(plugin.aliases || [])]) {
     if (!/^[#!][^\s]+$/.test(c)) throw new Error(`Comando inválido en ${name}: ${c}`);
@@ -807,6 +808,7 @@ async function connectToWhatsApp() {
           scheduledOwnerVideoService.setSocket(currentSock);
         }
         engagementPlugin.setSocket(currentSock);
+        tiktokLiveService.setSocket(currentSock);
         // El directorio temp es compartido; solo la cuenta principal lo limpia.
         if (!IS_MANAGED_ACCOUNT) startTempCleaner();
         extraPlugin.startDailyGreeting?.(currentSock);

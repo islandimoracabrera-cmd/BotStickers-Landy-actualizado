@@ -120,3 +120,10 @@ Durante una acción lenta el bot envía `Cargando…` y reacciona una vez con `�
 
 - `!actualizar` (solo el dueño, cuenta principal): descarga la última versión, responde con las novedades en el mismo chat y reinicia el bot.
 - El aviso de vigencia de la sesión ya no se envía al iniciar: llega una sola vez al día, a las 12:00 AM (hora del dispositivo).
+
+## TikTok LIVE (solo el dueño)
+
+- `!liveconectar @usuario`: entra al live (sin cuenta de TikTok), muestra seguidores, seguidos y me gusta del perfil, y avisa los regalos en el chat donde se usó.
+- `!comentarios <monedas>`: envía los comentarios de quienes regalaron al menos esa cantidad desde que el bot se conectó. `0` = todos; `off` = ninguno.
+- `!livedesconectar`: sale del live y manda el resumen.
+- Los avisos se agrupan cada 45 segundos. Usa un servicio externo no oficial; si limita las conexiones, se puede poner una clave en la variable `TIKTOK_API_KEY`.

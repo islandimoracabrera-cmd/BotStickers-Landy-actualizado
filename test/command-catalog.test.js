@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { getCommandCatalog, formatCommandCatalog } = require('../utils/commandCatalog');
 
-const pluginNames = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount', 'channels'];
+const pluginNames = ['stickers', 'toimg', 'tomp4', 'namesticker', 'recortar', 'owner', 'extra', 'tiktokDelivery', 'engagement', 'multiAccount', 'channels', 'tiktokLive'];
 
 test('el catálogo coincide con todos los comandos y aliases registrados por los plugins', () => {
   const expected = new Set();
