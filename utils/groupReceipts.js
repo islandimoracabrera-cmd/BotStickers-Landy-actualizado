@@ -61,14 +61,18 @@ function createGroupReceiptTracker({ now = Date.now, ttlMs = RECEIPT_TTL_MS, max
 
   // { delivered, read, total }: delivered = solo les llegó (no leído),
   // read = lo leyeron, total = delivered + read (alcanzados de alguna forma).
-  function counts(key) {
+  // exclude: las identidades del propio bot, que no cuentan como integrantes.
+  function counts(key, exclude = []) {
+    const own = new Set(exclude.filter(Boolean).map(normalizeJid));
     prune();
     const id = receiptMessageId(key);
     const entry = id ? messages.get(id) : null;
     if (!entry) return { delivered: 0, read: 0, total: 0 };
     let delivered = 0;
     let read = 0;
-    for (const state of entry.users.values()) {
+    for (const [user, state] of entry.users) {
+      if (own.has(user)) continue;
+     
       if (state === 'read') read += 1; else delivered += 1;
     }
     return { delivered, read, total: delivered + read };
@@ -91,4 +95,31 @@ function createGroupReceiptTracker({ now = Date.now, ttlMs = RECEIPT_TTL_MS, max
   return { rememberSent, rememberUpdates, count, counts, hasReceipt, size: () => messages.size };
 }
 
-module.exports = { createGroupReceiptTracker, receiptMessageId, RECEIPT_TTL_MS, MAX_TRACKED_MESSAGES };
+// En grupos, WhatsApp también agrupa los avisos de varias personas en un solo
+// <receipt><participants>…</participants></receipt>. La versión de Baileys
+// instalada los descarta, así que se leen aquí directamente.
+function parseAggregatedReceipt(node) {
+  const remoteJid = String(node?.attrs?.from || '');
+  if (!remoteJid.endsWith('@g.us') || !Array.isArray(node.content)) return [];
+  const group = node.content.find((child) => child?.tag === 'participants');
+  if (!group || !Array.isArray(group.content)) return [];
+  const byMessage = group.attrs?.message_id !== undefined;
+  const id = group.attrs?.message_id ?? group.attrs?.key;
+  if (!id) return [];
+  const updates = [];
+  for (const child of group.content) {
+    if (child?.tag !== 'user' || !child.attrs?.jid) continue;
+    const type = byMessage ? child.attrs.type : node.attrs.type;
+    let field;
+    if (type === undefined) field = 'receiptTimestamp';
+    else if (type === 'read' || type === 'read-self') field = 'readTimestamp';
+    else if (type === 'played') field = 'playedTimestamp';
+    const timestamp = Number(child.attrs.t);
+    if (!field || !(timestamp > 0)) continue;
+    updates.push({ key: { remoteJid, id, fromMe: true }, receipt: { userJid: child.attrs.jid, [field]: timestamp } });
+  }
+  return updates;
+}
+
+module.exports = {
+  parseAggregatedReceipt, createGroupReceiptTracker, receiptMessageId, RECEIPT_TTL_MS, MAX_TRACKED_MESSAGES };

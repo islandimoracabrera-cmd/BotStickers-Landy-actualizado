@@ -21,6 +21,7 @@ const { installSendLimiter } = require('./utils/sendLimiter');
 const { installGroupCache, cachedGroupMetadata } = require('./utils/groupCache');
 const { startTempCleaner } = require('./utils/tempCleaner');
 const { normalizeJid } = require('./utils/jid');
+const { parseAggregatedReceipt } = require('./utils/groupReceipts');
 const { canProcessManagedMessage } = require('./utils/managedAccountPolicy');
 const { scheduledOwnerVideoService } = require('./utils/scheduledOwnerVideo');
 const {
@@ -815,6 +816,10 @@ async function connectToWhatsApp() {
     currentSock.ev.on('messages.upsert', handleMessagesUpsert);
     currentSock.ev.on('message-receipt.update', (updates) => {
       extraPlugin.onMessageReceiptUpdate?.(updates);
+    });
+    currentSock.ws?.on?.('CB:receipt', (node) => {
+      const updates = parseAggregatedReceipt(node);
+      if (updates.length) extraPlugin.onMessageReceiptUpdate?.(updates);
     });
     currentSock.ev.on('group-participants.update', (update) => {
       Promise.resolve(extraPlugin.onGroupParticipantsUpdate?.(update, currentSock))

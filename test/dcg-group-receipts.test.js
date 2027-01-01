@@ -133,3 +133,21 @@ test('tracker restringe almacenamiento al máximo configurado', () => {
   assert.equal(tracker.size(), 2);
   assert.equal(tracker.count({ remoteJid: 'g@g.us', id: 'm0' }), 0);
 });
+
+test('lee los avisos agrupados de entrega y no cuenta al propio bot', () => {
+  const { createGroupReceiptTracker, parseAggregatedReceipt } = require('../utils/groupReceipts');
+  const remoteJid = '123@g.us';
+  const updates = parseAggregatedReceipt({
+    tag: 'receipt',
+    attrs: { from: remoteJid },
+    content: [{ tag: 'participants', attrs: { key: 'ABC' }, content: [
+      { tag: 'user', attrs: { jid: '1@lid', t: '10' } },
+      { tag: 'user', attrs: { jid: '2@s.whatsapp.net', t: '11' } },
+      { tag: 'user', attrs: { jid: '999@s.whatsapp.net', t: '12' } },
+    ] }],
+  });
+  const tracker = createGroupReceiptTracker();
+  tracker.rememberUpdates(updates);
+  assert.deepEqual(tracker.counts({ remoteJid, id: 'ABC' }, ['999:3@s.whatsapp.net', undefined]),
+    { delivered: 2, read: 0, total: 2 });
+});
