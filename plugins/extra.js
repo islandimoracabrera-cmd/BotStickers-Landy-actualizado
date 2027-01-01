@@ -228,7 +228,7 @@ const menu = (ownerName) => spaceOutMenuCommands(`╭━━━━━━━━━
 │ ✦ !dcg <link> [duración] — video completo, resolución máxima 720p
 │ ✦ !ytmp3 <link> — descarga solo el audio
 │ ✦ !videoinfo <link> (también !vídeoinfo) — métricas públicas del video (también !video info)
-│ ✦ !perfilinfo <link> — métricas públicas del perfil o creador
+│ ✦ !perfilinfo <link> o @usuario — métricas públicas del perfil o creador
 ╰──────────────❦
 
 ╭─❦ *ADMINISTRACIÓN DEL DUEÑO* ❦
@@ -346,7 +346,7 @@ const menuEnglish = (ownerName) => spaceOutMenuCommands(`╭━━━━━━�
 │ ✦ !dcg <link> [duration] — full video, maximum resolution 720p
 │ ✦ !ytmp3 <link> — download audio only
 │ ✦ !videoinfo <link> — public video metrics (also !video info)
-│ ✦ !perfilinfo <link> — public creator profile metrics
+│ ✦ !perfilinfo <link> o @usuario — public creator profile metrics
 ╰──────────────❦
 
 ╭─❦ *OWNER CONTROLS* ❦
@@ -416,7 +416,7 @@ function publicCommandsMenu() {
 │ ✦ !dcg <link> [duración] — descarga video hasta 720p; ejemplo: !dcg <link> 10 s. Omite la duración para descargarlo completo, con un máximo de 720p
 │ ✦ !ytmp3 <link> — descarga solo el audio
 │ ✦ !videoinfo <link> (también !vídeoinfo) — consulta métricas públicas del video (también !video info <link>)
-│ ✦ !perfilinfo <link> — consulta métricas públicas del perfil o del creador del video
+│ ✦ !perfilinfo <link> o @usuario — consulta métricas públicas del perfil o del creador del video
 ╰──────────────❦
 
 ╭─❦ *GRUPO* ❦

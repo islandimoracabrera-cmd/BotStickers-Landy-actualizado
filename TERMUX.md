@@ -117,7 +117,7 @@ pkg install -y yt-dlp python
 python -m pip install --upgrade instaloader
 ```
 
-`!perfilinfo <link>` y `!videoinfo <link>` consultan información pública sin
+`!perfilinfo <link o @usuario>` y `!videoinfo <link>` consultan información pública sin
 iniciar sesión ni usar cookies de TikTok o YouTube. Para obtener métricas de
 YouTube, mantén `yt-dlp` actualizado; `start.sh` lo instala si falta, pero no
 actualiza una versión que ya esté instalada. Actualízalo con:
