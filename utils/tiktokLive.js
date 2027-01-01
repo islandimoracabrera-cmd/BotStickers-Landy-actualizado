@@ -2,6 +2,7 @@
 
 const logger = require('./logger');
 const { createStore } = require('./jsonStore');
+const { loadAccount } = require('./tiktokAccount');
 
 // Los avisos se agrupan para no mandar un mensaje por evento: 45 s son como
 // mucho 80 mensajes por hora y así se reduce el riesgo de bloqueo en WhatsApp.
@@ -10,6 +11,11 @@ const MAX_LINES = 25;
 const MAX_SESSIONS = 3;
 const WATCH_MS = 3 * 60 * 1000;
 const MAX_WATCHES = 10;
+// Agradecimientos: como mucho un comentario cada 25 s, con varios nombres.
+const THANKS_MS = 25 * 1000;
+const THANKS_MAX_LENGTH = 150;
+const THANKS_MAX_QUEUE = 50;
+const THANKS_MAX_FAILURES = 2;
 const USAGE_WATCH = 'Uso: !livefv @usuario · !livefv lista · !livefv quitar @usuario';
 
 const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
@@ -54,10 +60,28 @@ async function fetchProfile(username) {
 
 async function createConnection(username) {
   const { TikTokLiveConnection } = await import('tiktok-live-connector');
+  const { apiKey } = loadAccount();
   return new TikTokLiveConnection(username, {
     processInitialData: false,
-    ...(process.env.TIKTOK_API_KEY ? { apiKey: process.env.TIKTOK_API_KEY } : {}),
+    ...(apiKey ? { apiKey } : {}),
   });
+}
+
+// Conexión aparte, solo para escribir: así la sesión de la cuenta no viaja
+// con la conexión que lee el live.
+async function createSender(username, account) {
+  const { TikTokLiveConnection } = await import('tiktok-live-connector');
+  const sender = new TikTokLiveConnection(username, {
+    apiKey: account.apiKey,
+    session: { cookie: { type: 'cookie', value: { sessionId: account.sessionId, ttTargetIdc: account.ttTargetIdc } } },
+  });
+  return (content, roomId) => sender.sendMessage(content, roomId);
+}
+
+function thanksMessage(queue) {
+  let text = '¡Gracias por seguirme';
+  while (queue.length && `${text} @${queue[0]}!`.length <= THANKS_MAX_LENGTH) text += ` @${queue.shift()}`;
+  return `${text}!`;
 }
 
 async function checkLive(username) {
@@ -81,6 +105,8 @@ function createTikTokLiveService(options = {}) {
   const sessions = new Map();
   const isLive = options.checkLive || checkLive;
   const lastTops = new Map();
+  const getAccount = options.loadAccount || loadAccount;
+  const makeSender = options.createSender || createSender;
   let store = options.store || null;
   let watchTimer = null;
   let checking = false;
@@ -127,39 +153,103 @@ function createTikTokLiveService(options = {}) {
     sessions.delete(session.chatJid);
     lastTops.set(session.chatJid, topText(session));
     clearInterval(session.timer);
+    stopThanks(session);
     try { await session.connection?.disconnect(); } catch {}
     await flush(session);
     if (notice) await send(session.chatJid, `${notice}\n${summary(session)}`);
     return true;
   }
 
+  function stopThanks(session) {
+    clearInterval(session.thanksTimer);
+    session.thanks = null;
+    session.queue.length = 0;
+  }
+
+  async function sendThanks(session) {
+    const send_ = session.thanks;
+    if (!send_ || !session.queue.length || session.sending) return;
+    session.sending = true;
+    try {
+      await send_(thanksMessage(session.queue), session.roomId);
+      session.failures = 0;
+    } catch (error) {
+      logger.warn(`TikTok LIVE @${session.username}: no se pudo comentar: ${error?.message || error}`);
+      session.failures += 1;
+      if (session.failures >= THANKS_MAX_FAILURES && session.thanks) {
+        stopThanks(session);
+        await send(session.chatJid, `Desactivé los agradecimientos: TikTok o Euler Stream rechazaron el comentario. ${error?.name === 'PremiumFeatureError' ? 'Tu clave de Euler Stream necesita un plan que permita enviar mensajes.' : 'Revisa la cuenta con npm run conectar-tiktok.'}`);
+      }
+    } finally {
+      session.sending = false;
+    }
+  }
+
+  async function setThanks(chatJid, input) {
+    const session = sessions.get(chatJid);
+    if (!session) return 'Primero conéctate con !liveconectar @usuario.';
+    const value = String(input || '').trim().toLowerCase();
+    if (value === 'off') {
+      stopThanks(session);
+      return 'Agradecimientos desactivados.';
+    }
+    if (value !== 'on') return `Agradecimientos: ${session.thanks ? 'activados' : 'desactivados'}. Usa !graciaslive on o !graciaslive off`;
+    if (session.thanks) return 'Los agradecimientos ya están activados.';
+    if ([...sessions.values()].some((other) => other.thanks)) return 'Ya están activados en otro chat. Solo puede haber uno a la vez para no saturar la cuenta.';
+    const account = getAccount();
+    if (!account.sessionId || !account.ttTargetIdc || !account.apiKey) {
+      return 'Falta conectar la cuenta de TikTok. En Termux, detén el bot y ejecuta: npm run conectar-tiktok';
+    }
+    let sender;
+    try { sender = await makeSender(session.username, account); }
+    catch (error) {
+      logger.warn(`TikTok LIVE: no se pudo preparar la cuenta: ${error?.message || error}`);
+      return 'No pude preparar la cuenta de TikTok. Vuelve a ejecutar: npm run conectar-tiktok';
+    }
+    if (sessions.get(chatJid) !== session) return null;
+    stopThanks(session);
+    session.thanks = sender;
+    session.failures = 0;
+    session.thanksTimer = setInterval(() => { void sendThanks(session); }, options.thanksMs || THANKS_MS);
+    session.thanksTimer.unref?.();
+    return `✅ Agradeceré los nuevos seguidores en el live de @${session.username}, como máximo un comentario cada 25 s.\nÚsalo en tu propio live o con permiso del creador.`;
+  }
+
   function listen(session) {
     const { connection } = session;
-    const who = (user) => clean(user?.nickname || user?.uniqueId || 'Alguien', 40);
-    const key = (user) => String(user?.userId || user?.uniqueId || '');
+    const who = (user) => clean(user?.nickname || user?.displayId || 'Alguien', 40);
+    const key = (user) => String(user?.id || user?.displayId || '');
 
     connection.on('gift', (data) => {
-      const gift = data.giftDetails || {};
+      const gift = data.gift || {};
       // Los regalos en racha avisan varias veces; solo se cuenta el final.
-      if ((gift.giftType === 1 || gift.combo) && !data.repeatEnd) return;
+      if ((gift.type === 1 || gift.combo) && !data.repeatEnd) return;
       const count = Math.max(1, number(data.repeatCount));
       const coins = number(gift.diamondCount) * count;
       session.gifts += count;
       session.coins += coins;
       session.names.set(key(data.user), who(data.user));
       session.coinsByUser.set(key(data.user), (session.coinsByUser.get(key(data.user)) || 0) + coins);
-      push(session, `🎁 ${who(data.user)}: ${clean(gift.giftName, 40) || 'regalo'} x${count} (${format(coins)} monedas)`);
+      push(session, `🎁 ${who(data.user)}: ${clean(gift.name, 40) || 'regalo'} x${count} (${format(coins)} monedas)`);
     });
     connection.on('chat', (data) => {
       if (session.minCoins === null) return;
       const coins = session.coinsByUser.get(key(data.user)) || 0;
-      const comment = clean(data.comment);
+      const comment = clean(data.content);
       if (coins >= session.minCoins && comment) push(session, `💬 ${who(data.user)}: ${comment}`);
     });
     connection.on('roomUser', (data) => {
-      session.viewers = number(data.viewerCount);
+      session.viewers = number(data.total);
       session.peak = Math.max(session.peak || 0, session.viewers);
       if (number(data.totalUser)) session.totalViewers = number(data.totalUser);
+    });
+    connection.on('follow', (data) => {
+      const name = String(data.user?.displayId || '');
+      // Una sola vez por persona y por live.
+      if (!session.thanks || !/^[\w.]{2,24}$/.test(name) || session.thanked.has(name)) return;
+      if (session.queue.length >= THANKS_MAX_QUEUE) return;
+      session.thanked.add(name);
+      session.queue.push(name);
     });
     connection.on('streamEnd', () => { void close(session, 'El live terminó.'); });
     connection.on('disconnected', () => { void close(session, 'Se perdió la conexión con el live. Usa !liveconectar para volver.'); });
@@ -173,13 +263,14 @@ function createTikTokLiveService(options = {}) {
     if (current) return `Este chat ya está conectado a @${current.username}. Usa !livedesconectar primero.`;
     if (sessions.size >= MAX_SESSIONS) return `Ya hay ${MAX_SESSIONS} lives conectados. Desconecta uno primero.`;
 
-    const session = { chatJid, username, lines: [], skipped: 0, minCoins: null, coinsByUser: new Map(), names: new Map(), gifts: 0, coins: 0 };
+    const session = { chatJid, username, lines: [], skipped: 0, minCoins: null, coinsByUser: new Map(), names: new Map(), gifts: 0, coins: 0, thanks: null, queue: [], thanked: new Set(), failures: 0 };
     sessions.set(chatJid, session);
     let state;
     try {
       session.connection = await connect(username);
       listen(session);
       state = await session.connection.connect();
+      session.roomId = state?.roomId || session.connection.roomId;
     } catch (error) {
       sessions.delete(chatJid);
       logger.warn(`TikTok LIVE @${username}: ${error?.stack || error}`);
@@ -292,7 +383,7 @@ function createTikTokLiveService(options = {}) {
     watchTimer.unref?.();
   }
 
-  return { start, setComments, stop, top, watch, checkWatches, startWatching, setSocket: (sock) => { socket = sock; } };
+  return { start, setComments, setThanks, stop, top, watch, checkWatches, startWatching, setSocket: (sock) => { socket = sock; } };
 }
 
 const tiktokLiveService = createTikTokLiveService();

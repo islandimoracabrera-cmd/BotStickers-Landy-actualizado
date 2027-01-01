@@ -130,3 +130,12 @@ Durante una acción lenta el bot envía `Cargando…` y reacciona una vez con `�
 - `!topregalos`: los 10 que más monedas han regalado en el live conectado (o en el último).
 - `!livefv @usuario`: avisa en ese chat cuando la cuenta empiece un live (revisa cada 3 minutos). `!livefv lista` y `!livefv quitar @usuario` para gestionarlos.
 - `!menulive`: muestra todos los comandos de TikTok LIVE.
+
+## Comentar en el live (agradecer seguidores)
+
+1. En Termux, detén el bot y ejecuta `npm run conectar-tiktok`. Usa una cuenta secundaria y una clave de eulerstream.com con un plan que permita enviar mensajes.
+2. Inicia el bot, usa `!liveconectar @usuario` y luego `!graciaslive on` (`off` para apagarlo).
+
+Comenta como máximo cada 25 segundos, agrupa nombres y agradece a cada persona una vez por live. Para borrar la cuenta: `npm run conectar-tiktok borrar`.
+
+El `sessionid` vale como una contraseña: no lo compartas. TikTok puede limitar la cuenta.

@@ -18,16 +18,17 @@ test('conecta, filtra comentarios por monedas y resume al salir', async () => {
 
   assert.match(await service.start('g@g.us', '@Creador'), /Me gusta del perfil: 9000/);
   service.setComments('g@g.us', '100');
-  connection.emit('chat', { user: { userId: '1', nickname: 'Ana' }, comment: 'antes' });
-  const gift = { user: { userId: '1', nickname: 'Ana' }, giftDetails: { giftType: 1, diamondCount: 50, giftName: 'Rosa' } };
+  connection.emit('chat', { user: { id: '1', nickname: 'Ana' }, content: 'antes' });
+  const gift = { user: { id: '1', nickname: 'Ana' }, gift: { type: 1, diamondCount: 50, name: 'Rosa' } };
   connection.emit('gift', { ...gift, repeatCount: 1, repeatEnd: 0 });
   connection.emit('gift', { ...gift, repeatCount: 2, repeatEnd: 1 });
-  connection.emit('chat', { user: { userId: '1', nickname: 'Ana' }, comment: 'hola' });
-  connection.emit('roomUser', { viewerCount: 12, totalUser: 80 });
+  connection.emit('chat', { user: { id: '1', nickname: 'Ana' }, content: 'hola' });
+  connection.emit('roomUser', { total: '12', totalUser: '80' });
   assert.match(service.top('g@g.us'), /1\. Ana: 100 monedas/);
   await service.stop('g@g.us');
 
   const text = sent.map(([, value]) => value).join('\n');
+  assert.match(text, /12 viendo|Espectadores: 12/);
   assert.ok(sent.every(([jid]) => jid === 'g@g.us'));
   assert.match(text, /Rosa x2/);
   assert.match(text, /Ana: hola/);
@@ -80,4 +81,55 @@ test('!perfilinfo @usuario muestra la descripción y las métricas de la página
   assert.match(replies[0], /Seguidores\/suscriptores: 1[.,\s]?200/);
   assert.match(replies[0], /Siguiendo: 30/);
   assert.match(replies[0], /Likes acumulados del creador: 45[.,\s]?000/);
+});
+
+test('!graciaslive agradece una vez por persona, agrupado, y se apaga si falla', async () => {
+  const connection = new EventEmitter();
+  connection.connect = async () => ({ roomId: 'sala1' });
+  connection.disconnect = async () => {};
+  const comments = [];
+  const sent = [];
+  let fail = false;
+  const service = createTikTokLiveService({
+    thanksMs: 5,
+    createConnection: async () => connection,
+    fetchProfile: async () => null,
+    loadAccount: () => ({ sessionId: 's', ttTargetIdc: 't', apiKey: 'k' }),
+    createSender: async () => async (content, roomId) => {
+      if (fail) throw Object.assign(new Error('plan'), { name: 'PremiumFeatureError' });
+      comments.push([content, roomId]);
+    },
+  });
+  service.setSocket({ sendMessage: async (jid, content) => sent.push(content.text) });
+  const wait = () => new Promise((resolve) => setTimeout(resolve, 40));
+  const follow = (name) => connection.emit('follow', { user: { displayId: name } });
+
+  await service.start('g@g.us', '@creador');
+  follow('antes');
+  assert.match(await service.setThanks('g@g.us', 'on'), /Agradeceré/);
+  follow('ana'); follow('luis'); follow('ana');
+  await wait();
+  follow('ana');
+  await wait();
+  assert.deepEqual(comments, [['¡Gracias por seguirme @ana @luis!', 'sala1']]);
+
+  fail = true;
+  follow('eva'); await wait();
+  follow('leo'); await wait();
+  assert.match(sent.join('\n'), /Desactivé los agradecimientos.*plan/);
+  await service.stop('g@g.us');
+});
+
+test('!graciaslive pide conectar la cuenta si falta', async () => {
+  const connection = new EventEmitter();
+  connection.connect = async () => ({});
+  connection.disconnect = async () => {};
+  const service = createTikTokLiveService({
+    createConnection: async () => connection,
+    fetchProfile: async () => null,
+    loadAccount: () => ({ sessionId: null, ttTargetIdc: null, apiKey: null }),
+  });
+  await service.start('g@g.us', '@creador');
+  assert.match(await service.setThanks('g@g.us', 'on'), /npm run conectar-tiktok/);
+  await service.stop('g@g.us');
 });
