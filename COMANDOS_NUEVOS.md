@@ -127,3 +127,5 @@ Durante una acción lenta el bot envía `Cargando…` y reacciona una vez con `�
 - `!comentarios <monedas>`: envía los comentarios de quienes regalaron al menos esa cantidad desde que el bot se conectó. `0` = todos; `off` = ninguno.
 - `!livedesconectar`: sale del live y manda el resumen.
 - Los avisos se agrupan cada 45 segundos. Usa un servicio externo no oficial; si limita las conexiones, se puede poner una clave en la variable `TIKTOK_API_KEY`.
+- `!topregalos`: los 10 que más monedas han regalado en el live conectado (o en el último).
+- `!livefv @usuario`: avisa en ese chat cuando la cuenta empiece un live (revisa cada 3 minutos). `!livefv lista` y `!livefv quitar @usuario` para gestionarlos.

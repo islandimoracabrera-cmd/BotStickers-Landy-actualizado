@@ -24,6 +24,7 @@ test('conecta, filtra comentarios por monedas y resume al salir', async () => {
   connection.emit('gift', { ...gift, repeatCount: 2, repeatEnd: 1 });
   connection.emit('chat', { user: { userId: '1', nickname: 'Ana' }, comment: 'hola' });
   connection.emit('roomUser', { viewerCount: 12, totalUser: 80 });
+  assert.match(service.top('g@g.us'), /1\. Ana: 100 monedas/);
   await service.stop('g@g.us');
 
   const text = sent.map(([, value]) => value).join('\n');
@@ -40,4 +41,29 @@ test('lee usuario y datos del perfil', () => {
   const data = { __DEFAULT_SCOPE__: { 'webapp.user-detail': { userInfo: { stats: { followerCount: 1, followingCount: 2, heartCount: 3 } } } } };
   const html = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify(data)}</script>`;
   assert.deepEqual(parseProfileHtml(html), { nickname: undefined, followers: 1, following: 2, likes: 3 });
+});
+
+test('!livefv avisa una sola vez por live en el chat donde se activó', async () => {
+  const sent = [];
+  let live = false;
+  const store = { data: { watches: [] }, save: () => {} };
+  const service = createTikTokLiveService({ store, checkLive: async () => live });
+  service.setSocket({ sendMessage: async (jid, content) => sent.push([jid, content.text]) });
+  service.watch('g@g.us', '@creador');
+
+  await service.checkWatches();
+  assert.equal(sent.length, 0);
+  live = true;
+  await service.checkWatches();
+  await service.checkWatches();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][0], 'g@g.us');
+  live = false;
+  await service.checkWatches();
+  await service.checkWatches();
+  live = true;
+  await service.checkWatches();
+  assert.equal(sent.length, 2);
+  assert.match(service.watch('g@g.us', 'quitar', '@creador'), /desactivado/);
+  assert.equal(store.data.watches.length, 0);
 });

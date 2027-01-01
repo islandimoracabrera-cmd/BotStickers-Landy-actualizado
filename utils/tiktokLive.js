@@ -1,12 +1,16 @@
 'use strict';
 
 const logger = require('./logger');
+const { createStore } = require('./jsonStore');
 
 // Los avisos se agrupan para no mandar un mensaje por evento: 45 s son como
 // mucho 80 mensajes por hora y así se reduce el riesgo de bloqueo en WhatsApp.
 const FLUSH_MS = 45 * 1000;
 const MAX_LINES = 25;
 const MAX_SESSIONS = 3;
+const WATCH_MS = 3 * 60 * 1000;
+const MAX_WATCHES = 10;
+const USAGE_WATCH = 'Uso: !livefv @usuario · !livefv lista · !livefv quitar @usuario';
 
 const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const format = (value) => (value === undefined || value === null ? 'no disponible' : number(value).toLocaleString('es-ES'));
@@ -52,6 +56,11 @@ async function createConnection(username) {
   });
 }
 
+async function checkLive(username) {
+  const connection = await createConnection(username);
+  return connection.fetchIsLive();
+}
+
 function profileFromRoom(state) {
   const owner = state?.roomInfo?.data?.owner || state?.roomInfo?.owner;
   return {
@@ -66,11 +75,23 @@ function createTikTokLiveService(options = {}) {
   const getProfile = options.fetchProfile || fetchProfile;
   const flushMs = options.flushMs || FLUSH_MS;
   const sessions = new Map();
+  const isLive = options.checkLive || checkLive;
+  const lastTops = new Map();
+  let store = options.store || null;
+  let watchTimer = null;
+  let checking = false;
+  const watchStore = () => (store ||= createStore('tiktok-watch.json', { watches: [] }));
   let socket = null;
 
   async function send(chatJid, text) {
-    try { await socket?.sendMessage(chatJid, { text: `*[bot]* ${text}` }); }
-    catch (error) { logger.warn(`TikTok LIVE: no se pudo enviar el aviso: ${error?.message || error}`); }
+    if (!socket) return false;
+    try {
+      await socket.sendMessage(chatJid, { text: `*[bot]* ${text}` });
+      return true;
+    } catch (error) {
+      logger.warn(`TikTok LIVE: no se pudo enviar el aviso: ${error?.message || error}`);
+      return false;
+    }
   }
 
   function push(session, line) {
@@ -91,9 +112,16 @@ function createTikTokLiveService(options = {}) {
     return `📊 Resumen de @${session.username}\n👀 Espectadores: ${format(session.viewers)} (máximo ${format(session.peak)})\n👥 Vistas totales según TikTok: ${format(session.totalViewers)}\n🎁 Regalos: ${format(session.gifts)} (${format(session.coins)} monedas)`;
   }
 
+  function topText(session) {
+    const top = [...session.coinsByUser].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    if (!top.length) return `Todavía no hay regalos en el live de @${session.username}.`;
+    return `🏆 Top regalos de @${session.username}\n${top.map(([user, coins], index) => `${index + 1}. ${session.names.get(user)}: ${format(coins)} monedas`).join('\n')}`;
+  }
+
   async function close(session, notice) {
     if (sessions.get(session.chatJid) !== session) return false;
     sessions.delete(session.chatJid);
+    lastTops.set(session.chatJid, topText(session));
     clearInterval(session.timer);
     try { await session.connection?.disconnect(); } catch {}
     await flush(session);
@@ -114,6 +142,7 @@ function createTikTokLiveService(options = {}) {
       const coins = number(gift.diamondCount) * count;
       session.gifts += count;
       session.coins += coins;
+      session.names.set(key(data.user), who(data.user));
       session.coinsByUser.set(key(data.user), (session.coinsByUser.get(key(data.user)) || 0) + coins);
       push(session, `🎁 ${who(data.user)}: ${clean(gift.giftName, 40) || 'regalo'} x${count} (${format(coins)} monedas)`);
     });
@@ -140,7 +169,7 @@ function createTikTokLiveService(options = {}) {
     if (current) return `Este chat ya está conectado a @${current.username}. Usa !livedesconectar primero.`;
     if (sessions.size >= MAX_SESSIONS) return `Ya hay ${MAX_SESSIONS} lives conectados. Desconecta uno primero.`;
 
-    const session = { chatJid, username, lines: [], skipped: 0, minCoins: null, coinsByUser: new Map(), gifts: 0, coins: 0 };
+    const session = { chatJid, username, lines: [], skipped: 0, minCoins: null, coinsByUser: new Map(), names: new Map(), gifts: 0, coins: 0 };
     sessions.set(chatJid, session);
     let state;
     try {
@@ -188,7 +217,78 @@ function createTikTokLiveService(options = {}) {
     return null;
   }
 
-  return { start, setComments, stop, setSocket: (sock) => { socket = sock; } };
+  function top(chatJid) {
+    const session = sessions.get(chatJid);
+    return session ? topText(session) : lastTops.get(chatJid) || 'Primero conéctate con !liveconectar @usuario.';
+  }
+
+  // !livefv: avisos de inicio de live, guardados para sobrevivir reinicios.
+  function watch(chatJid, first, second) {
+    const { data, save } = watchStore();
+    const action = String(first || '').toLowerCase();
+    const mine = data.watches.filter((item) => item.chatJid === chatJid);
+    if (action === 'lista') {
+      return mine.length ? `Avisos activos aquí:\n${mine.map((item) => `• @${item.username}`).join('\n')}` : 'No hay avisos activos en este chat.';
+    }
+    if (action === 'quitar' || action === 'off') {
+      const username = parseUsername(second);
+      if (!username) return USAGE_WATCH;
+      const index = data.watches.findIndex((item) => item.chatJid === chatJid && item.username === username);
+      if (index < 0) return `No había un aviso para @${username} en este chat.`;
+      data.watches.splice(index, 1);
+      save();
+      return `Aviso de @${username} desactivado.`;
+    }
+    const username = parseUsername(first);
+    if (!username) return USAGE_WATCH;
+    if (mine.some((item) => item.username === username)) return `El aviso de @${username} ya está activo aquí.`;
+    if (data.watches.length >= MAX_WATCHES) return `Ya hay ${MAX_WATCHES} avisos activos. Quita uno con !livefv quitar @usuario.`;
+    data.watches.push({ chatJid, username, live: false });
+    save();
+    return `✅ Avisaré aquí cuando @${username} empiece un live. Reviso cada 3 minutos.`;
+  }
+
+  async function checkWatches() {
+    if (checking || !socket) return;
+    checking = true;
+    try {
+      const { data, save } = watchStore();
+      for (const username of new Set(data.watches.map((item) => item.username))) {
+        let live;
+        try { live = await isLive(username); }
+        catch (error) {
+          logger.warn(`TikTok LIVE: no se pudo revisar @${username}: ${error?.message || error}`);
+          continue;
+        }
+        for (const item of data.watches.filter((entry) => entry.username === username)) {
+          if (!live) {
+            // Dos revisiones seguidas sin live, para no repetir avisos por un corte.
+            item.offline = (item.offline || 0) + 1;
+            if (item.offline >= 2) item.live = false;
+          } else {
+            item.offline = 0;
+            if (!item.live) {
+              item.live = await send(item.chatJid, `🔴 @${username} está en vivo.\nhttps://www.tiktok.com/@${username}/live\nUsa !liveconectar @${username} para ver regalos y comentarios.`);
+            }
+          }
+        }
+      }
+      save();
+    } catch (error) {
+      logger.warn(`TikTok LIVE: falló la revisión de avisos: ${error?.message || error}`);
+    } finally {
+      checking = false;
+    }
+  }
+
+  function startWatching() {
+    clearInterval(watchTimer);
+    void checkWatches();
+    watchTimer = setInterval(() => { void checkWatches(); }, options.watchMs || WATCH_MS);
+    watchTimer.unref?.();
+  }
+
+  return { start, setComments, stop, top, watch, checkWatches, startWatching, setSocket: (sock) => { socket = sock; } };
 }
 
 const tiktokLiveService = createTikTokLiveService();
