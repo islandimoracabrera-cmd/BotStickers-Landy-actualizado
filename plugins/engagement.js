@@ -4,14 +4,38 @@ const { getMessageContent } = require('../utils/common');
 const { findLink } = require('../utils/linkMedia');
 const { extractPublicMetadata, formatVideoInfo, formatProfileInfo, isProfileUrl } = require('../utils/publicVideoInfo');
 const { parseReminderRequest, reminderService } = require('../utils/reminders');
+const { fetchProfile, parseUsername } = require('../utils/tiktokLive');
 
 const VIDEO_USAGE = 'Uso: !videoinfo <link del video> (también: !video info <link>).';
-const PROFILE_USAGE = 'Uso: !perfilinfo <link del perfil o de un video público>.';
+const PROFILE_USAGE = 'Uso: !perfilinfo @usuario (TikTok) o <link del perfil o de un video público>.';
+const TIKTOK_PROFILE_URL = /^https?:\/\/(?:www\.|m\.)?tiktok\.com\/@[\w.]+/i;
 const POLL_USAGE = 'Uso: !encuesta <pregunta> | <opción 1> | <opción 2> [| más opciones]. Ejemplo: !encuesta ¿Qué jugamos? | Fútbol | Free Fire';
 
 function senderJid(message) {
   return String(message?.key?.participant || message?.key?.participantPn || message?.key?.remoteJid || '')
     .replace(/:\d+@/, '@');
+}
+
+// Perfil de TikTok leído de su página oficial. Devuelve null si TikTok no lo
+// entrega, para seguir con la consulta general.
+async function officialTikTokProfile(fetcher, username) {
+  const page = await fetcher(username).catch(() => null);
+  if (!page) return null;
+  const count = (value) => (value === undefined || value === null ? undefined : Number(value));
+  const url = `https://www.tiktok.com/@${username}`;
+  return formatProfileInfo({
+    _type: 'profile',
+    extractor_key: 'TikTok',
+    webpage_url: url,
+    channel: page.nickname,
+    uploader_id: page.username || username,
+    channel_follower_count: count(page.followers),
+    channel_following_count: count(page.following),
+    channel_likes_count: count(page.likes),
+    channel_video_count: count(page.videos),
+    channel_is_verified: page.verified,
+    channel_description: page.bio || 'Sin descripción',
+  }, url, true);
 }
 
 function tidyUrl(url) {
@@ -46,6 +70,7 @@ function formatReminderList(reminders, now = Date.now()) {
 function createPlugin(dependencies = {}) {
   const metadataFetcher = dependencies.extractPublicMetadata || extractPublicMetadata;
   const reminders = dependencies.reminderService || reminderService;
+  const profileFetcher = dependencies.fetchTikTokProfile || fetchProfile;
   const now = dependencies.now || Date.now;
 
   return {
@@ -72,10 +97,22 @@ function createPlugin(dependencies = {}) {
       }
 
       if (command === '!perfilinfo') {
-        const url = tidyUrl(findLink(body.replace(/^!perfilinfo\b/i, '')));
+        const input = body.replace(/^!perfilinfo\b/i, '').trim();
+        const url = input.startsWith('@')
+          ? parseUsername(input) && `https://www.tiktok.com/@${parseUsername(input)}`
+          : tidyUrl(findLink(input));
         if (!url) return reply(PROFILE_USAGE);
+        if (TIKTOK_PROFILE_URL.test(url)) {
+          const official = await officialTikTokProfile(profileFetcher, parseUsername(url));
+          if (official) return reply(official);
+        }
         try {
           const result = await metadataFetcher(url);
+          // Enlaces cortos o de videos: ya resueltos, se consulta al creador.
+          if (TIKTOK_PROFILE_URL.test(result.sourceUrl || '')) {
+            const official = await officialTikTokProfile(profileFetcher, parseUsername(result.sourceUrl));
+            if (official) return reply(official);
+          }
           return reply(formatProfileInfo(result.info, result.sourceUrl || url, result.profileLink || isProfileUrl(url)));
         } catch (error) {
           return reply(error?.message || 'No pude consultar los datos públicos de ese perfil.');

@@ -34,6 +34,10 @@ function parseProfileHtml(html) {
   if (!stats) return null;
   return {
     nickname: info.user?.nickname,
+    username: info.user?.uniqueId,
+    bio: info.user?.signature,
+    verified: info.user?.verified,
+    videos: stats.videoCount,
     followers: stats.followerCount,
     following: stats.followingCount,
     likes: stats.heartCount ?? stats.heart,
@@ -293,4 +297,4 @@ function createTikTokLiveService(options = {}) {
 
 const tiktokLiveService = createTikTokLiveService();
 
-module.exports = { createTikTokLiveService, tiktokLiveService, parseProfileHtml, parseUsername };
+module.exports = { createTikTokLiveService, tiktokLiveService, parseProfileHtml, parseUsername, fetchProfile };

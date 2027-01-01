@@ -40,7 +40,7 @@ test('lee usuario y datos del perfil', () => {
   assert.equal(parseUsername('a b'), null);
   const data = { __DEFAULT_SCOPE__: { 'webapp.user-detail': { userInfo: { stats: { followerCount: 1, followingCount: 2, heartCount: 3 } } } } };
   const html = `<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify(data)}</script>`;
-  assert.deepEqual(parseProfileHtml(html), { nickname: undefined, followers: 1, following: 2, likes: 3 });
+  assert.deepEqual(parseProfileHtml(html), { nickname: undefined, username: undefined, bio: undefined, verified: undefined, videos: undefined, followers: 1, following: 2, likes: 3 });
 });
 
 test('!livefv avisa una sola vez por live en el chat donde se activó', async () => {
@@ -66,4 +66,18 @@ test('!livefv avisa una sola vez por live en el chat donde se activó', async ()
   assert.equal(sent.length, 2);
   assert.match(service.watch('g@g.us', 'quitar', '@creador'), /desactivado/);
   assert.equal(store.data.watches.length, 0);
+});
+
+test('!perfilinfo @usuario muestra la descripción y las métricas de la página oficial', async () => {
+  const { createPlugin } = require('../plugins/engagement');
+  const replies = [];
+  const plugin = createPlugin({
+    extractPublicMetadata: async () => { throw new Error('no debe usarse'); },
+    fetchTikTokProfile: async () => ({ nickname: 'Ana', bio: 'Hago videos', followers: '1200', following: '30', likes: '45000', videos: '12' }),
+  });
+  await plugin.handler({ key: { remoteJid: 'g@g.us' } }, {}, async (text) => replies.push(text), true, '!perfilinfo @ana');
+  assert.match(replies[0], /Hago videos/);
+  assert.match(replies[0], /Seguidores\/suscriptores: 1[.,\s]?200/);
+  assert.match(replies[0], /Siguiendo: 30/);
+  assert.match(replies[0], /Likes acumulados del creador: 45[.,\s]?000/);
 });
