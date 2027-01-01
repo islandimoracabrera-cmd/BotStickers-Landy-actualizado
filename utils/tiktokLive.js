@@ -16,9 +16,17 @@ const THANKS_MS = 25 * 1000;
 const THANKS_MAX_LENGTH = 150;
 const THANKS_MAX_QUEUE = 50;
 const THANKS_MAX_FAILURES = 2;
+const LIKE_GOALS = [10000, 50000, 100000];
+// Un mínimo evita que las alertas inunden el chat y WhatsApp bloquee el número.
+const MIN_GIFT_ALERT = 100;
 const USAGE_WATCH = 'Uso: !livefv @usuario · !livefv lista · !livefv quitar @usuario';
 
 const number = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
+const goalName = (goal) => (goal % 1000 === 0 ? `${goal / 1000}k` : goal.toLocaleString('es-ES'));
+const duration = (ms) => {
+  const minutes = Math.floor(ms / 60000);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+};
 const format = (value) => (value === undefined || value === null ? 'no disponible' : number(value).toLocaleString('es-ES'));
 const clean = (value, max = 200) => String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
 
@@ -215,6 +223,82 @@ function createTikTokLiveService(options = {}) {
     return `✅ Agradeceré los nuevos seguidores en el live de @${session.username}, como máximo un comentario cada 25 s.\nÚsalo en tu propio live o con permiso del creador.`;
   }
 
+  function status(chatJid) {
+    const session = sessions.get(chatJid);
+    if (!session) return 'Este chat no está conectado a ningún live. Usa !liveconectar @usuario.';
+    return `📡 Estado del live de @${session.username}
+⏱️ Conectado hace ${duration(Date.now() - session.startedAt)}
+👀 Espectadores: ${format(session.viewers)} (máximo ${format(session.peak)})
+👥 Vistas totales según TikTok: ${format(session.totalViewers)}
+❤️ Likes del live: ${format(session.likes)}
+🎁 Regalos: ${format(session.gifts)} (${format(session.coins)} monedas)
+💬 Comentarios: ${session.minCoins === null ? 'apagados' : `desde ${format(session.minCoins)} monedas`}
+🚨 Alerta de regalo: ${session.giftAlert ? `${format(session.giftAlert)} monedas` : 'apagada'}
+🎯 Meta de likes: ${session.goals ? (session.goals.length ? `siguiente ${goalName(session.goals[0])}` : 'completada') : 'apagada'}
+🙏 Agradecimientos: ${session.thanks ? 'activados' : 'apagados'}`;
+  }
+
+  function setGiftAlert(chatJid, input) {
+    const session = sessions.get(chatJid);
+    if (!session) return 'Primero conéctate con !liveconectar @usuario.';
+    const value = String(input || '').trim().toLowerCase();
+    if (value === 'off') {
+      session.giftAlert = null;
+      return 'Alerta de regalo desactivada.';
+    }
+    if (!/^\d{1,7}$/.test(value) || Number(value) < MIN_GIFT_ALERT) return `Uso: !alerta regalo <monedas, mínimo ${MIN_GIFT_ALERT}> o !alerta regalo off`;
+    session.giftAlert = Number(value);
+    return `🚨 Avisaré al momento cada regalo de ${format(session.giftAlert)} monedas o más.`;
+  }
+
+  // La meta se avisa en WhatsApp y, si hay cuenta conectada, también en el live.
+  async function setLikeGoal(chatJid, input) {
+    const session = sessions.get(chatJid);
+    if (!session) return 'Primero conéctate con !liveconectar @usuario.';
+    const value = String(input || '').trim().toLowerCase().replace(/[.,]/g, '');
+    if (value === 'off') {
+      session.goals = null;
+      session.goalSender = null;
+      return 'Meta de likes desactivada.';
+    }
+    const custom = value.match(/^(\d{1,9})(k?)$/);
+    if (value && value !== 'on' && !custom) return 'Uso: !meta likes · !meta likes <cantidad> · !meta likes off';
+    const goals = custom ? [Number(custom[1]) * (custom[2] ? 1000 : 1)] : LIKE_GOALS;
+    let sender = null;
+    const account = getAccount();
+    // Solo un chat comenta por cada live, para no repetir el mensaje.
+    const taken = [...sessions.values()].some((other) => other !== session && other.username === session.username && other.goalSender);
+    if (!taken && account.sessionId && account.ttTargetIdc && account.apiKey) {
+      try { sender = await makeSender(session.username, account); }
+      catch (error) { logger.warn(`TikTok LIVE: no se pudo preparar la cuenta: ${error?.message || error}`); }
+    }
+    if (sessions.get(chatJid) !== session) return null;
+    session.goals = goals.filter((goal) => goal > (session.likes || 0));
+    session.goalSender = sender;
+    if (!session.goals.length) return `El live ya lleva ${format(session.likes)} likes: esa meta ya se cumplió.`;
+    return `🎯 Meta de likes activada: ${session.goals.map(goalName).join(', ')}.\n${sender ? 'Avisaré aquí y comentaré en el live.' : 'Avisaré aquí. No comentaré en el live porque no hay una cuenta de TikTok disponible.'}`;
+  }
+
+  async function onLikes(session, total) {
+    const first = session.likes === undefined;
+    session.likes = Math.max(session.likes || 0, total);
+    if (!session.goals?.length) return;
+    const reached = session.goals.filter((goal) => session.likes >= goal);
+    if (!reached.length) return;
+    session.goals = session.goals.filter((goal) => session.likes < goal);
+    // Si la meta ya estaba superada al empezar a contar, no se anuncia.
+    if (first) return;
+    const text = `¡Llegamos a la meta de ${goalName(reached.at(-1))} likes! ❤️`;
+    const comment = session.goalSender;
+    await send(session.chatJid, `🎯 @${session.username}: ${text}`);
+    if (!comment) return;
+    try { await comment(text, session.roomId); }
+    catch (error) {
+      logger.warn(`TikTok LIVE @${session.username}: no se pudo comentar la meta: ${error?.message || error}`);
+      await send(session.chatJid, 'No pude comentar la meta en el live. Revisa la cuenta o el plan de Euler Stream.');
+    }
+  }
+
   function listen(session) {
     const { connection } = session;
     const who = (user) => clean(user?.nickname || user?.displayId || 'Alguien', 40);
@@ -230,7 +314,9 @@ function createTikTokLiveService(options = {}) {
       session.coins += coins;
       session.names.set(key(data.user), who(data.user));
       session.coinsByUser.set(key(data.user), (session.coinsByUser.get(key(data.user)) || 0) + coins);
-      push(session, `🎁 ${who(data.user)}: ${clean(gift.name, 40) || 'regalo'} x${count} (${format(coins)} monedas)`);
+      const detail = `${who(data.user)}: ${clean(gift.name, 40) || 'regalo'} x${count} (${format(coins)} monedas)`;
+      if (session.giftAlert && coins >= session.giftAlert) void send(session.chatJid, `🚨 ¡REGALO GRANDE en @${session.username}!\n🎁 ${detail}`);
+      else push(session, `🎁 ${detail}`);
     });
     connection.on('chat', (data) => {
       if (session.minCoins === null) return;
@@ -242,6 +328,10 @@ function createTikTokLiveService(options = {}) {
       session.viewers = number(data.total);
       session.peak = Math.max(session.peak || 0, session.viewers);
       if (number(data.totalUser)) session.totalViewers = number(data.totalUser);
+    });
+    connection.on('like', (data) => {
+      const total = number(data.total);
+      if (total) void onLikes(session, total);
     });
     connection.on('follow', (data) => {
       const name = String(data.user?.displayId || '');
@@ -263,7 +353,7 @@ function createTikTokLiveService(options = {}) {
     if (current) return `Este chat ya está conectado a @${current.username}. Usa !livedesconectar primero.`;
     if (sessions.size >= MAX_SESSIONS) return `Ya hay ${MAX_SESSIONS} lives conectados. Desconecta uno primero.`;
 
-    const session = { chatJid, username, lines: [], skipped: 0, minCoins: null, coinsByUser: new Map(), names: new Map(), gifts: 0, coins: 0, thanks: null, queue: [], thanked: new Set(), failures: 0 };
+    const session = { chatJid, username, lines: [], skipped: 0, minCoins: null, coinsByUser: new Map(), names: new Map(), gifts: 0, coins: 0, thanks: null, queue: [], thanked: new Set(), failures: 0, giftAlert: null, goals: null, goalSender: null, startedAt: Date.now() };
     sessions.set(chatJid, session);
     let state;
     try {
@@ -383,7 +473,7 @@ function createTikTokLiveService(options = {}) {
     watchTimer.unref?.();
   }
 
-  return { start, setComments, setThanks, stop, top, watch, checkWatches, startWatching, setSocket: (sock) => { socket = sock; } };
+  return { start, setComments, setThanks, status, setGiftAlert, setLikeGoal, stop, top, watch, checkWatches, startWatching, setSocket: (sock) => { socket = sock; } };
 }
 
 const tiktokLiveService = createTikTokLiveService();

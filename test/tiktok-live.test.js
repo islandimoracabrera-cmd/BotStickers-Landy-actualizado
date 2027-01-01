@@ -148,3 +148,39 @@ test('permisos de live: grupo autorizado, administradores y privado', async () =
   assert.equal(await can('!tiktokgrupo', true), false);
   assert.equal(await can('!liveconectar', true, false), false);
 });
+
+test('!estado live, !alerta regalo y !meta likes', async () => {
+  const connection = new EventEmitter();
+  connection.connect = async () => ({ roomId: 'sala1' });
+  connection.disconnect = async () => {};
+  const sent = [];
+  const comments = [];
+  const service = createTikTokLiveService({
+    createConnection: async () => connection,
+    fetchProfile: async () => null,
+    loadAccount: () => ({ sessionId: 's', ttTargetIdc: 't', apiKey: 'k' }),
+    createSender: async () => async (content) => comments.push(content),
+  });
+  service.setSocket({ sendMessage: async (jid, content) => sent.push(content.text) });
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const like = async (total) => { connection.emit('like', { total: String(total) }); await tick(); };
+  await service.start('g@g.us', '@creador');
+
+  assert.match(service.setGiftAlert('g@g.us', '10'), /mínimo 100/);
+  service.setGiftAlert('g@g.us', '500');
+  connection.emit('gift', { user: { id: '1', nickname: 'Ana' }, gift: { name: 'León', diamondCount: 600 }, repeatCount: 1 });
+  await tick();
+  assert.match(sent.join('\n'), /REGALO GRANDE[\s\S]*León/);
+
+  await like(500);
+  assert.match(await service.setLikeGoal('g@g.us', ''), /10k, 50k, 100k/);
+  await like(9999);
+  assert.equal(comments.length, 0);
+  await like(10050);
+  await like(20000);
+  await like(100200);
+  await like(200000);
+  assert.deepEqual(comments, ['¡Llegamos a la meta de 10k likes! ❤️', '¡Llegamos a la meta de 100k likes! ❤️']);
+  assert.match(service.status('g@g.us'), /Likes del live: 200\.000[\s\S]*Meta de likes: completada/);
+  await service.stop('g@g.us');
+});

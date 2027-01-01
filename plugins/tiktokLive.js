@@ -7,6 +7,9 @@ const LIVE_MENU = `╭─❦ *COMANDOS DE TIKTOK LIVE* ❦
 │ ✦ !liveconectar @usuario — entra al live y avisa los regalos
 │ ✦ !comentarios <monedas> — comentarios de quienes regalaron esa cantidad (0 = todos, off = ninguno)
 │ ✦ !graciaslive on|off — comenta en el live agradeciendo a los nuevos seguidores
+│ ✦ !estado live — cómo va el live
+│ ✦ !alerta regalo <monedas>|off — aviso al momento de regalos grandes
+│ ✦ !meta likes — avisa y comenta al llegar a 10k, 50k y 100k (off para apagar)
 │ ✦ !topregalos — los 10 que más han regalado
 │ ✦ !livedesconectar — sale del live y envía el resumen
 │ ✦ !livefv @usuario — avisa aquí cuando empiece un live
@@ -17,12 +20,22 @@ const LIVE_MENU = `╭─❦ *COMANDOS DE TIKTOK LIVE* ❦
 │ ✦ !tiktokgrupo on|off — (solo dueño) autoriza este grupo
 │
 │ Grupo autorizado: todos los miembros.
-│ Grupo sin autorizar: solo administradores, sin !graciaslive.
+│ Grupo sin autorizar: solo administradores, sin !graciaslive ni !meta likes.
 │ Por privado: solo el dueño.
 ╰──────────────❦`;
 
+const TWO_WORDS = { '!estado': 'live', '!alerta': 'regalo', '!meta': 'likes' };
+const ONE_WORD = { '!estado': '!estadolive', '!alerta': '!alertaregalo', '!meta': '!metalikes' };
+
 const handler = async (message, sock, reply, isGroup, body) => {
-  const [cmd, arg, second] = String(body || '').trim().split(/\s+/);
+  let [cmd, arg, second] = String(body || '').trim().split(/\s+/);
+  // "!estado live", "!alerta regalo 500" y "!meta likes" se escriben en dos palabras.
+  const word = TWO_WORDS[cmd.toLowerCase()];
+  if (word) {
+    if (String(arg || '').toLowerCase() !== word) return reply(`Uso: ${cmd.toLowerCase()} ${word}. Mira !menulive.`);
+    [arg, second] = [second, undefined];
+    cmd = ONE_WORD[cmd.toLowerCase()];
+  }
   const chatJid = message.key.remoteJid;
   if (cmd.toLowerCase() === '!menulive') return reply(LIVE_MENU);
   tiktokLiveService.setSocket(sock);
@@ -36,7 +49,8 @@ const handler = async (message, sock, reply, isGroup, body) => {
     if (value === 'off') {
       tiktokGroups.set(chatJid, false);
       await tiktokLiveService.setThanks(chatJid, 'off');
-      return reply('Grupo sin autorizar: ahora solo los administradores usan los comandos de live, sin !graciaslive.');
+      await tiktokLiveService.setLikeGoal(chatJid, 'off');
+      return reply('Grupo sin autorizar: ahora solo los administradores usan los comandos de live, sin !graciaslive ni !meta likes.');
     }
     return reply(`Este grupo está ${tiktokGroups.isAllowed(chatJid) ? 'autorizado' : 'sin autorizar'}. Usa !tiktokgrupo on o !tiktokgrupo off`);
   }
@@ -44,6 +58,9 @@ const handler = async (message, sock, reply, isGroup, body) => {
   if (cmd.toLowerCase() === '!liveconectar') text = await tiktokLiveService.start(chatJid, arg);
   else if (cmd.toLowerCase() === '!comentarios') text = tiktokLiveService.setComments(chatJid, arg);
   else if (cmd.toLowerCase() === '!graciaslive') text = await tiktokLiveService.setThanks(chatJid, arg);
+  else if (cmd.toLowerCase() === '!estadolive') text = tiktokLiveService.status(chatJid);
+  else if (cmd.toLowerCase() === '!alertaregalo') text = tiktokLiveService.setGiftAlert(chatJid, arg);
+  else if (cmd.toLowerCase() === '!metalikes') text = await tiktokLiveService.setLikeGoal(chatJid, arg);
   else if (cmd.toLowerCase() === '!topregalos') text = tiktokLiveService.top(chatJid);
   else if (cmd.toLowerCase() === '!livefv') text = tiktokLiveService.watch(chatJid, arg, second);
   else text = await tiktokLiveService.stop(chatJid);
@@ -52,7 +69,7 @@ const handler = async (message, sock, reply, isGroup, body) => {
 
 module.exports = {
   command: '!liveconectar',
-  aliases: ['!comentarios', '!graciaslive', '!tiktokgrupo', '!livedesconectar', '!topregalos', '!livefv', '!menulive'],
+  aliases: ['!comentarios', '!graciaslive', '!tiktokgrupo', '!estado', '!estadolive', '!alerta', '!alertaregalo', '!meta', '!metalikes', '!livedesconectar', '!topregalos', '!livefv', '!menulive'],
   ownerOnly: true,
   liveAccess: true,
   handler,

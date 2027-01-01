@@ -4,7 +4,10 @@ const { createStore } = require('./jsonStore');
 
 // Grupos de confianza para los comandos de TikTok LIVE (los autoriza el dueño).
 // Permitido: todos los miembros. No permitido: solo administradores, y sin
-// !graciaslive porque ese comando escribe con la cuenta de TikTok del dueño.
+// !graciaslive ni !meta likes porque escriben con la cuenta de TikTok del dueño.
+// Estos escriben en el live con la cuenta del dueño.
+const ACCOUNT_COMMANDS = new Set(['!graciaslive', '!meta', '!metalikes']);
+
 function createTikTokGroups(options = {}) {
   let store = options.store || null;
   const open = () => (store ||= createStore('tiktok-grupos.json', { groups: [] }));
@@ -21,7 +24,7 @@ function createTikTokGroups(options = {}) {
   async function canUse({ command, chatJid, isGroup, isAdmin }) {
     if (!isGroup || command === '!tiktokgrupo') return false;
     if (isAllowed(chatJid)) return true;
-    return command !== '!graciaslive' && await isAdmin();
+    return !ACCOUNT_COMMANDS.has(command) && await isAdmin();
   }
 
   return { isAllowed, set, canUse };

@@ -147,3 +147,9 @@ El `sessionid` vale como una contraseña: no lo compartas. TikTok puede limitar 
 - Grupo sin autorizar: solo administradores, sin `!graciaslive`.
 - Chat privado: solo el dueño.
 - El grupo también debe estar permitido para el bot (`!permitir`).
+
+## Estado, alerta de regalo y meta de likes
+
+- `!estado live`: espectadores, likes, regalos y opciones activas.
+- `!alerta regalo <monedas>` (mínimo 100) u `off`.
+- `!meta likes`: avisa al llegar a 10k, 50k y 100k (también comenta en el live si hay cuenta conectada). `!meta likes 20000` usa una meta propia; `off` la apaga. Solo dueño o grupo autorizado.
