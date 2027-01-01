@@ -24,7 +24,7 @@ test('todos los plugins tienen comando, handler y aliases únicos', () => {
       commands.set(command, name);
     }
   }
-  assert.equal(commands.size, 105);
+  assert.equal(commands.size, 106);
   assert.ok(commands.has('!vídeoinfo'));
   assert.ok(commands.has('!cuentas'));
   assert.ok(commands.has('!cuenta'));

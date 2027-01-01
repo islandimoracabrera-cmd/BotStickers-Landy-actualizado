@@ -1,0 +1,30 @@
+'use strict';
+
+const { createStore } = require('./jsonStore');
+
+// Grupos de confianza para los comandos de TikTok LIVE (los autoriza el dueño).
+// Permitido: todos los miembros. No permitido: solo administradores, y sin
+// !graciaslive porque ese comando escribe con la cuenta de TikTok del dueño.
+function createTikTokGroups(options = {}) {
+  let store = options.store || null;
+  const open = () => (store ||= createStore('tiktok-grupos.json', { groups: [] }));
+
+  const isAllowed = (jid) => open().data.groups.includes(jid);
+
+  function set(jid, allowed) {
+    const { data, save } = open();
+    data.groups = data.groups.filter((item) => item !== jid);
+    if (allowed) data.groups.push(jid);
+    save();
+  }
+
+  async function canUse({ command, chatJid, isGroup, isAdmin }) {
+    if (!isGroup || command === '!tiktokgrupo') return false;
+    if (isAllowed(chatJid)) return true;
+    return command !== '!graciaslive' && await isAdmin();
+  }
+
+  return { isAllowed, set, canUse };
+}
+
+module.exports = { createTikTokGroups, tiktokGroups: createTikTokGroups() };

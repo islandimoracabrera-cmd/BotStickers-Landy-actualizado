@@ -1,6 +1,7 @@
 'use strict';
 
 const { tiktokLiveService } = require('../utils/tiktokLive');
+const { tiktokGroups } = require('../utils/tiktokGroups');
 
 const LIVE_MENU = `╭─❦ *COMANDOS DE TIKTOK LIVE* ❦
 │ ✦ !liveconectar @usuario — entra al live y avisa los regalos
@@ -13,7 +14,11 @@ const LIVE_MENU = `╭─❦ *COMANDOS DE TIKTOK LIVE* ❦
 │ ✦ !livefv quitar @usuario — quita un aviso
 │ ✦ !menulive — muestra este mensaje
 │
-│ Solo el dueño del bot puede usarlos.
+│ ✦ !tiktokgrupo on|off — (solo dueño) autoriza este grupo
+│
+│ Grupo autorizado: todos los miembros.
+│ Grupo sin autorizar: solo administradores, sin !graciaslive.
+│ Por privado: solo el dueño.
 ╰──────────────❦`;
 
 const handler = async (message, sock, reply, isGroup, body) => {
@@ -21,6 +26,20 @@ const handler = async (message, sock, reply, isGroup, body) => {
   const chatJid = message.key.remoteJid;
   if (cmd.toLowerCase() === '!menulive') return reply(LIVE_MENU);
   tiktokLiveService.setSocket(sock);
+  if (cmd.toLowerCase() === '!tiktokgrupo') {
+    if (!isGroup) return reply('Usa !tiktokgrupo dentro del grupo que quieres autorizar.');
+    const value = String(arg || '').toLowerCase();
+    if (value === 'on') {
+      tiktokGroups.set(chatJid, true);
+      return reply('✅ Grupo autorizado: todos los miembros pueden usar los comandos de !menulive, incluido !graciaslive con tu cuenta de TikTok.');
+    }
+    if (value === 'off') {
+      tiktokGroups.set(chatJid, false);
+      await tiktokLiveService.setThanks(chatJid, 'off');
+      return reply('Grupo sin autorizar: ahora solo los administradores usan los comandos de live, sin !graciaslive.');
+    }
+    return reply(`Este grupo está ${tiktokGroups.isAllowed(chatJid) ? 'autorizado' : 'sin autorizar'}. Usa !tiktokgrupo on o !tiktokgrupo off`);
+  }
   let text;
   if (cmd.toLowerCase() === '!liveconectar') text = await tiktokLiveService.start(chatJid, arg);
   else if (cmd.toLowerCase() === '!comentarios') text = tiktokLiveService.setComments(chatJid, arg);
@@ -33,7 +52,8 @@ const handler = async (message, sock, reply, isGroup, body) => {
 
 module.exports = {
   command: '!liveconectar',
-  aliases: ['!comentarios', '!graciaslive', '!livedesconectar', '!topregalos', '!livefv', '!menulive'],
+  aliases: ['!comentarios', '!graciaslive', '!tiktokgrupo', '!livedesconectar', '!topregalos', '!livefv', '!menulive'],
   ownerOnly: true,
+  liveAccess: true,
   handler,
 };

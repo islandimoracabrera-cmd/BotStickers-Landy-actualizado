@@ -139,3 +139,11 @@ Durante una acción lenta el bot envía `Cargando…` y reacciona una vez con `�
 Comenta como máximo cada 25 segundos, agrupa nombres y agradece a cada persona una vez por live. Para borrar la cuenta: `npm run conectar-tiktok borrar`.
 
 El `sessionid` vale como una contraseña: no lo compartas. TikTok puede limitar la cuenta.
+
+## Quién puede usar los comandos de live
+
+- `!tiktokgrupo on|off` (solo el dueño, dentro del grupo).
+- Grupo autorizado: todos los miembros.
+- Grupo sin autorizar: solo administradores, sin `!graciaslive`.
+- Chat privado: solo el dueño.
+- El grupo también debe estar permitido para el bot (`!permitir`).

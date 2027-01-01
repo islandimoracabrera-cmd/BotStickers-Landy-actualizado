@@ -133,3 +133,18 @@ test('!graciaslive pide conectar la cuenta si falta', async () => {
   assert.match(await service.setThanks('g@g.us', 'on'), /npm run conectar-tiktok/);
   await service.stop('g@g.us');
 });
+
+test('permisos de live: grupo autorizado, administradores y privado', async () => {
+  const { createTikTokGroups } = require('../utils/tiktokGroups');
+  const groups = createTikTokGroups({ store: { data: { groups: [] }, save: () => {} } });
+  const can = (command, admin, isGroup = true) => groups.canUse({ command, chatJid: 'g@g.us', isGroup, isAdmin: async () => admin });
+
+  assert.equal(await can('!liveconectar', false), false);
+  assert.equal(await can('!liveconectar', true), true);
+  assert.equal(await can('!graciaslive', true), false);
+  groups.set('g@g.us', true);
+  assert.equal(await can('!liveconectar', false), true);
+  assert.equal(await can('!graciaslive', false), true);
+  assert.equal(await can('!tiktokgrupo', true), false);
+  assert.equal(await can('!liveconectar', true, false), false);
+});

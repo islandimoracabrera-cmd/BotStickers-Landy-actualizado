@@ -36,6 +36,7 @@ const engagementPlugin = require('./plugins/engagement');
 const { multiAccountManager } = require('./utils/multiAccountManager');
 const { actionHistory } = require('./utils/actionHistory');
 const { tiktokLiveService } = require('./utils/tiktokLive');
+const { tiktokGroups } = require('./utils/tiktokGroups');
 installFluentFfmpegQueue();
 const dailyLicenseNotice = createDailyLicenseNotice({
   onError: (error) => logger.warn(`No se pudo enviar al dueño el aviso de vigencia: ${error?.message || error}`),
@@ -351,7 +352,11 @@ async function handleMessage(message, options = {}) {
   const adminDelete = !owner && ADMIN_BYPASS_COMMANDS.has(cmd) && autoIsGroup && botActive
     && await isSenderGroupAdmin(message);
   const unlimited = owner || adminDelete;
-  if (shouldReactWithCommandError(cmd, plugin, unlimited, { isCommand, botActive })) {
+  // Comandos de TikTok LIVE: además del dueño, miembros o administradores según
+  // el grupo. No les quita los límites antispam.
+  const liveAccess = !unlimited && plugin?.liveAccess === true && botActive
+    && await tiktokGroups.canUse({ command: cmd, chatJid: chatId, isGroup: autoIsGroup, isAdmin: () => isSenderGroupAdmin(message) });
+  if (shouldReactWithCommandError(cmd, plugin, unlimited || liveAccess, { isCommand, botActive })) {
     await sendReaction(sock, message, '❌');
     return;
   }
