@@ -27,7 +27,7 @@ const {
   DEFAULT_SESSION_DAYS, MIN_SESSION_DAYS, MAX_SESSION_DAYS, validateSessionDays,
   isSessionExpired, readSessionLicense, setSessionDays, activateSessionLicense, clearSessionLicense,
 } = require('./config/sessionLicense');
-const { createSessionLicenseNotice } = require('./utils/sessionLicenseNotice');
+const { createDailyLicenseNotice } = require('./utils/dailyLicenseNotice');
 const { normalizeTagallCommand } = require('./utils/tagallCommand');
 const { normalizeCommandSpacing } = require('./utils/commandPrefix');
 const { installFluentFfmpegQueue, runWithPriority } = require('./utils/ffmpegQueue');
@@ -35,6 +35,9 @@ const engagementPlugin = require('./plugins/engagement');
 const { multiAccountManager } = require('./utils/multiAccountManager');
 const { actionHistory } = require('./utils/actionHistory');
 installFluentFfmpegQueue();
+const dailyLicenseNotice = createDailyLicenseNotice({
+  onError: (error) => logger.warn(`No se pudo enviar al dueño el aviso de vigencia: ${error?.message || error}`),
+});
 
 const commands = new Map();
 const commandSources = new Map();
@@ -789,14 +792,11 @@ async function connectToWhatsApp() {
         if (!IS_MANAGED_ACCOUNT) setPanelConnectionState('online');
         logger.info(`La sesión vence el ${new Date(license.expiresAt).toISOString()}.`);
         logger.info('Bot Conectado');
-        const notice = createSessionLicenseNotice(license);
-        if (!IS_MANAGED_ACCOUNT && notice && OWNERS.length) {
-          for (const ownerNumber of OWNERS) {
-            void Promise.resolve()
-              .then(() => currentSock.sendMessage(`${ownerNumber}@s.whatsapp.net`, { text: notice }))
-              .catch((error) => logger.warn(`No se pudo enviar al dueño el aviso de vigencia: ${error?.message || error}`));
-          }
-        } else if (!IS_MANAGED_ACCOUNT && !OWNERS.length) {
+        // El aviso de vigencia sale una sola vez al día, a las 12:00 AM.
+        if (!IS_MANAGED_ACCOUNT && OWNERS.length) {
+          dailyLicenseNotice.start(license, (notice) => Promise.all(OWNERS.map((ownerNumber) =>
+            currentSock.sendMessage(`${ownerNumber}@s.whatsapp.net`, { text: notice }))));
+        } else if (!IS_MANAGED_ACCOUNT) {
           logger.warn('No hay un dueño configurado para enviar el aviso de vigencia por WhatsApp.');
         }
         if (IS_MANAGED_ACCOUNT) sendManagedEvent({ type: 'online' });

@@ -4,6 +4,7 @@ const { suppressGroupAction, clearSuppressedGroupAction } = require('../utils/gr
 const { sendReaction, unwrapMessage } = require('../utils/common');
 const { normalizeJid } = require('../utils/jid');
 const { multiAccountManager } = require('../utils/multiAccountManager');
+const { updateBot, formatUpdateResult, RESTART_EXIT_CODE } = require('../utils/selfUpdate');
 
 const pendingLimitConfirmation = new Map();
 const pendingHistoryClear = new Map();
@@ -485,10 +486,38 @@ function setPack(reply, body) {
   return reply(`Listo, los stickers nuevos van a salir con:\nPaquete: ${name}\nAutor: ${author}`);
 }
 
+let updateInProgress = false;
+
+// !actualizar: responde solo en el chat donde se usó el comando.
+async function updateCommand(reply) {
+  if (!multiAccountManager.isController) return reply('!actualizar solo puede usarse desde la cuenta principal.');
+  if (updateInProgress) return reply('Ya hay una actualización en curso.');
+  updateInProgress = true;
+  let restarting = false;
+  try {
+    await reply('Buscando actualizaciones...');
+    const result = await updateBot();
+    // Solo start.sh vuelve a abrir el bot después de cerrarse.
+    const canRestart = process.env.BOT_SUPERVISED === '1';
+    await reply(formatUpdateResult(result, { canRestart }));
+    if (result.status === 'updated' && canRestart) {
+      restarting = true;
+      // Margen para que salgan el mensaje y la reacción antes de cerrar.
+      setTimeout(() => process.exit(RESTART_EXIT_CODE), 3000);
+    }
+  } catch (error) {
+    logger.error(`Error en !actualizar: ${error?.stack || error}`);
+    await reply('No se pudo actualizar. Revisa el detalle en Termux.');
+  } finally {
+    if (!restarting) updateInProgress = false;
+  }
+}
+
 const handler = async (message, sock, reply, isGroup, body) => {
   if (body.trim().split(/\s+/, 1)[0].toLowerCase() === '!paquete') return setPack(reply, body);
   const [cmd, arg] = body.trim().toLowerCase().split(/\s+/);
   if (cmd === '!bh') return clearAllGroupHistory(message, sock, reply, arg, body);
+  if (cmd === '!actualizar') return updateCommand(reply);
   const sender = message.key.participant || message.key.remoteJid;
   if (cmd === '!limitesmensaje' || cmd === '!limtesmensaje' || cmd === '!limites') {
     if (!['on', 'off'].includes(arg)) {
@@ -575,7 +604,7 @@ const handler = async (message, sock, reply, isGroup, body) => {
 
 module.exports = {
   command: '!grupos',
-  aliases: ['!privado', '!limite', '!stickers', '!descargas', '!saludo', '!limitesmensaje', '!limtesmensaje', '!limites', '!límites', '!newactivar', '!newdesactivar', '!listagrupos', '!permitir', '!quitar', '!sacar', '!paquete', '!activar', '!desactivar', '!dinamica', '!cerrarchat', '!abrirchat', '!nombregp', '!promover', '!degradar', '!linkgrupo', '!bh'],
+  aliases: ['!privado', '!limite', '!stickers', '!descargas', '!saludo', '!limitesmensaje', '!limtesmensaje', '!limites', '!límites', '!newactivar', '!newdesactivar', '!listagrupos', '!permitir', '!quitar', '!sacar', '!paquete', '!activar', '!desactivar', '!dinamica', '!cerrarchat', '!abrirchat', '!nombregp', '!promover', '!degradar', '!linkgrupo', '!bh', '!actualizar'],
   ownerOnly: true,
   handler,
 };

@@ -302,7 +302,7 @@ while true; do
     fi
     break
   fi
-  node index.js
+  BOT_SUPERVISED=1 node index.js
   exit_code=$?
   if [ "$STOP_REQUESTED" -eq 1 ] || [ "$exit_code" -eq 130 ] || [ "$exit_code" -eq 143 ]; then
     update_after_interrupt
@@ -315,6 +315,11 @@ while true; do
       exec bash ./start.sh
     fi
     break
+  fi
+  # !actualizar ya descargó la versión nueva: se recarga todo, también start.sh.
+  if [ "$exit_code" -eq 44 ]; then
+    export BOT_NO_UPDATE_CHECK=1
+    exec bash ./start.sh
   fi
   if [ -f config/session-expired ]; then
     echo "El plazo de uso terminó. El bot quedó desconectado y no se reiniciará automáticamente."

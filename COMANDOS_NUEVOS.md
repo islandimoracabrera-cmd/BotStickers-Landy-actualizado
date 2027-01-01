@@ -115,3 +115,8 @@ El saludo diario se intenta desde las 8:00 AM hasta antes del mediodía, usando 
 No se incluyen comandos de ventas, facturas, catálogos ni archivos de ventas.
 
 Durante una acción lenta el bot envía `Cargando…` y reacciona una vez con `⏳`. Al terminar edita ese mensaje a `Listo.` y reacciona con `✅`; si falla, reacciona con `❌`.
+
+## Actualizar desde WhatsApp
+
+- `!actualizar` (solo el dueño, cuenta principal): descarga la última versión, responde con las novedades en el mismo chat y reinicia el bot.
+- El aviso de vigencia de la sesión ya no se envía al iniciar: llega una sola vez al día, a las 12:00 AM (hora del dispositivo).
