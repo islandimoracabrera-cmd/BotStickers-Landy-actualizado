@@ -200,3 +200,14 @@ test('!tikland reenvía las alertas nuevas de la app', async () => {
   assert.deepEqual(sent, [['g@g.us', '*[bot]* 📲 Tikland\nAna envió Rosa']]);
   bridge.stop();
 });
+
+test('!descargar apk elige la versión más alta', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const { latestApk } = require('../utils/tiklandApk');
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'apk-'));
+  assert.equal(latestApk(dir), null);
+  for (const name of ['App-v9.apk', 'App-v10.apk', 'nota.txt']) fs.writeFileSync(path.join(dir, name), 'x');
+  assert.equal(latestApk(dir).name, 'App-v10.apk');
+  fs.rmSync(dir, { recursive: true });
+});

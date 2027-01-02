@@ -1,5 +1,6 @@
 'use strict';
 
+const { latestApk } = require('../utils/tiklandApk');
 const { tiktokLiveService } = require('../utils/tiktokLive');
 const { tiktokGroups } = require('../utils/tiktokGroups');
 const { tiklandBridge } = require('../utils/tiklandBridge');
@@ -19,6 +20,7 @@ const LIVE_MENU = `╭─❦ *COMANDOS DE TIKTOK LIVE* ❦
 │ ✦ !menulive — muestra este mensaje
 │
 │ ✦ !tikland on|off — (solo dueño) alertas de tu app Tikland aquí
+│ ✦ !descargar apk — (solo dueño) envía la última versión de la app
 │ ✦ !tiktokgrupo on|off — (solo dueño) autoriza este grupo
 │
 │ Grupo autorizado: todos los miembros.
@@ -62,6 +64,12 @@ const handler = async (message, sock, reply, isGroup, body) => {
     if (value === 'on') return reply(await tiklandBridge.start(chatJid));
     return reply(value === 'off' ? tiklandBridge.stop() : tiklandBridge.status());
   }
+  if (cmd.toLowerCase() === '!descargar') {
+    if (String(arg || '').toLowerCase() !== 'apk') return reply('Uso: !descargar apk');
+    const apk = latestApk();
+    if (!apk) return reply('No hay ningún APK. Copia el archivo .apk en la carpeta "apk" del bot.');
+    return sock.sendMessage(chatJid, { document: { url: apk.path }, fileName: apk.name, mimetype: 'application/vnd.android.package-archive' }, { quoted: message });
+  }
   let text;
   if (cmd.toLowerCase() === '!liveconectar') text = await tiktokLiveService.start(chatJid, arg);
   else if (cmd.toLowerCase() === '!comentarios') text = tiktokLiveService.setComments(chatJid, arg);
@@ -77,7 +85,7 @@ const handler = async (message, sock, reply, isGroup, body) => {
 
 module.exports = {
   command: '!liveconectar',
-  aliases: ['!comentarios', '!graciaslive', '!tiktokgrupo', '!tikland', '!estado', '!estadolive', '!alerta', '!alertaregalo', '!meta', '!metalikes', '!livedesconectar', '!topregalos', '!livefv', '!menulive'],
+  aliases: ['!comentarios', '!graciaslive', '!tiktokgrupo', '!descargar', '!tikland', '!estado', '!estadolive', '!alerta', '!alertaregalo', '!meta', '!metalikes', '!livedesconectar', '!topregalos', '!livefv', '!menulive'],
   ownerOnly: true,
   liveAccess: true,
   handler,

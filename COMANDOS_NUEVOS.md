@@ -157,3 +157,7 @@ El `sessionid` vale como una contraseña: no lo compartas. TikTok puede limitar 
 ## Alertas de la app Tikland
 
 `!tikland on|off` (solo dueño): reenvía a ese chat las alertas de la app abierta en el mismo teléfono (puerto 8787). La app solo publica la última alerta, así que puede perderse alguna.
+
+## Descargar la app
+
+`!descargar apk` (solo dueño): envía el APK más reciente de la carpeta `apk/`.
