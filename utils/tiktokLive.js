@@ -83,7 +83,7 @@ async function createSender(username, account) {
     apiKey: account.apiKey,
     session: { cookie: { type: 'cookie', value: { sessionId: account.sessionId, ttTargetIdc: account.ttTargetIdc } } },
   });
-  return (content, roomId) => sender.sendMessage(content, roomId);
+  return async (content, roomId) => sender.sendMessage(content, roomId || await sender.fetchRoomId());
 }
 
 function thanksMessage(queue) {
@@ -478,4 +478,4 @@ function createTikTokLiveService(options = {}) {
 
 const tiktokLiveService = createTikTokLiveService();
 
-module.exports = { createTikTokLiveService, tiktokLiveService, parseProfileHtml, parseUsername, fetchProfile };
+module.exports = { createSender, createTikTokLiveService, tiktokLiveService, parseProfileHtml, parseUsername, fetchProfile };

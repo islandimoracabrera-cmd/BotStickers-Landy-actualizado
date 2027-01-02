@@ -815,6 +815,7 @@ async function connectToWhatsApp() {
         engagementPlugin.setSocket(currentSock);
         tiktokLiveService.setSocket(currentSock);
         tiktokLiveService.startWatching();
+        require('./utils/tiklandServer').tiklandServer.resume();
         // El directorio temp es compartido; solo la cuenta principal lo limpia.
         if (!IS_MANAGED_ACCOUNT) startTempCleaner();
         extraPlugin.startDailyGreeting?.(currentSock);

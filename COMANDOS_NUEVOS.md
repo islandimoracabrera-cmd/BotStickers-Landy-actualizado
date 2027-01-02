@@ -161,3 +161,9 @@ El `sessionid` vale como una contraseña: no lo compartas. TikTok puede limitar 
 ## Descargar la app
 
 `!descargar apk` (solo dueño): envía el APK más reciente de la carpeta `apk/`.
+
+## Comentar desde la app
+
+1. En Termux: `npm run conectar-tiktok` (cuenta secundaria).
+2. Por privado: `!tikland codigo`.
+3. En la app: escribe el código en «Bot para comentar» y pulsa «Conectar bot».

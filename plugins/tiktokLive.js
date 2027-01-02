@@ -4,6 +4,7 @@ const { latestApk } = require('../utils/tiklandApk');
 const { tiktokLiveService } = require('../utils/tiktokLive');
 const { tiktokGroups } = require('../utils/tiktokGroups');
 const { tiklandBridge } = require('../utils/tiklandBridge');
+const { tiklandServer } = require('../utils/tiklandServer');
 
 const LIVE_MENU = `╭─❦ *COMANDOS DE TIKTOK LIVE* ❦
 │ ✦ !liveconectar @usuario — entra al live y avisa los regalos
@@ -20,6 +21,7 @@ const LIVE_MENU = `╭─❦ *COMANDOS DE TIKTOK LIVE* ❦
 │ ✦ !menulive — muestra este mensaje
 │
 │ ✦ !tikland on|off — (solo dueño) alertas de tu app Tikland aquí
+│ ✦ !tikland codigo — (solo dueño) conecta la app para comentar
 │ ✦ !descargar apk — (solo dueño) envía la última versión de la app
 │ ✦ !tiktokgrupo on|off — (solo dueño) autoriza este grupo
 │
@@ -61,6 +63,12 @@ const handler = async (message, sock, reply, isGroup, body) => {
   if (cmd.toLowerCase() === '!tikland') {
     tiklandBridge.setSocket(sock);
     const value = String(arg || '').toLowerCase();
+    if (value === 'codigo') {
+      if (isGroup) return reply('Pide el código por privado.');
+      try { await tiklandServer.start(); }
+      catch (error) { return reply(`No pude abrir la conexión con la app: ${error.message}`); }
+      return reply(`Código para "Conectar bot" en Tikland: *${tiklandServer.code()}*\nLa cuenta que comenta se registra en Termux con: npm run conectar-tiktok`);
+    }
     if (value === 'on') return reply(await tiklandBridge.start(chatJid));
     return reply(value === 'off' ? tiklandBridge.stop() : tiklandBridge.status());
   }
