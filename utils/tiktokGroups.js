@@ -22,7 +22,7 @@ function createTikTokGroups(options = {}) {
   }
 
   async function canUse({ command, chatJid, isGroup, isAdmin }) {
-    if (!isGroup || command === '!tiktokgrupo') return false;
+    if (!isGroup || command === '!tiktokgrupo' || command === '!tikland') return false;
     if (isAllowed(chatJid)) return true;
     return !ACCOUNT_COMMANDS.has(command) && await isAdmin();
   }

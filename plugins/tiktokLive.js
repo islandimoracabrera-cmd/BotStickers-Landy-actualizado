@@ -2,6 +2,7 @@
 
 const { tiktokLiveService } = require('../utils/tiktokLive');
 const { tiktokGroups } = require('../utils/tiktokGroups');
+const { tiklandBridge } = require('../utils/tiklandBridge');
 
 const LIVE_MENU = `╭─❦ *COMANDOS DE TIKTOK LIVE* ❦
 │ ✦ !liveconectar @usuario — entra al live y avisa los regalos
@@ -17,6 +18,7 @@ const LIVE_MENU = `╭─❦ *COMANDOS DE TIKTOK LIVE* ❦
 │ ✦ !livefv quitar @usuario — quita un aviso
 │ ✦ !menulive — muestra este mensaje
 │
+│ ✦ !tikland on|off — (solo dueño) alertas de tu app Tikland aquí
 │ ✦ !tiktokgrupo on|off — (solo dueño) autoriza este grupo
 │
 │ Grupo autorizado: todos los miembros.
@@ -54,6 +56,12 @@ const handler = async (message, sock, reply, isGroup, body) => {
     }
     return reply(`Este grupo está ${tiktokGroups.isAllowed(chatJid) ? 'autorizado' : 'sin autorizar'}. Usa !tiktokgrupo on o !tiktokgrupo off`);
   }
+  if (cmd.toLowerCase() === '!tikland') {
+    tiklandBridge.setSocket(sock);
+    const value = String(arg || '').toLowerCase();
+    if (value === 'on') return reply(await tiklandBridge.start(chatJid));
+    return reply(value === 'off' ? tiklandBridge.stop() : tiklandBridge.status());
+  }
   let text;
   if (cmd.toLowerCase() === '!liveconectar') text = await tiktokLiveService.start(chatJid, arg);
   else if (cmd.toLowerCase() === '!comentarios') text = tiktokLiveService.setComments(chatJid, arg);
@@ -69,7 +77,7 @@ const handler = async (message, sock, reply, isGroup, body) => {
 
 module.exports = {
   command: '!liveconectar',
-  aliases: ['!comentarios', '!graciaslive', '!tiktokgrupo', '!estado', '!estadolive', '!alerta', '!alertaregalo', '!meta', '!metalikes', '!livedesconectar', '!topregalos', '!livefv', '!menulive'],
+  aliases: ['!comentarios', '!graciaslive', '!tiktokgrupo', '!tikland', '!estado', '!estadolive', '!alerta', '!alertaregalo', '!meta', '!metalikes', '!livedesconectar', '!topregalos', '!livefv', '!menulive'],
   ownerOnly: true,
   liveAccess: true,
   handler,

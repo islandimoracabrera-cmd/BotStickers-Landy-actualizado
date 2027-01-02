@@ -184,3 +184,19 @@ test('!estado live, !alerta regalo y !meta likes', async () => {
   assert.match(service.status('g@g.us'), /Likes del live: 200\.000[\s\S]*Meta de likes: completada/);
   await service.stop('g@g.us');
 });
+
+test('!tikland reenvía las alertas nuevas de la app', async () => {
+  const { createTiklandBridge } = require('../utils/tiklandBridge');
+  let last = 'vieja';
+  const sent = [];
+  const bridge = createTiklandBridge({ readLast: async () => last });
+  bridge.setSocket({ sendMessage: async (jid, content) => sent.push([jid, content.text]) });
+  await bridge.start('g@g.us');
+  await bridge.poll();
+  last = 'Ana envió Rosa';
+  await bridge.poll();
+  await bridge.poll();
+  await bridge.flush();
+  assert.deepEqual(sent, [['g@g.us', '*[bot]* 📲 Tikland\nAna envió Rosa']]);
+  bridge.stop();
+});

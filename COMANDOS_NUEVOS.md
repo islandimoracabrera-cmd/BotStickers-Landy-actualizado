@@ -153,3 +153,7 @@ El `sessionid` vale como una contraseña: no lo compartas. TikTok puede limitar 
 - `!estado live`: espectadores, likes, regalos y opciones activas.
 - `!alerta regalo <monedas>` (mínimo 100) u `off`.
 - `!meta likes`: avisa al llegar a 10k, 50k y 100k (también comenta en el live si hay cuenta conectada). `!meta likes 20000` usa una meta propia; `off` la apaga. Solo dueño o grupo autorizado.
+
+## Alertas de la app Tikland
+
+`!tikland on|off` (solo dueño): reenvía a ese chat las alertas de la app abierta en el mismo teléfono (puerto 8787). La app solo publica la última alerta, así que puede perderse alguna.
